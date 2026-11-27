@@ -170,7 +170,7 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 seen_up.add(up)
                 reachable.update(matrix_sources.get(up, {}))
                 stack.extend(matrix_upstream.get(up, ()))
-            for source in reachable:
+            for source in sorted(reachable):
                 missing(source, ["unmanaged_hdmi:" + out_item(port) for port in sorted(opaque)])
                 source_policy[source]["unresolved"] = True
 
@@ -320,13 +320,14 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 source_policy[source]["unresolved"] = True
 
         all_usb: dict[str, tuple[str, int]] = {}
-        seen_usb_matrices: set[str] = set()
+        seen_usb_matrices: list[str] = []
         for uhop in off_path.usb_hops():
             all_usb[uhop.item] = (uhop.device, uhop.port)
             exclusive.add(uhop.item)
             release_values[uhop.item] = str(uhop.park_value)
             include(uhop.item)
-            seen_usb_matrices.add(uhop.device)
+            if uhop.device not in seen_usb_matrices:
+                seen_usb_matrices.append(uhop.device)
         for usb_matrix in seen_usb_matrices:
             owned_ports = {
                 uhop.port

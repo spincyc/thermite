@@ -17,6 +17,10 @@ rollback. The unified deployment workflow uses a separate committed private site
   or bypassing the receiver when omitted), receiver-local sources route
   through `receiver_input`, and Off parks the switch back on `receiver_input`
   so external receiver routes keep passing through.
+- Fixed nondeterministic ordering of USB matrix consumer paths in routing
+  lifecycle compilation (`seen_usb_matrices` set iteration) that could cause
+  the rendered `conf/` digest to differ between `thermite test boot` and
+  `thermite upgrade` when a room spans multiple USB matrices.
 - `thermite logs` prints every Thermite service's log as one list, merged
   by time: the runtime's openhab.log with its rotations, and each other
   service's journal. `--since` and `--until` take `1h`, `today` or

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -982,6 +983,40 @@ class TestPostReceiverMatrixSwitch(unittest.TestCase):
                 js_val = run_routing_js_shown(table, room_id, states)
                 self.assertEqual(py_val, expected)
                 self.assertEqual(js_val, expected)
+
+    def test_multi_usb_matrix_lifecycle_is_deterministic_across_hash_seeds(self):
+        snippet = (
+            "import json, sys\n"
+            "sys.path.insert(0, 'lib')\n"
+            "import oh_render as render\n"
+            "from oh_conf import House\n"
+            "from tests.test_hops import CINEMA, COMPUTER, post_receiver_house\n"
+            "data = post_receiver_house()\n"
+            "data['devices'].extend([\n"
+            "    {'id': 'usb_a', 'room': CINEMA, 'kind': 'usb_matrix', 'make': 'OREI', 'model': 'UKM-404',\n"
+            "     'ip': '192.0.2.91', 'controls': {'control': ['ukm404_http']}},\n"
+            "    {'id': 'usb_b', 'room': CINEMA, 'kind': 'usb_matrix', 'make': 'OREI', 'model': 'UKM-404',\n"
+            "     'ip': '192.0.2.92', 'controls': {'control': ['ukm404_http']}},\n"
+            "])\n"
+            "data['routing']['usb_off_host'] = 4\n"
+            "data['routing']['sources'][COMPUTER]['usb_host'] = 1\n"
+            "data['routing']['rooms'][CINEMA]['usb'] = {'usb_a': [1], 'usb_b': [2]}\n"
+            "rendered = render.build(House(data)).render()\n"
+            "rjs = rendered['automation/js/routing.js']\n"
+            "idx = rjs.index('const TABLE = ') + len('const TABLE = ')\n"
+            "table, _ = json.JSONDecoder().raw_decode(rjs, idx)\n"
+            "print(json.dumps(table['lifecycle'], sort_keys=True))\n"
+        )
+        outputs = {
+            subprocess.check_output(
+                [sys.executable, "-c", snippet],
+                cwd=str(Path(__file__).resolve().parents[1]),
+                env={**os.environ, "PYTHONHASHSEED": str(seed)},
+                text=True,
+            )
+            for seed in range(1, 9)
+        }
+        self.assertEqual(len(outputs), 1)
 
 
 if __name__ == "__main__":
