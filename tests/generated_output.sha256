@@ -286,7 +286,7 @@ de7cd8904353720fbe5d6d68bd16a944afd09844186fe9b9b0a58df779cee23a  bk808_cec.cont
 
 2fe625dc575ee8b548c972b37620665c672f908aa7d014672c01e9512c51300e  bk808_cec.control/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
 
-ef89ce56786c5390699489af15f5b4c89ad87880a71eac35b2e1d865db8cd862  bk808_cec.control/conf/automation/js/routing.js
+6dac3c158aa3f76e0ed1adde3b7625ee3637c934f439c7e40bef904e4a145034  bk808_cec.control/conf/automation/js/routing.js
 
 6fae1ea257b026f92ae383891bcf0876abb86e841afcb2fd62f77a147e735e66  bk808_cec.control/conf/automation/js/thermite_routing_io_den_matrix.js
 
@@ -662,7 +662,7 @@ f85acf380d64323dc769de0d81117e80ec1c388d47158dab8d5704321860af91  drhdmi_http.ob
 
 4b0914be55c183a3f0c5e014e421848e17772a65ea30af2de242c7bc1ab51f0c  example/conf/automation/js/pyatv_http_example_player.js
 
-47e291065b448ebdcaf4b1de34b54a2072a0213f4043bc8c6d69e5a6c9657fab  example/conf/automation/js/routing.js
+7e00dd7f983e095aeee3c1e069be620df8a405c6425df12d05c511b4e605b631  example/conf/automation/js/routing.js
 
 ec0910ced11385841296993bae6c2aec937301537100069eb2e63915b637e3be  example/conf/automation/js/sony_ip_control_example_display.js
 
@@ -1070,7 +1070,7 @@ e5c2042823fad51bcc47fb062d38a8dce9c600d68040df934df2937a6f744c3a  routed/conf/au
 
 ca41ded3c666783c5cc69a2e46a0ec914cc2b2a8de397d05de103f15fe13089c  routed/conf/automation/js/reboots.js
 
-a54a39de37c3214b9786542eae6f22a393cc52bac65cdb07a4b02020b8d39b99  routed/conf/automation/js/routing.js
+27d8a6f9f8f7022ee2f21f34a9b0d1ba5c9b20ed20224ca352ad13be1b0a2542  routed/conf/automation/js/routing.js
 
 993b98abd8fb932ade6406496bbeaf991848173e15d8e2e24f3d4d491d0d84ff  routed/conf/automation/js/sony_ip_control_example_den_tv.js
 
@@ -1082,7 +1082,7 @@ a54a39de37c3214b9786542eae6f22a393cc52bac65cdb07a4b02020b8d39b99  routed/conf/au
 
 cb7a5ca3e703a8c76c74c23e91cd7109f0651b8c36a418a705a5d51d8d4d33c0  routed/conf/automation/js/thermite_routing_io_example_usb.js
 
-cf19a7d56444029853a32a9920bdc281f7c057cbc6a00a20d876c213f7896c36  routed/conf/automation/js/vrroom_telnet_example_switch.js
+47620743749f687bcc74ea5cbef0acf10cd470d98a444407bf582d912614d0ff  routed/conf/automation/js/vrroom_telnet_example_switch.js
 
 ac95a0ec339650a7b90e5d46e0b248024211f261d3d0856025eda899fdf5b1ea  routed/conf/html/remote/access.html
 
@@ -1730,7 +1730,7 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  vrroom_http.ob
 
 40f4dd7bc16034abd671d4ce066229fee59ec02ea3dce987a60cbfab44892df2  vrroom_telnet.control/conf/automation/js/reboots.js
 
-f9aeeb3b508be76fe2a2edb88f08dd787fea569c7385ae6b56722acbd86db30c  vrroom_telnet.control/conf/automation/js/vrroom_telnet_den_device.js
+70be72a67d29a7335cfee72408f6da4703dcb5f99431ee6eee391ebaf94cb80d  vrroom_telnet.control/conf/automation/js/vrroom_telnet_den_device.js
 
 336a59a015f8f0c79aea02af3aa6cd35c77d5f2a6778fe7f3562b4da32a481fe  vrroom_telnet.control/conf/html/remote/access.html
 

@@ -174,11 +174,12 @@ STAGE = {
 DISPLAY = {k: v for k, v in STAGE.items() if k not in ("zone", "sync_with")} | {
     "passive": Key(TRUTH, "whether thermite leaves the display alone: true for one it sends nothing "
                           "to and reads nothing from, which then has only its device here")}
-#: One HDMI switch or downstream matrix output in front of a room's stages.
+#: One HDMI switch or downstream matrix output in front of a room's display.
 HDMI_SWITCH_KEYS = {
     "device": Key(TEXT, "the switch's device id", required=True),
-    "output": Key(NUMBER, "which output of a matrix of its own the room is on"),
+    "output": Key(NUMBER, "which output of a matrix or multi-output switch the room is on"),
     "matrix_input": Key(NUMBER, "the switch input the house's HDMI matrix or previous switch arrives on"),
+    "receiver_input": Key(NUMBER, "the switch input the room's receiver arrives on, for a switch downstream of the receiver"),
     "inputs": Key(MAPPING, "the sources cabled to the switch, each on its input", by="source",
                   each=Key(NUMBER, "an input of the switch")),
 }
@@ -621,7 +622,8 @@ def validate(data: object) -> list[str]:
             problems.append(f"{where}.hdmi_switches: cannot specify both hdmi_switch and hdmi_switches")
         if "hdmi_switch" in entry:
             problems += _switch_problems(f"{where}.hdmi_switch", entry["hdmi_switch"], offered, sources, devices,
-                                         switch_rooms, room, fed, routing.get("hdmi_matrix"))
+                                         switch_rooms, room, fed, routing.get("hdmi_matrix"),
+                                         has_receiver="receiver" in entry, has_soundbar="soundbar" in entry)
         if "hdmi_switches" in entry:
             sw_list = entry["hdmi_switches"]
             if not isinstance(sw_list, list) or not sw_list:
@@ -631,14 +633,17 @@ def validate(data: object) -> list[str]:
                     sw_fed = fed if idx == 0 else True
                     problems += _switch_problems(f"{where}.hdmi_switches[{idx}]", sw, offered, sources, devices,
                                                  switch_rooms, room, sw_fed, routing.get("hdmi_matrix"),
-                                                 cascaded=idx > 0)
+                                                 cascaded=idx > 0, in_cascade=True,
+                                                 has_receiver="receiver" in entry, has_soundbar="soundbar" in entry)
         if "usb_only" in entry:
             problems += _usb_only_problems(f"{where}.usb_only", entry["usb_only"], offered, usb)
+        post_rec_switch = any(isinstance(sw, dict) and "receiver_input" in sw for sw in room_switches(entry))
         upstream = fed or "hdmi_switch" in entry or bool(entry.get("hdmi_switches"))
         for key in ("receiver", "soundbar"):
             if key in entry:
                 problems += _stage_problems(f"{where}.{key}", entry[key], offered, sources, devices, upstream,
-                                            staged, room, role=key)
+                                            staged, room, role=key,
+                                            optional_feed=(key == "receiver" and post_rec_switch))
                 upstream = True
         if "display" in entry and "displays" in entry:
             problems.append(f"{where}.displays: cannot specify both display and displays")
@@ -920,7 +925,7 @@ def _local_twice(room: dict) -> list[tuple[str, str]]:
 
 
 def _stage_problems(where: str, spec: object, offered: list, sources: dict, devices: dict, upstream: bool,
-                    used: dict, room: str, *, role: str = "receiver") -> list[str]:
+                    used: dict, room: str, *, role: str = "receiver", optional_feed: bool = False) -> list[str]:
     """Problems with a room's receiver, soundbar or display; records its device
     and zone in `used`. `upstream` is whether a signal reaches it from before:
     the matrix, the room's HDMI switch(es), its receiver or its soundbar."""
@@ -985,13 +990,13 @@ def _stage_problems(where: str, spec: object, offered: list, sources: dict, devi
             problems.append(f"{where}.input: nothing reaches it from the HDMI matrix; leave it out")
         elif value(f"{where}.input", spec["input"]):
             taken[spec["input"]] = "input"
-    elif upstream:
+    elif upstream and not optional_feed:
         problems.append(f"{where}.input: missing; name the input the signal before it arrives on")
     cabled = spec.get("sources", {})
     if not isinstance(cabled, dict):
         problems.append(f"{where}.sources: must map the sources cabled to it to its inputs")
         cabled = {}
-    if not upstream and not cabled:
+    if (not upstream or (optional_feed and "input" not in spec)) and not cabled:
         problems.append(f"{where}: needs an input from the HDMI matrix or sources of its own")
     for source, input_ in cabled.items():
         at = f"{where}.sources.{source}"
@@ -1100,6 +1105,8 @@ def _sync_problems(rooms: dict, sources: dict, devices: dict) -> list[str]:
                   for name in (room, leader) if "hdmi_audio_output" in rooms[name]]
         if "hdmi_switch" in other or "hdmi_switches" in other:
             found.append(f"{leader} has an hdmi_switch, so its matrix output does not decide what its receiver shows")
+        if any("receiver_input" in sw for sw in room_switches(entry)):
+            found.append(f"{room} has a post-receiver hdmi_switch, so its receiver does not carry its matrix picture")
         if leader in followed:
             found.append(f"{leader} syncs with {followed[leader]!r} itself; a leader cannot follow another room")
         if (not isinstance(lead, dict) or lead.get("device") != spec.get("device")
@@ -1144,11 +1151,13 @@ def _action_problems(where: str, steps: object, devices: dict) -> list[str]:
 
 
 def _switch_problems(where: str, switch: object, offered: list, sources: dict, devices: dict,
-                     used: dict, room: str, fed: bool, hdmi_matrix: object, *, cascaded: bool = False) -> list[str]:
+                     used: dict, room: str, fed: bool, hdmi_matrix: object, *, cascaded: bool = False,
+                     in_cascade: bool = False, has_receiver: bool = False, has_soundbar: bool = False) -> list[str]:
     """Problems with one room's hdmi_switch (or cascaded hdmi_switches entry):
-    an HDMI switch, or one `output` of an HDMI matrix other than
-    routing.hdmi_matrix; records its device and output in `used`. `fed` is
-    whether an upstream matrix or switch feeds its `matrix_input`."""
+    an HDMI switch (single-output or multi-output), or one `output` of an HDMI
+    matrix other than routing.hdmi_matrix; records its device and output in
+    `used`. `fed` is whether an upstream matrix or switch feeds its
+    `matrix_input`."""
     if not isinstance(switch, dict):
         return [f"{where}: must be a mapping"]
     problems: list[str] = []
@@ -1158,6 +1167,22 @@ def _switch_problems(where: str, switch: object, offered: list, sources: dict, d
     numbers = None
     if device is None:
         problems.append(f"{where}.device: '{device_id}' is not a device id")
+    elif device.get("kind") == "hdmi_switch":
+        sw_module = hdmi_switcher(device)
+        if sw_module is None:
+            problems.append(f"{where}.device: {device_id} lists no HDMI switch integration "
+                            f"({', '.join(hdmi_switchers())}) under controls")
+        else:
+            sw_outputs = sw_module.switch_outputs(device) if sw_module.switch_outputs else None
+            if sw_outputs is not None:
+                if "output" not in switch:
+                    problems.append(f"{where}.output: {device_id} has outputs {sw_outputs[0]}-{sw_outputs[-1]}; "
+                                    "name which output this room is on")
+                elif not _number(output) or output not in sw_outputs:
+                    problems.append(f"{where}.output: {output!r} is not {sw_outputs[0]}-{sw_outputs[-1]}")
+            elif "output" in switch:
+                problems.append(f"{where}.output: {device_id} has a single output; leave output out")
+            numbers = sw_module.INPUTS
     elif "output" in switch:
         module = switcher(device)
         if device.get("kind") != "hdmi_matrix":
@@ -1173,14 +1198,9 @@ def _switch_problems(where: str, switch: object, offered: list, sources: dict, d
             if not _number(output) or not 1 <= output <= outputs:
                 problems.append(f"{where}.output: {output!r} is not 1-{outputs}")
             numbers = range(1, inputs + 1)
-    elif device.get("kind") != "hdmi_switch":
+    else:
         problems.append(f"{where}.device: {device_id} is a {device.get('kind')}, not an hdmi_switch (for an HDMI "
                         "matrix, name its output)")
-    elif hdmi_switcher(device) is None:
-        problems.append(f"{where}.device: {device_id} lists no HDMI switch integration "
-                        f"({', '.join(hdmi_switchers())}) under controls")
-    else:
-        numbers = hdmi_switcher(device).INPUTS
     key = (device_id, output if "output" in switch else None)
     shown = f"{device_id} output {output}" if "output" in switch else f"{device_id}"
     if device is not None and key in used:
@@ -1202,10 +1222,23 @@ def _switch_problems(where: str, switch: object, offered: list, sources: dict, d
                             "hdmi_output; leave it out")
     elif number(f"{where}.matrix_input", switch.get("matrix_input")):
         taken[switch["matrix_input"]] = "matrix_input"
+    if "receiver_input" in switch:
+        if in_cascade:
+            problems.append(f"{where}.receiver_input: only supported on a single hdmi_switch, not cascaded hdmi_switches")
+        if not has_receiver:
+            problems.append(f"{where}.receiver_input: needs receiver, the receiver feeding that input")
+        if has_soundbar:
+            problems.append(f"{where}.receiver_input: cannot combine a post-receiver hdmi_switch with a soundbar stage")
+        if number(f"{where}.receiver_input", switch["receiver_input"]):
+            if switch["receiver_input"] in taken:
+                problems.append(f"{where}.receiver_input: {switch['receiver_input']} already used by "
+                                f"{taken[switch['receiver_input']]}")
+            taken.setdefault(switch["receiver_input"], "receiver_input")
     inputs = switch.get("inputs")
-    if inputs is None and cascaded and "matrix_input" in switch:
+    allow_no_inputs = (cascaded or "receiver_input" in switch) and "matrix_input" in switch
+    if inputs is None and allow_no_inputs:
         inputs = {}
-    elif not isinstance(inputs, dict) or (not inputs and not (cascaded and "matrix_input" in switch)):
+    elif not isinstance(inputs, dict) or (not inputs and not allow_no_inputs):
         problems.append(f"{where}.inputs: must map the sources cabled to it to its inputs")
         inputs = {}
     for source, value in inputs.items():
@@ -1290,12 +1323,16 @@ def switch_module(devices: dict, switch: dict) -> ModuleType:
     """The integration that switches a room's hdmi_switch: the HDMI
     switch's, or that of the matrix whose output it is."""
     device = devices[switch["device"]]
+    if device.get("kind") == "hdmi_switch":
+        return hdmi_switcher(device)
     return switcher(device) if "output" in switch else hdmi_switcher(device)
 
 
 def _switch_item(devices: dict, switch: dict) -> str:
     device = devices[switch["device"]]
     module = switch_module(devices, switch)
+    if device.get("kind") == "hdmi_switch":
+        return module.input_item(device, switch.get("output"))
     return module.switch_item(device, switch["output"]) if "output" in switch else module.input_item(device)
 
 
@@ -1507,7 +1544,8 @@ def table(house: House) -> dict:
         switch_rows = [
             {
                 "item": shop.item,
-                "matrix": str(shop.park_value) if shop.park_value is not None else None,
+                "matrix": str(shop.matrix_input) if shop.matrix_input is not None else None,
+                **({"receiver": str(shop.receiver_input)} if shop.receiver_input is not None else {}),
                 "readback": {str(num): src for src, num in shop.inputs_map},
                 "hotplug": shop.hotplug_item,
             }
@@ -1701,6 +1739,13 @@ def render(house: House, conf: Conf) -> None:
     for entry in routing["rooms"].values():
         for switch in room_switches(entry):
             labels = {switch["matrix_input"]: "HDMI matrix"} if "matrix_input" in switch else {}
+            if "receiver_input" in switch and isinstance(entry.get("receiver"), dict):
+                rec_spec = entry["receiver"]
+                rec_dev = devices.get(rec_spec["device"])
+                rec_label = house.label(rec_dev) if rec_dev is not None else rec_spec["device"]
+                if rec_spec.get("zone") is not None:
+                    rec_label = f"{rec_label} zone {rec_spec['zone']}"
+                labels[switch["receiver_input"]] = rec_label
             labels.update({n: routing["sources"][s]["label"] for s, n in (switch.get("inputs") or {}).items()})
             _label(conf, _switch_item(devices, switch), labels)
     off_host = routing.get("usb_off_host")

@@ -708,7 +708,11 @@ class Check:
             for number, local in switch["readback"].items():
                 self.sims[ident].set(port, int(number))
                 self.sources({room: local})
-            known = {*map(int, switch["readback"]), *([int(switch["matrix"])] if switch["matrix"] is not None else [])}
+            known = {
+                *map(int, switch["readback"]),
+                *([int(switch["matrix"])] if switch["matrix"] is not None else []),
+                *([int(switch["receiver"])] if switch.get("receiver") is not None else []),
+            }
             other = next((n for n in self.switch_inputs(ident) if n not in known), None)
             if other is not None:
                 self.sims[ident].set(port, other)
@@ -738,7 +742,14 @@ class Check:
             sent = dict(entry["inputs"][choice])
             commands = self.device_commands()
             sync = entry.get("sync")
+            post_sw = next((s for s in hops._switches_of(entry) if s.get("receiver") is not None), None)
             for stage in entry["stages"]:
+                is_post_receiver = post_sw is not None and stage.get("role") == "receiver"
+                if is_post_receiver:
+                    sw_ident, sw_port = self.ports[post_sw["item"]]
+                    sw_before = self.sims[sw_ident].get(sw_port)
+                    self.sims[sw_ident].set(sw_port, int(post_sw["receiver"]))
+                    self.update(stage["power"], "ON")
                 for value, source in stage["readback"].items():
                     self.external_source(room, stage["input"], value, source)
                 known = {*stage["readback"], stage["feed"]}
@@ -752,11 +763,15 @@ class Check:
                 if other is not None:
                     self.update(stage["input"], other)
                     self.sources({room: "UNDEF"})
+                if is_post_receiver:
+                    self.sims[sw_ident].set(sw_port, sw_before)
+                    if stage["input"] not in sent:
+                        self.update(stage["power"], "OFF")
                 for item, value in sent.items():
                     self.update(item, str(value))
                 self.update(stage["power"], "OFF")
                 self.sources({room: self.readback_choice(room)})
-                self.update(stage["power"], "ON")
+                self.update(stage["power"], "ON" if (not is_post_receiver or stage["input"] in sent) else "OFF")
                 self.sources({room: self.readback_choice(room)})
             if len(entry["stages"]) > 1:
                 for stage in entry["stages"]:

@@ -294,7 +294,7 @@ class VRROOM(TelnetMatrix):
 
     INPUTS = range(0, 4)
     COPY = 4
-    COMMAND = re.compile(r"(get|set) (insel|ipinterrupt|reboot)((?: [a-z0-9]+)*)")
+    COMMAND = re.compile(r"(get|set) (insel|inseltx0|inseltx1|ipinterrupt|reboot)((?: [a-z0-9]+)*)")
     #: Seconds from a change to its `int`, and from `set reboot` to the
     #: restart.
     DELAY_S = 0.05
@@ -321,6 +321,8 @@ class VRROOM(TelnetMatrix):
 
     def handlers(self) -> dict:
         return {"get insel": self._get_insel, "set insel": self._set_insel,
+                "set inseltx0": lambda r: self._set_insel_tx(r, 0),
+                "set inseltx1": lambda r: self._set_insel_tx(r, 1),
                 "get ipinterrupt": self._get_interrupts, "set ipinterrupt": self._set_interrupts,
                 "set reboot": self._reboot}
 
@@ -340,6 +342,19 @@ class VRROOM(TelnetMatrix):
             return self._refuse(request, "insel")
         self._route([int(value) for value in values])
         return self._get_insel({**request, "values": []})
+
+    def _set_insel_tx(self, request: dict, output: int) -> dict:
+        allowed = {str(n) for n in [*self.INPUTS, self.COPY]}
+        values = request["values"]
+        if len(values) != 1 or values[0] not in allowed:
+            return self._refuse(request, "insel")
+        chosen = int(values[0])
+        next_insel = list(self.insel)
+        next_insel[output] = chosen
+        if next_insel == [self.COPY, self.COPY]:
+            return self._refuse(request, "insel")
+        self._route(next_insel)
+        return self._reply(request, [f"inseltx{output} {self.insel[output]}"])
 
     def _interrupts(self) -> list[str]:
         return [f"ipinterrupt {'on' if self.interrupts else 'off'}"]

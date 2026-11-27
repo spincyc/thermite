@@ -138,18 +138,27 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 matrix_outputs[shop.device].add(shop.output)
                 for src, inp in shop.inputs_map:
                     matrix_sources[shop.device][src].add(inp)
-                if shop.park_value is not None:
+                if shop.matrix_input is not None:
                     matrix_upstream[shop.device].update(prev_upstream)
                 prev_upstream = [*prev_upstream, shop.device]
             else:
-                if shop.park_value is not None:
+                if shop.matrix_input is not None:
                     prev_upstream = [*prev_upstream]
-    for matrix, connected in matrix_sources.items():
-        mod = hops.switcher(devices[matrix])
-        if mod is None:
-            continue
-        count = mod.ports(devices[matrix])[1]
-        opaque = set(range(1, count + 1)) - matrix_outputs[matrix]
+    for matrix in sorted(set(matrix_sources) | set(matrix_outputs)):
+        dev = devices[matrix]
+        connected = matrix_sources.get(matrix, {})
+        mod = hops.switcher(dev)
+        if mod is not None:
+            all_outs = set(range(1, mod.ports(dev)[1] + 1))
+            out_item = lambda port, d=dev, m=mod: str(m.switch_item(d, port))  # noqa: E731
+        else:
+            sw_mod = hops.hdmi_switcher(dev)
+            sw_outs = sw_mod.switch_outputs(dev) if (sw_mod is not None and sw_mod.switch_outputs) else None
+            if sw_mod is None or sw_outs is None:
+                continue
+            all_outs = set(sw_outs)
+            out_item = lambda port, d=dev, m=sw_mod: str(m.input_item(d, port))  # noqa: E731
+        opaque = all_outs - matrix_outputs[matrix]
         if opaque:
             reachable = set(connected)
             seen_up: set[str] = set()
@@ -162,7 +171,7 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 reachable.update(matrix_sources.get(up, {}))
                 stack.extend(matrix_upstream.get(up, ()))
             for source in reachable:
-                missing(source, ["unmanaged_hdmi:" + hops.port_item(devices, matrix, port) for port in sorted(opaque)])
+                missing(source, ["unmanaged_hdmi:" + out_item(port) for port in sorted(opaque)])
                 source_policy[source]["unresolved"] = True
 
     # Consumer paths use physical selectors and stage power, never the
@@ -227,10 +236,10 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 downstream: dict[str, str] = {}
                 reachable = True
                 for later in room_switches[idx + 1:]:
-                    if later.park_value is None:
+                    if later.matrix_input is None:
                         reachable = False
                         break
-                    downstream[later.item] = str(later.park_value)
+                    downstream[later.item] = str(later.matrix_input)
                 if reachable:
                     for inp in local_inputs:
                         paths.append({sw.item: str(inp), **downstream})
@@ -241,16 +250,17 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 reachable = True
                 if not (audio and split_audio):
                     for sw in room_switches:
-                        if sw.park_value is None:
+                        if sw.matrix_input is None:
                             reachable = False
                             break
-                        chain[sw.item] = str(sw.park_value)
+                        chain[sw.item] = str(sw.matrix_input)
                 if reachable:
                     chain[mhop.item] = str(choice["hdmi_input"])
                     paths.append(chain)
             return paths
         # ruff: enable[B023]
 
+        post_sw = next((sw for sw in room_switches if sw.receiver_input is not None), None)
         receiver_hop = next((h for h in room_stages if h.role == "receiver"), None)
         soundbar_hop = next((h for h in room_stages if h.role == "soundbar"), None)
         display_hops = [h for h in room_stages if h.role == "display"]
@@ -279,26 +289,31 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                         consumer(source, {**sbf, **df})
             for recf in receiver_local:
                 consumer(source, recf)
+                rec_sw = {post_sw.item: str(post_sw.receiver_input)} if post_sw is not None else {}
                 for sbf in soundbar_feeds:
                     if soundbar_present:
-                        consumer(source, {**recf, **sbf})
+                        consumer(source, {**recf, **rec_sw, **sbf})
                     for df_list in display_feeds:
                         for df in df_list:
-                            consumer(source, {**recf, **sbf, **df})
+                            consumer(source, {**recf, **rec_sw, **sbf, **df})
             for path in paths:
                 for df_list in display_feeds:
                     for df in df_list:
                         for sbf in soundbar_feeds:
-                            for recf in ([{}] if split_audio else receiver_feeds):
+                            for recf in ([{}] if (split_audio or post_sw is not None) else receiver_feeds):
                                 consumer(source, {**path, **recf, **sbf, **df})
             if receiver_present:
-                for path in upstream(source, audio=True):
-                    for recf in receiver_feeds:
-                        consumer(source, {**path, **recf})
+                has_rec_feed = receiver_hop is not None and (
+                    receiver_hop.feed_input is not None or source in dict(receiver_hop.by_source)
+                )
+                if post_sw is None or has_rec_feed:
+                    for path in upstream(source, audio=True):
+                        for recf in receiver_feeds:
+                            consumer(source, {**path, **recf})
             if soundbar_present:
                 for path in paths:
                     for sbf in soundbar_feeds:
-                        for recf in ([{}] if split_audio else receiver_feeds):
+                        for recf in ([{}] if (split_audio or post_sw is not None) else receiver_feeds):
                             consumer(source, {**path, **recf, **sbf})
             if source in offered_sources and not (paths or any_local_display or soundbar_local or receiver_local):
                 missing(source, ["video_path:" + room])
@@ -397,6 +412,19 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 required = route["requirements"]
                 if output_item in required and scaler_item in required and output_item in resources:
                     resources[output_item]["requires"][required[output_item]] = {scaler_item: required[scaler_item]}
+
+        # For a post-receiver switch with audio return to the receiver, move the
+        # switch off receiver_input before selecting the receiver's audio-return
+        # input, avoiding a transient receiver -> switch -> receiver HDMI loop.
+        if post_sw is not None and receiver_hop is not None and receiver_hop.input_item:
+            rec_input_item = receiver_hop.input_item
+            if rec_input_item in resources and post_sw.item in resources:
+                for route in choices.values():
+                    required = route["requirements"]
+                    if (rec_input_item in required and post_sw.item in required
+                            and required[post_sw.item] != str(post_sw.receiver_input)):
+                        resources[rec_input_item]["requires"].setdefault(
+                            required[rec_input_item], {})[post_sw.item] = required[post_sw.item]
 
         # A follower's synced route is its own with its zone on the leader's
         # input, and leases the leader's matrix output at the source.

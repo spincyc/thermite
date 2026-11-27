@@ -60,7 +60,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from oh_conf import Addon, House, YamlFile, uses
+from oh_conf import Addon, House, YamlFile, config as device_config, uses
+from oh_shape import TEXT, Key
 from .. import _commands, _script, vrroom_http
 
 NAME = "vrroom_telnet"
@@ -75,13 +76,18 @@ HEADER = (
 ADDONS = (Addon("automation", "jsscripting", "the HDMI switch rule (vrroom_telnet.js)"),)
 ASSETS: dict[str, str] = {}
 KINDS = {"hdmi_switch"}
+MODES = ("splitter", "matrix")
+DEVICE_KEYS = {
+    "mode": Key(TEXT, "how the switch drives its outputs: splitter (TX1 copies TX0, default) "
+                      "or matrix (TX0 and TX1 switched independently)", choices=MODES),
+}
 PORT = 2222
 #: The command list names one "current open IP connection" for its notices;
 #: a TCP probe of PORT could take that session.
 PROBED = False
 #: The rule's own read of the input says whether the switch answers.
 READS = True
-#: The input numbers TX0 can show (RX0-RX3), and 4 for copying the other output.
+#: The input numbers TX0 and TX1 can show (RX0-RX3), and 4 for copying the other output.
 INPUTS = range(0, 4)
 COPY = 4
 READBACK_INPUTS = tuple(str(number) for number in INPUTS)
@@ -90,7 +96,10 @@ READBACK_INPUTS = tuple(str(number) for number in INPUTS)
 POLL_S = 10
 #: All that the rule ever sends, named as lib/oh_matrix_sim's stand-in
 #: records it: routing, setup/reboot and optional native status reads.
-COMHEADS = frozenset({"get insel", "set insel", "get ipinterrupt", "set ipinterrupt", "set reboot", "get status", "get opmode"})
+COMHEADS = frozenset({
+    "get insel", "set insel", "set inseltx0", "set inseltx1",
+    "get ipinterrupt", "set ipinterrupt", "set reboot", "get status", "get opmode",
+})
 #: What a new connection sends to set itself up: it moves no input.
 SETUP_COMHEADS = frozenset({"get ipinterrupt", "set ipinterrupt"})
 #: What the reboot Item is commanded with.
@@ -135,8 +144,20 @@ def diagnostics(device: dict) -> dict:
     return {"kind": NAME, "items": [item], "maxAgeSeconds": 40, "readings": readings}
 
 
-def input_item(device: dict) -> str:
-    """The Item holding the input TX0 shows."""
+def _is_matrix(device: dict) -> bool:
+    """Whether the switch drives TX0 and TX1 independently (config.vrroom_telnet.mode: matrix)."""
+    return device_config(device, NAME).get("mode") == "matrix"
+
+
+def switch_outputs(device: dict) -> range | None:
+    """Independent output numbers (0 and 1) in matrix mode, else None (single-output splitter)."""
+    return range(2) if _is_matrix(device) else None
+
+
+def input_item(device: dict, output: int | None = None) -> str:
+    """The Item holding the input TX0 shows (splitter mode), or TX<output> (matrix mode)."""
+    if _is_matrix(device):
+        return f"{device['id']}_tx{0 if output is None else output}_input"
     return f"{device['id']}_input"
 
 
@@ -146,11 +167,22 @@ def reboot_item(device: dict) -> str:
 
 def reboot(device: dict) -> dict:
     """Nightly reboots (oh_features.reboots): the switch answers while its
-    input reads, and is idle while the input TX0 shows has no signal, as
-    its web page (vrroom_http) reports it. A web page that does not answer
-    while telnet does is the VRROOM's hang that a restart cures, so its
-    missing report does not hold the restart back (hang detection is declared
-    by recovery())."""
+    input(s) read, and is idle while its active processing path(s) have no
+    signal, as its web page (vrroom_http) reports them (RX0 in splitter mode;
+    RX0 and RX1 in matrix mode). A web page that does not answer while telnet
+    does is the VRROOM's hang that a restart cures, so its missing report does
+    not hold the restart back (hang detection is declared by recovery())."""
+    if _is_matrix(device):
+        return {
+            "item": reboot_item(device),
+            "answers": [input_item(device, 0), input_item(device, 1)],
+            "idle": [
+                {"item": vrroom_http.signal_item(device), "field": "RX0", "is": "no signal",
+                 "maxAge": vrroom_http.MAX_AGE, "unreadIsIdle": True},
+                {"item": vrroom_http.signal_item(device), "field": "RX1", "is": "no signal",
+                 "maxAge": vrroom_http.MAX_AGE, "unreadIsIdle": True},
+            ],
+        }
     return {"item": reboot_item(device), "answers": [input_item(device)],
             "idle": [{"item": vrroom_http.signal_item(device), "field": "RX0", "is": "no signal",
                       "maxAge": vrroom_http.MAX_AGE, "unreadIsIdle": True}]}
@@ -165,30 +197,41 @@ def recovery(device: dict) -> dict:
 
 
 def manual_items(device: dict) -> int:
-    """Number of manual command Items handled by the switch's actor (input, reboot)."""
-    return 2
+    """Number of manual command Items handled by the switch's actor (input(s), reboot)."""
+    return 3 if _is_matrix(device) else 2
 
 
 def fields(device: dict) -> dict[str, dict]:
-    """The routing executor's field (oh_integrations): TX0's input, driven by
-    this integration's own rule with ipinterrupt push notices. Its actor also
-    takes the reboot Item's commands."""
-    return {input_item(device): {
+    """The routing executor's field(s) (oh_integrations): TX0's input (or
+    TX0 and TX1 independently in matrix mode), driven by this integration's
+    own rule with ipinterrupt push notices. Its actor also takes the reboot
+    Item's commands."""
+    base = {
         "kind": "vrroom", "values": [str(n) for n in INPUTS],
         "feedback": {"kind": "push"},
         "reports": {str(COPY): {"value": "COPY", "transition": False}},
-    }}
+    }
+    if _is_matrix(device):
+        return {
+            input_item(device, 0): {**base, "independent": True},
+            input_item(device, 1): {**base, "independent": True},
+        }
+    return {input_item(device): base}
 
 
 def validate(device: dict) -> list[str]:
+    cfg = device_config(device, NAME)
+    problems: list[str] = []
+    if "mode" in cfg and cfg["mode"] not in MODES:
+        problems.append(f"{device.get('id')}.config.{NAME}.mode: {cfg['mode']!r} is not splitter or matrix")
     if not uses(device, PHASE, NAME):
-        return []
+        return problems
     if device.get("kind") not in KINDS:
-        return [f"{device.get('id')}: {NAME} drives an hdmi_switch, not a {device.get('kind')}"]
+        problems.append(f"{device.get('id')}: {NAME} drives an hdmi_switch, not a {device.get('kind')}")
     if "reboot" in device and not uses(device, vrroom_http.PHASE, vrroom_http.NAME):
-        return [f"{device.get('id')}.reboot: needs {vrroom_http.NAME} under {vrroom_http.PHASE}, "
-                "which tells when the switch's input has no signal"]
-    return []
+        problems.append(f"{device.get('id')}.reboot: needs {vrroom_http.NAME} under {vrroom_http.PHASE}, "
+                        "which tells when the switch's input has no signal")
+    return problems
 
 
 def render(device: dict, house: House, out: YamlFile) -> None:
@@ -197,14 +240,25 @@ def render(device: dict, house: House, out: YamlFile) -> None:
         "tags": ["Status"], "autoupdate": False,
         "metadata": {"stateDescription": {"config": {"readOnly": True}}},
     }
-    out.items[input_item(device)] = {
-        "type": "Number",
-        "label": "TX0 input",
-        "icon": "video",
-        "groups": [device["id"]],
-        "tags": ["Control"],
-        "autoupdate": False,
-    }
+    if _is_matrix(device):
+        for output in range(2):
+            out.items[input_item(device, output)] = {
+                "type": "Number",
+                "label": f"TX{output} input",
+                "icon": "video",
+                "groups": [device["id"]],
+                "tags": ["Control"],
+                "autoupdate": False,
+            }
+    else:
+        out.items[input_item(device)] = {
+            "type": "Number",
+            "label": "TX0 input",
+            "icon": "video",
+            "groups": [device["id"]],
+            "tags": ["Control"],
+            "autoupdate": False,
+        }
     out.items[reboot_item(device)] = {
         "type": "String",
         "label": "Reboot",
@@ -223,8 +277,12 @@ def problem(device: dict) -> str | None:
 
 
 def table(devices: list[dict]) -> list[dict]:
-    """The rule's device table: id, host, port and the number of inputs."""
-    return [{"id": d["id"], "host": d["ip"], "port": PORT, "inputs": len(INPUTS)} for d in devices]
+    """The rule's device table: id, host, port, inputs, and outputs (2 in matrix mode)."""
+    return [
+        {"id": d["id"], "host": d["ip"], "port": PORT, "inputs": len(INPUTS),
+         **({"outputs": 2} if _is_matrix(d) else {})}
+        for d in devices
+    ]
 
 
 def rule(devices: list[dict]) -> str:

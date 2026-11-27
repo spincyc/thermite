@@ -246,6 +246,21 @@
                 },
                 "additionalProperties": false
               },
+              "vrroom_telnet": {
+                "description": "vrroom_telnet integration settings",
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "description": "how the switch drives its outputs: splitter (TX1 copies TX0, default) or matrix (TX0 and TX1 switched independently)",
+                    "type": "string",
+                    "enum": [
+                      "splitter",
+                      "matrix"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
               "avpro_telnet": {
                 "description": "avpro_telnet integration settings",
                 "type": "object",
@@ -704,6 +719,21 @@
                 },
                 "additionalProperties": false
               },
+              "vrroom_telnet": {
+                "description": "vrroom_telnet integration settings",
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "description": "how the switch drives its outputs: splitter (TX1 copies TX0, default) or matrix (TX0 and TX1 switched independently)",
+                    "type": "string",
+                    "enum": [
+                      "splitter",
+                      "matrix"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
               "avpro_telnet": {
                 "description": "avpro_telnet integration settings",
                 "type": "object",
@@ -1045,11 +1075,15 @@
                     "type": "string"
                   },
                   "output": {
-                    "description": "which output of a matrix of its own the room is on",
+                    "description": "which output of a matrix or multi-output switch the room is on",
                     "type": "number"
                   },
                   "matrix_input": {
                     "description": "the switch input the house's HDMI matrix or previous switch arrives on",
+                    "type": "number"
+                  },
+                  "receiver_input": {
+                    "description": "the switch input the room's receiver arrives on, for a switch downstream of the receiver",
                     "type": "number"
                   },
                   "inputs": {
@@ -1078,11 +1112,15 @@
                       "type": "string"
                     },
                     "output": {
-                      "description": "which output of a matrix of its own the room is on",
+                      "description": "which output of a matrix or multi-output switch the room is on",
                       "type": "number"
                     },
                     "matrix_input": {
                       "description": "the switch input the house's HDMI matrix or previous switch arrives on",
+                      "type": "number"
+                    },
+                    "receiver_input": {
+                      "description": "the switch input the room's receiver arrives on, for a switch downstream of the receiver",
                       "type": "number"
                     },
                     "inputs": {

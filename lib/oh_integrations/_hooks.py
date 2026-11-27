@@ -185,9 +185,16 @@ _TABLE = (
         in the switch's own numbering. Read only from the integration that
         answers input_item(): others keep their own inputs under the name"""),
     Hook("input_item", FUNCTION, """
-        input_item(device) -> str: the Number Item holding the input an
-        HDMI switch shows; it is commanded with an input number""",
+        input_item(device, output=None) -> str: the Number Item holding the
+        input an HDMI switch shows (for `output` on a multi-output switch,
+        None on a single-output switch); it is commanded with an input
+        number""",
          order=("vrroom_telnet",), needs=("INPUTS", "COMHEADS", "POLL_S")),
+    Hook("switch_outputs", FUNCTION, """
+        switch_outputs(device) -> range | None: the output numbers an HDMI
+        switch exposes independently when configured with more than one
+        output (0-indexed on the VRROOM in matrix mode), or None for a
+        single-output switch"""),
 
     # A module that powers a room's receiver or display and sets its input
     # (routing.rooms.<room> receiver and display).

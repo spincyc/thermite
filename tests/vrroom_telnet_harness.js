@@ -26,10 +26,10 @@ function test(name, fn) { fn(); tests.push(name); }
 // in `unanswered` gets no answer at all. close()
 // closes every connection while idle; notice() says `int` on each.
 // `format` shapes each answer.
-function vrroom({ send = true, interrupts = false } = {}) {
+function vrroom({ send = true, interrupts = false, outputs = 1 } = {}) {
   const clock = { now: 0 }, hooks = [];
   const vr = { refuse: false, mute: false, hangup: null, silent: false, decline: false, err: false, echo: false,
-    insel: [0, 4], interrupts, lineCalls: 0, pollLineCalls: 0,
+    insel: outputs === 2 ? [0, 1] : [0, 4], interrupts, lineCalls: 0, pollLineCalls: 0,
     opened: [], requests: [], links: [], unanswered: new Set(), answers: {}, format: line => line,
     close() { for (const link of vr.links) link.peerClosed = true; },
     notice(line = 'int') { for (const link of vr.links) if (!link.closed && !link.peerClosed) link.lines.push(line); } };
@@ -66,23 +66,33 @@ function vrroom({ send = true, interrupts = false } = {}) {
       if (vr.unanswered.has(request)) return;
       if (request in vr.answers) { link.lines.push(vr.answers[request]); return; }
       const set = /^set insel (\d) (\d)$/.exec(request);
+      const setTx = /^set inseltx([01]) (\d)$/.exec(request);
       const insel = () => vr.format(`insel ${vr.insel[0]} ${vr.insel[1]}`);
       if (request === 'get insel') link.lines.push(insel());
       else if (request === 'get ipinterrupt') link.lines.push(`ipinterrupt ${vr.interrupts ? 'on' : 'off'}`);
       else if (request === 'set ipinterrupt on') { vr.interrupts = true; link.lines.push('ipinterrupt on'); }
-      else if (set && vr.err) link.lines.push(vr.format('insel err'));
+      else if ((set || setTx) && vr.err) link.lines.push(vr.format('insel err'));
       else if (set && vr.decline) link.lines.push(insel());
+      else if (setTx && vr.decline) link.lines.push(vr.format(`inseltx${setTx[1]} ${vr.insel[Number(setTx[1])]}`));
       else if (set) {
         const changed = Number(set[1]) !== vr.insel[0];
         vr.insel = [Number(set[1]), Number(set[2])];
         if (!vr.silent) link.lines.push(insel());
+        if (changed && vr.interrupts) link.lines.push('int');
+      } else if (setTx) {
+        const out = Number(setTx[1]), inp = Number(setTx[2]);
+        const changed = inp !== vr.insel[out];
+        vr.insel[out] = inp;
+        if (!vr.silent) link.lines.push(vr.format(`inseltx${out} ${inp}`));
         if (changed && vr.interrupts) link.lines.push('int');
       }
     },
     close(link) { link.closed = true; },
   };
   const rules = {}, logs = [], posted = [];
-  const items = { switch_input: 'NULL', switch_reboot: 'NULL', switch_problem: 'NULL', switch_vrroom_telnet_commands: 'NULL' };
+  const items = outputs === 2
+    ? { switch_tx0_input: 'NULL', switch_tx1_input: 'NULL', switch_reboot: 'NULL', switch_problem: 'NULL', switch_vrroom_telnet_commands: 'NULL' }
+    : { switch_input: 'NULL', switch_reboot: 'NULL', switch_problem: 'NULL', switch_vrroom_telnet_commands: 'NULL' };
   const openhab = {
     items: { getItem: (name, nullable) => {
       if (!(name in items)) { if (nullable) return null; throw Error(`Item ${name} does not exist`); }
@@ -100,8 +110,11 @@ function vrroom({ send = true, interrupts = false } = {}) {
     Date: { now: () => clock.now }, JSON, Map, Set, Object, String, Number, Boolean, Array, Error, Math, RegExp, thermiteIO,
   });
   let text = send ? ruleSource : ruleSource.replace('const SEND = true;', 'const SEND = false;');
+  const devEntry = outputs === 2
+    ? { id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4, outputs: 2 }
+    : { id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4 };
   text = text.replace('// THERMITE_BOUNDED_IO', '').replace('// THERMITE_DEVICE', () => deviceSource)
-    .replace('const DEVICES = null;', `const DEVICES = ${JSON.stringify([{ id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4 }])};`);
+    .replace('const DEVICES = null;', `const DEVICES = ${JSON.stringify([devEntry])};`);
   vm.runInContext(text, context);
   const record = records(logs, posted);
   // What the rule itself warned of: each command's record is read apart.
@@ -508,6 +521,73 @@ test('a reboot ordered by an operation carrying actorSource logs that source dir
     { outcome: 'applied' });
   assert.deepEqual(r.warnings().filter(line => line.includes('set reboot')), [
     'switch: sent set reboot (command from thermite.actor:direct); it restarts and does not answer for about 15 s']);
+});
+
+test('matrix mode polls and switches TX0 and TX1 independently with set inseltx0/1 and updates both items', () => {
+  const r = vrroom({ interrupts: true, outputs: 2 });
+  r.tick();
+  assert.equal(r.items.switch_tx0_input, '0');
+  assert.equal(r.items.switch_tx1_input, '1');
+  r.command('tx0_input', 2);
+  assert.deepEqual(r.vr.requests.slice(-2), ['set inseltx0 2', 'get insel']);
+  assert.equal(r.items.switch_tx0_input, '2');
+  assert.equal(r.items.switch_tx1_input, '1');
+  r.command('tx1_input', 3);
+  assert.deepEqual(r.vr.requests.slice(-2), ['set inseltx1 3', 'get insel']);
+  assert.equal(r.items.switch_tx0_input, '2');
+  assert.equal(r.items.switch_tx1_input, '3');
+  // Dropped first letter in inseltx0 reply is still accepted.
+  r.vr.format = line => line.slice(1);
+  r.command('tx0_input', 0);
+  assert.equal(r.items.switch_tx0_input, '0');
+  assert.equal(r.items.switch_tx1_input, '3');
+  r.vr.format = line => line;
+  // COPY=4 on either output resolves to the other; [4, 4] UNDEFs both.
+  r.vr.insel = [2, 4];
+  r.tick();
+  assert.equal(r.items.switch_tx0_input, '2');
+  assert.equal(r.items.switch_tx1_input, '2');
+  r.vr.insel = [4, 4];
+  r.tick();
+  assert.equal(r.items.switch_tx0_input, 'UNDEF');
+  assert.equal(r.items.switch_tx1_input, 'UNDEF');
+});
+
+test('matrix mode routingProvider executes and probes TX0 and TX1 independently and reboots UNDEF both', () => {
+  const r = vrroom({ interrupts: true, outputs: 2 }), provider = r.context.routingProvider();
+  r.tick();
+  assert(provider.has('switch_tx0_input', '2') && provider.has('switch_tx1_input', '3'));
+  assert(!provider.has('switch_input', '0') && !provider.has('switch_tx1_input', '4'));
+  assert.deepEqual(provider.execute('switch_tx0_input', '2'),
+    { outcome: 'applied', sample: { value: '2', fresh: true, basis: 'owned_native_read', observedAt: 10000 } });
+  assert.deepEqual(provider.execute('switch_tx1_input', '3'),
+    { outcome: 'applied', sample: { value: '3', fresh: true, basis: 'owned_native_read', observedAt: 10000 } });
+  assert.deepEqual(provider.probe('switch_tx0_input'),
+    { value: '2', fresh: true, basis: 'owned_native_read', observedAt: 10000 });
+  assert.deepEqual(provider.probe('switch_tx1_input'),
+    { value: '3', fresh: true, basis: 'owned_native_read', observedAt: 10000 });
+  r.vr.err = true;
+  assert.deepEqual(provider.execute('switch_tx1_input', '1'), { outcome: 'refused', code: 'refused' });
+  r.vr.err = false; r.vr.decline = true;
+  assert.deepEqual(provider.execute('switch_tx0_input', '0'), { outcome: 'refused', code: 'refused' });
+  r.vr.decline = false; r.vr.silent = true;
+  assert.deepEqual(provider.execute('switch_tx1_input', '1'), { outcome: 'unknown', code: 'no_answer' });
+  r.vr.silent = false;
+  assert.deepEqual(provider.execute('switch_reboot', 'reboot'), { outcome: 'applied' });
+  assert.equal(r.items.switch_tx0_input, 'UNDEF');
+  assert.equal(r.items.switch_tx1_input, 'UNDEF');
+});
+
+test('matrix mode read-only copy logs set inseltx<n> and sends nothing', () => {
+  const r = vrroom({ send: false, outputs: 2 });
+  r.tick();
+  r.command('tx0_input', 2);
+  r.command('tx1_input', 3);
+  assert.deepEqual(r.vr.opened, []);
+  assert.deepEqual(r.said(), [
+    ['info', 'switch: SEND is false, not sending set inseltx0 2'],
+    ['info', 'switch: SEND is false, not sending set inseltx1 3'],
+  ]);
 });
 
 process.stdout.write(JSON.stringify({ passed: tests.length, tests }));

@@ -53,6 +53,9 @@ def _path_from_hop(house: House, room_path: hops.RoomPath, *, synced: bool = Fal
     audio_matrix_hop = next((h for h in room_path.matrix_hops() if h.role == "audio" and h.active), None)
     video_matrix_hop = next((h for h in room_path.matrix_hops() if h.role == "video" and h.active), None)
     split_audio = audio_matrix_hop is not None and sync is None
+    post_switch_hops = [h for h in room_path.switch_hops() if h.receiver_input is not None]
+    pre_switch_hops = [h for h in room_path.switch_hops() if h.receiver_input is None]
+    post_audio_return = bool(post_switch_hops) and sync is None and room_path.local_origin != "receiver"
 
     if sync is not None:
         # Synced variant routes via the leader's matrix output and drops follower switches.
@@ -67,7 +70,7 @@ def _path_from_hop(house: House, room_path: hops.RoomPath, *, synced: bool = Fal
                 video_matrix_hop.device, "matrix",
                 input=video_matrix_hop.input_value, inputKind="port", output=video_matrix_hop.output,
             ))
-        for shop in room_path.switch_hops():
+        for shop in pre_switch_hops:
             if shop.active and shop.input_value is not None:
                 nodes.append(make_node(
                     shop.device, "switch",
@@ -84,7 +87,7 @@ def _path_from_hop(house: House, room_path: hops.RoomPath, *, synced: bool = Fal
             sel = sync.leader_input_value if (sync is not None and stage.role == "receiver") else stage.input_value
             stage_node = make_node(stage.device, stage.role, input=sel, inputKind="selector", zone=stage.zone or "main")
         if stage.role == "receiver":
-            if split_audio:
+            if split_audio or post_audio_return:
                 receiver_nodes.append(stage_node)
             else:
                 nodes.append(stage_node)
@@ -92,6 +95,19 @@ def _path_from_hop(house: House, room_path: hops.RoomPath, *, synced: bool = Fal
             nodes.append(stage_node)
         else:
             active_displays.append(stage_node)
+
+    post_sw_audio_prefix: list[dict] | None = None
+    if sync is None:
+        for shop in post_switch_hops:
+            if shop.active and shop.input_value is not None:
+                nodes.append(make_node(
+                    shop.device, "switch",
+                    input=shop.input_value, inputKind="port",
+                    output=shop.output if shop.output is not None else 0,
+                ))
+                if post_audio_return and receiver_nodes:
+                    post_sw_audio_prefix = copy.deepcopy(nodes)
+                    post_sw_audio_prefix[-1].update(output="hdmi_audio", outputTransport="hdmi")
 
     display_branches: list[list[dict]] = []
     if active_displays:
@@ -109,6 +125,11 @@ def _path_from_hop(house: House, room_path: hops.RoomPath, *, synced: bool = Fal
             input=audio_matrix_hop.input_value, inputKind="port", output=audio_matrix_hop.output,
         )
         path["audioNodes"] = [copy.deepcopy(nodes[0]), matrix_audio_node, *receiver_nodes]
+    elif post_audio_return and post_sw_audio_prefix is not None and receiver_nodes:
+        path["audioNodes"] = [
+            *post_sw_audio_prefix,
+            *({**rn, "inputTransport": "hdmi"} for rn in receiver_nodes),
+        ]
 
     for branch_hop in room_path.audio_branch_hops():
         endpoint: dict = {"device": branch_hop.device, "label": house.label(devices[branch_hop.device]), "role": "audio"}

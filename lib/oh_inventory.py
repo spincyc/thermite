@@ -201,6 +201,10 @@ class NuheatConfig(TypedDict, total=False):
     step: int
 
 
+class VrroomConfig(TypedDict, total=False):
+    mode: Literal["splitter", "matrix"]
+
+
 class DeviceConfig(TypedDict, total=False):
     sony_ip_control: TvConfig
     androidtv_googletv: AndroidTvConfig
@@ -211,6 +215,7 @@ class DeviceConfig(TypedDict, total=False):
     sony_adcp: ProjectorConfig
     bk808_http: MatrixSettings
     avpro_telnet: MatrixPorts
+    vrroom_telnet: VrroomConfig
     unifi_protect: Camera
     ir: Infrared
     bk808_cec: Cec
@@ -297,6 +302,7 @@ class RoutingSwitch(TypedDict):
     device: str
     output: NotRequired[int]
     matrix_input: NotRequired[int]
+    receiver_input: NotRequired[int]
     inputs: NotRequired[dict[str, int]]
 
 

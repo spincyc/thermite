@@ -7,6 +7,16 @@ file manifest identify an exact release. Private sites pin that release;
 `init`, explicit upgrades and retained releases preserve configuration and
 rollback. The unified deployment workflow uses a separate committed private site.
 
+- HDFury VRROOM (`vrroom_telnet`) now supports 2-output matrix mode
+  (`config.vrroom_telnet.mode: matrix`), rendering independent
+  `<id>_tx0_input` and `<id>_tx1_input` Items driven with `set inseltx0` and
+  `set inseltx1` and checking both `RX0` and `RX1` for idle nightly reboots.
+- A room's `hdmi_switch` can now sit downstream of its `receiver` via
+  `receiver_input`: matrix sources route through `matrix_input` directly to
+  the display (using `receiver.input` as an HDMI audio-return leg when set,
+  or bypassing the receiver when omitted), receiver-local sources route
+  through `receiver_input`, and Off parks the switch back on `receiver_input`
+  so external receiver routes keep passing through.
 - `thermite logs` prints every Thermite service's log as one list, merged
   by time: the runtime's openhab.log with its rotations, and each other
   service's journal. `--since` and `--until` take `1h`, `today` or

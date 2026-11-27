@@ -633,5 +633,356 @@ class TestPartialReadbackCrossEngineParity(unittest.TestCase):
                 self.assertEqual(js_val, expected)
 
 
+def post_receiver_house(change=None) -> dict:
+    """Two rooms sharing a 2-output matrix-mode VRROOM downstream of a 2-zone AVR:
+    - Cinema (TX0): matrix sources on input 2 with HDMI audio return to AVR Main (BD);
+      receiver-local sources on input 0; Off parks TX0 on 0.
+    - Lounge (TX1): TV speakers only; matrix sources on input 3 bypassing AVR Zone 2;
+      receiver-local sources on input 1; Off parks TX1 on 1.
+    """
+    data = {
+        "version": 2,
+        "rooms": {
+            CINEMA: {"label": "Example Cinema", "tag": "Room"},
+            LOUNGE: {"label": "Example Lounge", "tag": "Room"},
+        },
+        "devices": [
+            device("example_matrix", CINEMA, "hdmi_matrix", 20, make="BZBGEAR", model="BK-808",
+                   controls={"control": ["bk808_http"]}),
+            device("example_vrroom", CINEMA, "hdmi_switch", 23, make="HDFury", model="VRROOM",
+                   config={"vrroom_telnet": {"mode": "matrix"}},
+                   controls={"observe": ["vrroom_http"], "control": ["vrroom_telnet"]},
+                   reboot="nightly_and_when_hung"),
+            device("example_avr", CINEMA, "avr", 24, make="Marantz", model="CINEMA 30",
+                   config={"denonmarantz_http": {"zones": 2}},
+                   controls={"observe": ["denonmarantz_http"], "control": ["denonmarantz_http"]}),
+            device("example_screen", CINEMA, "tv", 26, **copy.deepcopy(TV_SPEC)),
+            device("example_lounge_tv", LOUNGE, "tv", 29, **copy.deepcopy(TV_SPEC)),
+            device(COMPUTER, CINEMA, "computer", 32, model="Computer"),
+            device(DISC, CINEMA, "disc_player", 33, make="Sony", model="Example Disc"),
+            device("example_box", CINEMA, "streamer", 34, make="NVIDIA", model="Example Box"),
+            device("example_apple", CINEMA, "streamer", 35, make="Apple", model="Example Apple"),
+        ],
+        "routing": {
+            "hdmi_matrix": "example_matrix",
+            "hdmi_off_input": 8,
+            "sources": {
+                COMPUTER: {"label": "Computer", "hdmi_input": 1},
+                DISC: {"label": "Disc", "hdmi_input": 2},
+                "example_box": {"label": "Box"},
+                "example_apple": {"label": "Apple"},
+            },
+            "rooms": {
+                CINEMA: {
+                    "hdmi_output": 1,
+                    "hdmi_switch": {"device": "example_vrroom", "output": 0, "matrix_input": 2, "receiver_input": 0},
+                    "sources": ["example_box", "example_apple", COMPUTER, DISC],
+                    "receiver": {"device": "example_avr", "input": "BD",
+                                 "sources": {"example_box": "SAT/CBL", "example_apple": "MPLAY"}},
+                    "display": {"device": "example_screen", "input": "hdmi1"},
+                },
+                LOUNGE: {
+                    "hdmi_output": 2,
+                    "hdmi_switch": {"device": "example_vrroom", "output": 1, "matrix_input": 3, "receiver_input": 1},
+                    "sources": [COMPUTER, "example_box", "example_apple", DISC],
+                    "receiver": {"device": "example_avr", "zone": 2,
+                                 "sources": {"example_box": "SAT/CBL", "example_apple": "MPLAY"}},
+                    "display": {"device": "example_lounge_tv", "input": "hdmi2"},
+                },
+            },
+        },
+    }
+    if change is not None:
+        change(data)
+    return data
+
+
+class TestPostReceiverMatrixSwitch(unittest.TestCase):
+    def test_validation_accepts_dual_output_post_receiver_setup_and_refuses_invalid_variants(self):
+        self.assertEqual(oh_render.validate(post_receiver_house()), [])
+        # Matrix VRROOM requires output 0-1.
+        missing_out = post_receiver_house(lambda d: d["routing"]["rooms"][CINEMA]["hdmi_switch"].pop("output"))
+        self.assertTrue(any("hdmi_switch.output" in p for p in oh_render.validate(missing_out)))
+        bad_out = post_receiver_house(lambda d: d["routing"]["rooms"][CINEMA]["hdmi_switch"].update(output=2))
+        self.assertTrue(any("hdmi_switch.output" in p for p in oh_render.validate(bad_out)))
+        # Splitter VRROOM refuses output.
+        splitter_out = post_receiver_house(lambda d: d["devices"][1].pop("config"))
+        self.assertTrue(any("has a single output" in p for p in oh_render.validate(splitter_out)))
+        # receiver_input requires receiver and must not collide with matrix_input.
+        no_rec = post_receiver_house(lambda d: (
+            d["routing"]["rooms"][LOUNGE].pop("receiver"),
+            d["routing"]["rooms"][LOUNGE].update(sources=[COMPUTER, DISC]),
+        ))
+        self.assertTrue(any("receiver_input: needs receiver" in p for p in oh_render.validate(no_rec)))
+        collide = post_receiver_house(lambda d: d["routing"]["rooms"][CINEMA]["hdmi_switch"].update(receiver_input=2))
+        self.assertTrue(any("receiver_input: 2 already used by matrix_input" in p for p in oh_render.validate(collide)))
+        # Receiver without input and without sources is refused.
+        empty_rec = post_receiver_house(lambda d: (
+            d["routing"]["rooms"][LOUNGE]["receiver"].pop("sources"),
+            d["routing"]["rooms"][LOUNGE].update(sources=[COMPUTER, DISC]),
+        ))
+        self.assertTrue(any("needs an input from the HDMI matrix or sources of its own" in p
+                            for p in oh_render.validate(empty_rec)))
+        # sync_with is refused on a post-receiver switch room.
+        synced = post_receiver_house(lambda d: d["routing"]["rooms"][LOUNGE]["receiver"].update(sync_with=CINEMA))
+        self.assertTrue(any("post-receiver hdmi_switch" in p for p in oh_render.validate(synced)))
+
+    def test_hops_lifecycle_policy_diagnostics_topology_and_reboots(self):
+        data = post_receiver_house()
+        house = House(data)
+        graph = hops.compile_house(house)
+
+        # Cinema matrix source: BK-808 Out 1 = 1, VRROOM TX0 = 2, AVR Main ON/BD, Screen ON/hdmi1.
+        cin_comp = graph.path(CINEMA, COMPUTER)
+        self.assertEqual(cin_comp.command_steps(), [["example_matrix_output1_input", 1], ["example_vrroom_tx0_input", 2]])
+        self.assertEqual(cin_comp.power_steps(), [["example_screen_power", "ON"], ["example_avr_main_power", "ON"]])
+        self.assertEqual(cin_comp.input_steps(), [["example_screen_input", "hdmi1"], ["example_avr_main_input", "BD"]])
+
+        # Cinema receiver-local source: BK-808 Out 1 parked on 8, VRROOM TX0 = 0 (active!), AVR Main ON/SAT/CBL.
+        cin_box = graph.path(CINEMA, "example_box")
+        self.assertEqual(cin_box.command_steps(), [["example_matrix_output1_input", 8], ["example_vrroom_tx0_input", 0]])
+        self.assertTrue(cin_box.switch_hops()[0].active)
+        self.assertEqual(cin_box.active_requirements(), {
+            "example_screen_power": "ON", "example_avr_main_power": "ON",
+            "example_vrroom_tx0_input": "0",
+            "example_screen_input": "hdmi1", "example_avr_main_input": "SAT/CBL",
+        })
+
+        # Cinema Off parks VRROOM TX0 on 0 (Marantz Main) so Control4 non-matrix routes still work.
+        cin_off = graph.path(CINEMA, routing.OFF)
+        self.assertEqual(cin_off.command_steps(), [["example_matrix_output1_input", 8], ["example_vrroom_tx0_input", 0]])
+
+        # Lounge matrix source: bypasses AVR Zone 2 completely!
+        lng_comp = graph.path(LOUNGE, COMPUTER)
+        self.assertEqual(lng_comp.command_steps(), [["example_matrix_output2_input", 1], ["example_vrroom_tx1_input", 3]])
+        self.assertEqual(lng_comp.power_steps(), [["example_lounge_tv_power", "ON"]])
+        self.assertEqual(lng_comp.input_steps(), [["example_lounge_tv_input", "hdmi2"]])
+        self.assertEqual(lng_comp.active_requirements(), {
+            "example_lounge_tv_power": "ON", "example_matrix_output2_input": "1",
+            "example_vrroom_tx1_input": "3", "example_lounge_tv_input": "hdmi2",
+        })
+
+        # Lounge receiver-local source: activates AVR Zone 2 and VRROOM TX1 = 1.
+        lng_box = graph.path(LOUNGE, "example_box")
+        self.assertEqual(lng_box.command_steps(), [["example_matrix_output2_input", 8], ["example_vrroom_tx1_input", 1]])
+        self.assertEqual(lng_box.power_steps(), [["example_lounge_tv_power", "ON"], ["example_avr_zone2_power", "ON"]])
+        self.assertEqual(lng_box.input_steps(), [["example_lounge_tv_input", "hdmi2"], ["example_avr_zone2_input", "SAT/CBL"]])
+
+        # Lounge Off parks VRROOM TX1 on 1 (Marantz Zone 2).
+        lng_off = graph.path(LOUNGE, routing.OFF)
+        self.assertEqual(lng_off.command_steps(), [["example_matrix_output2_input", 8], ["example_vrroom_tx1_input", 1]])
+
+        # Lifecycle: AVR Main BD requires VRROOM TX0 = 2 (no transient HDMI loop) and releases park on 0/1.
+        table = routing.table(house)
+        desc = table["lifecycle"]
+        self.assertEqual(desc["resources"]["example_avr_main_input"]["requires"]["BD"],
+                         {"example_avr_main_power": "ON", "example_vrroom_tx0_input": "2"})
+        self.assertEqual(desc["resources"]["example_vrroom_tx0_input"]["release"], "0")
+        self.assertEqual(desc["resources"]["example_vrroom_tx1_input"]["release"], "1")
+        self.assertEqual(desc["resources"]["example_avr_zone2_power"]["release"], "OFF")
+        self.assertTrue(desc["resources"]["example_vrroom_tx0_input"]["independent"])
+        self.assertTrue(desc["resources"]["example_vrroom_tx1_input"]["independent"])
+        # Consumer paths for receiver-local sources include the post-receiver switch on receiver_input.
+        box_consumers = [c["requirements"] for c in desc["consumers"] if c["source"] == "example_box"]
+        self.assertIn({"example_avr_main_power": "ON", "example_avr_main_input": "SAT/CBL",
+                       "example_vrroom_tx0_input": "0", "example_screen_power": "ON", "example_screen_input": "hdmi1"},
+                      box_consumers)
+        self.assertIn({"example_avr_zone2_power": "ON", "example_avr_zone2_input": "SAT/CBL",
+                       "example_vrroom_tx1_input": "1", "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2"},
+                      box_consumers)
+        # No unmanaged_hdmi warning on example_vrroom when both outputs 0 and 1 are used.
+        self.assertFalse(any("unmanaged_hdmi:example_vrroom" in u
+                             for cov in desc["coverage"].values() for u in cov["unsupported"]))
+
+        # Room policy expected_plan: Lounge matrix skips AVR Zone 2; Off verifies VRROOM parked on 0/1.
+        lng_plan = expected_plan(house, LOUNGE, COMPUTER)
+        self.assertEqual({f.item: f.value for f in lng_plan.fields}, {
+            "example_lounge_tv_power": "ON", "example_matrix_output2_input": "1",
+            "example_vrroom_tx1_input": "3", "example_lounge_tv_input": "hdmi2",
+        })
+        cin_off_plan = expected_plan(house, CINEMA, routing.OFF)
+        self.assertEqual({f.item: f.value for f in cin_off_plan.fields}["example_vrroom_tx0_input"], "0")
+
+        # Diagnostics & topology:
+        conf = oh_render.build(house)
+        diag = remote_diagnostics.manifest(house, conf)["rooms"]
+        cin_comp_diag = diag[CINEMA]["sources"][COMPUTER]
+        self.assertEqual([n["device"] for n in cin_comp_diag["nodes"]],
+                         [COMPUTER, "example_matrix", "example_vrroom", "example_screen"])
+        self.assertEqual((cin_comp_diag["nodes"][2]["input"], cin_comp_diag["nodes"][2]["output"]), (2, 0))
+        self.assertEqual([n["device"] for n in cin_comp_diag["audioNodes"]],
+                         [COMPUTER, "example_matrix", "example_vrroom", "example_avr"])
+        self.assertEqual((cin_comp_diag["audioNodes"][2]["output"], cin_comp_diag["audioNodes"][2]["outputTransport"]),
+                         ("hdmi_audio", "hdmi"))
+        self.assertEqual((cin_comp_diag["audioNodes"][3]["input"], cin_comp_diag["audioNodes"][3]["inputTransport"]),
+                         ("BD", "hdmi"))
+        cin_box_diag = diag[CINEMA]["sources"]["example_box"]
+        self.assertEqual([n["device"] for n in cin_box_diag["nodes"]],
+                         ["example_box", "example_avr", "example_vrroom", "example_screen"])
+        self.assertNotIn("audioNodes", cin_box_diag)
+        lng_comp_diag = diag[LOUNGE]["sources"][COMPUTER]
+        self.assertEqual([n["device"] for n in lng_comp_diag["nodes"]],
+                         [COMPUTER, "example_matrix", "example_vrroom", "example_lounge_tv"])
+        self.assertEqual((lng_comp_diag["nodes"][2]["input"], lng_comp_diag["nodes"][2]["output"]), (3, 1))
+        self.assertNotIn("audioNodes", lng_comp_diag)
+        topo = remote_topology.manifest(house, conf)
+        edge_tuples = {(e["kind"], e["from"], e["to"], e.get("fromPort"), e.get("toPort")) for e in topo["edges"]}
+        self.assertIn(("video", "example_avr", "example_vrroom", None, 0), edge_tuples)
+        self.assertIn(("video", "example_avr", "example_vrroom", None, 1), edge_tuples)
+        self.assertIn(("video", "example_vrroom", "example_screen", 0, "hdmi1"), edge_tuples)
+        self.assertIn(("video", "example_vrroom", "example_lounge_tv", 1, "hdmi2"), edge_tuples)
+        self.assertIn(("audio", "example_vrroom", "example_avr", "hdmi_audio", "BD"), edge_tuples)
+
+        # Reboots: matrix VRROOM watches both RX0 & RX1 and both rooms in unreadIdle/hung.idle.
+        rb_entry = next(e for e in reboots.table(house)["devices"] if e["id"] == "example_vrroom")
+        self.assertEqual(rb_entry["answers"], ["example_vrroom_tx0_input", "example_vrroom_tx1_input"])
+        self.assertEqual([c["field"] for c in rb_entry["idle"]], ["RX0", "RX1"])
+        self.assertEqual([c["item"] for c in rb_entry["unreadIdle"]],
+                         ["loc_example_cinema_source", "loc_example_lounge_source"])
+        self.assertEqual(rb_entry["hung"]["idle"], rb_entry["unreadIdle"])
+
+        # Switch item labels include receiver name and zone.
+        tx0_opts = conf.item("example_vrroom_tx0_input")["metadata"]["stateDescription"]["config"]["options"]
+        tx1_opts = conf.item("example_vrroom_tx1_input")["metadata"]["stateDescription"]["config"]["options"]
+        self.assertIn("0=Example Avr (Marantz CINEMA 30)", tx0_opts)
+        self.assertIn("2=HDMI matrix", tx0_opts)
+        self.assertIn("1=Example Avr (Marantz CINEMA 30) zone 2", tx1_opts)
+        self.assertIn("3=HDMI matrix", tx1_opts)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required to verify routing.js parity")
+    def test_post_receiver_readback_python_and_js_agree_on_every_case(self):
+        house = House(post_receiver_house())
+        table = routing.table(house)
+        cases = [
+            # Cinema (audio-return feed=BD):
+            (CINEMA, {"example_screen_power": "OFF", "example_avr_main_power": "OFF"}, "off"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "0",
+                "example_avr_main_power": "ON", "example_avr_main_input": "SAT/CBL",
+                "example_matrix_output1_input": "8",
+            }, "example_box"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "0",
+                "example_avr_main_power": "OFF", "example_avr_main_input": "SAT/CBL",
+            }, "partial"),
+            (CINEMA, {
+                "example_screen_power": "OFF", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "0",
+                "example_avr_main_power": "ON", "example_avr_main_input": "SAT/CBL",
+            }, "partial"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "0",
+                "example_avr_main_power": "ON", "example_avr_main_input": "BD",
+                "example_matrix_output1_input": "1",
+            }, "partial"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "0",
+                "example_avr_main_power": "ON", "example_avr_main_input": "TUNER",
+            }, "UNDEF"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "2",
+                "example_avr_main_power": "ON", "example_avr_main_input": "BD",
+                "example_matrix_output1_input": "1",
+            }, COMPUTER),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "2",
+                "example_avr_main_power": "OFF", "example_avr_main_input": "BD",
+                "example_matrix_output1_input": "1",
+            }, "partial"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "2",
+                "example_avr_main_power": "ON", "example_avr_main_input": "SAT/CBL",
+                "example_matrix_output1_input": "1",
+            }, "partial"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "2",
+                "example_avr_main_power": "ON", "example_avr_main_input": "TUNER",
+                "example_matrix_output1_input": "1",
+            }, "UNDEF"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "2",
+                "example_matrix_output1_input": "1",
+            }, "UNDEF"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "2",
+                "example_avr_main_power": "ON", "example_avr_main_input": "BD",
+                "example_matrix_output1_input": "8",
+            }, "partial"),
+            (CINEMA, {
+                "example_screen_power": "ON", "example_screen_input": "hdmi1",
+                "example_vrroom_tx0_input": "1",
+                "example_avr_main_power": "ON", "example_avr_main_input": "BD",
+                "example_matrix_output1_input": "1",
+            }, "UNDEF"),
+            (CINEMA, {
+                "example_screen_power": "OFF",
+            }, "UNDEF"),
+            # Lounge (receiver bypassed on matrix sources, feed=None):
+            (LOUNGE, {"example_lounge_tv_power": "OFF", "example_avr_zone2_power": "OFF"}, "off"),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "3",
+                "example_avr_zone2_power": "OFF",
+                "example_matrix_output2_input": "1",
+            }, COMPUTER),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "3",
+                "example_matrix_output2_input": "1",
+            }, COMPUTER),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "3",
+                "example_avr_zone2_power": "ON", "example_avr_zone2_input": "TUNER",
+                "example_matrix_output2_input": "1",
+            }, COMPUTER),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "3",
+                "example_avr_zone2_power": "OFF",
+                "example_matrix_output2_input": "8",
+            }, "partial"),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "1",
+                "example_avr_zone2_power": "ON", "example_avr_zone2_input": "MPLAY",
+                "example_matrix_output2_input": "8",
+            }, "example_apple"),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "1",
+                "example_avr_zone2_power": "OFF",
+            }, "partial"),
+            (LOUNGE, {
+                "example_lounge_tv_power": "ON", "example_lounge_tv_input": "hdmi2",
+                "example_vrroom_tx1_input": "1",
+                "example_avr_zone2_power": "ON", "example_avr_zone2_input": "BD",
+            }, "UNDEF"),
+            (LOUNGE, {
+                "example_lounge_tv_power": "OFF",
+                "example_avr_zone2_power": "ON", "example_avr_zone2_input": "SAT/CBL",
+            }, "partial"),
+            (LOUNGE, {
+                "example_lounge_tv_power": "OFF",
+            }, "UNDEF"),
+        ]
+        for room_id, states, expected in cases:
+            with self.subTest(room=room_id, states=states, expected=expected):
+                py_val = hops.evaluate_readback(table["rooms"][room_id], lambda item, s=states: s.get(item))
+                js_val = run_routing_js_shown(table, room_id, states)
+                self.assertEqual(py_val, expected)
+                self.assertEqual(js_val, expected)
+
+
 if __name__ == "__main__":
     unittest.main()

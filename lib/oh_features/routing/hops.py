@@ -72,6 +72,8 @@ class SwitchHop:
     inputs_map: tuple[tuple[str, int], ...] = ()
     poll_s: int | float = 0
     index: int = 0
+    matrix_input: int | None = None
+    receiver_input: int | None = None
 
 
 @dataclass(frozen=True)
@@ -390,6 +392,8 @@ def switch_module(devices: Mapping[str, Mapping[str, Any]], switch: Mapping[str,
     device = devices.get(switch["device"]) if isinstance(switch.get("device"), str) else None
     if device is None:
         return None
+    if device.get("kind") == "hdmi_switch":
+        return hdmi_switcher(device)
     return switcher(device) if "output" in switch else hdmi_switcher(device)
 
 
@@ -412,8 +416,12 @@ def switch_item(devices: Mapping[str, Mapping[str, Any]], switch: Mapping[str, A
     module = switch_module(devices, switch) if device is not None else None
     if module is None:
         return ""
+    raw_out = switch.get("output")
+    out = raw_out if isinstance(raw_out, int) and not isinstance(raw_out, bool) else None
+    if device is not None and device.get("kind") == "hdmi_switch":
+        return str(module.input_item(device, out))
     if "output" in switch:
-        return str(module.switch_item(device, switch["output"]))
+        return str(module.switch_item(device, out)) if out is not None else ""
     return str(module.input_item(device))
 
 
@@ -672,12 +680,19 @@ def compile_room_path_data(
         ))
 
     # 3. Cascaded HDMI switch / downstream matrix hops (upstream to downstream).
+    has_post_rec_switch = False
     for idx, sw in enumerate(switches):
         sw_dev_id = sw.get("device")
         if not isinstance(sw_dev_id, str):
             continue
         sw_out = sw.get("output") if isinstance(sw.get("output"), int) and not isinstance(sw.get("output"), bool) else None
-        sw_park = sw.get("matrix_input") if isinstance(sw.get("matrix_input"), int) and not isinstance(sw.get("matrix_input"), bool) else None
+        sw_matrix = sw.get("matrix_input") if isinstance(sw.get("matrix_input"), int) and not isinstance(sw.get("matrix_input"), bool) else None
+        sw_rec = sw.get("receiver_input") if isinstance(sw.get("receiver_input"), int) and not isinstance(sw.get("receiver_input"), bool) else None
+        if sw_rec is not None:
+            has_post_rec_switch = True
+        # A post-receiver switch parks back on the receiver input on Off so
+        # non-matrix receiver routes (including Control4) keep passing through.
+        sw_park = sw_rec if sw_rec is not None else sw_matrix
         raw_sw_inputs = sw.get("inputs")
         sw_inputs_raw: dict[str, Any] = raw_sw_inputs if isinstance(raw_sw_inputs, dict) else {}
         sw_inputs_tuple = tuple(
@@ -687,21 +702,32 @@ def compile_room_path_data(
         )
         sw_active = False
         sw_cmd_val: int | None = sw_park
-        if choice != OFF and local_display_idx is None and not local_at_soundbar and not local_at_receiver:
+        if sw_rec is not None:
+            if choice != OFF and local_display_idx is None and not local_at_soundbar:
+                if local_at_receiver:
+                    sw_active = True
+                    sw_cmd_val = sw_rec
+                elif local_switch_idx == idx:
+                    sw_active = True
+                    sw_cmd_val = int(sw_inputs_raw[choice])
+                else:
+                    sw_active = sw_matrix is not None
+                    sw_cmd_val = sw_matrix
+        elif choice != OFF and local_display_idx is None and not local_at_soundbar and not local_at_receiver:
             if local_switch_idx is not None:
                 if idx == local_switch_idx:
                     sw_active = True
                     sw_cmd_val = int(sw_inputs_raw[choice])
                 elif idx > local_switch_idx:
-                    sw_active = sw_park is not None
-                    sw_cmd_val = sw_park
+                    sw_active = sw_matrix is not None
+                    sw_cmd_val = sw_matrix
                 else:
                     sw_active = False
-                    sw_cmd_val = sw_park
+                    sw_cmd_val = sw_matrix
             else:
                 # Signal originates upstream on the primary HDMI matrix.
-                sw_active = sw_park is not None
-                sw_cmd_val = sw_park
+                sw_active = sw_matrix is not None
+                sw_cmd_val = sw_matrix
         sw_mod = switch_module(devices, sw)
         sw_poll = sw_mod.POLL_S if sw_mod is not None else 0
         sw_hotplug = hotplug_item(devices, sw_dev_id, sw_out) if sw_out is not None else None
@@ -716,6 +742,8 @@ def compile_room_path_data(
             inputs_map=sw_inputs_tuple,
             poll_s=sw_poll,
             index=idx,
+            matrix_input=sw_matrix,
+            receiver_input=sw_rec,
         ))
 
     # 4. Stage hops in upstream-to-downstream order: receiver -> soundbar -> displays.
@@ -773,7 +801,14 @@ def compile_room_path_data(
         )
 
     if receiver_spec is not None:
-        rec_active = choice != OFF and local_display_idx is None and not local_at_soundbar
+        if choice == OFF or local_display_idx is not None or local_at_soundbar:
+            rec_active = False
+        elif has_post_rec_switch and not local_at_receiver:
+            raw_by_src = receiver_spec.get("input_by_source")
+            by_src_map = raw_by_src if isinstance(raw_by_src, dict) else {}
+            rec_active = isinstance(receiver_spec.get("input"), str) or isinstance(by_src_map.get(choice), str)
+        else:
+            rec_active = True
         rec_hop = build_stage("receiver", receiver_spec, rec_active)
         if rec_hop is not None:
             stage_hops.append(rec_hop)
@@ -1113,6 +1148,94 @@ def evaluate_readback(
                     return partial
                 return "UNDEF"
         return choice
+
+    post_sw = next((s for s in _switches_of(room_table) if s.get("receiver") is not None), None)
+    if post_sw is not None:
+        displays = [s for s in stages if s.get("role") == "display"]
+        receiver = next((s for s in stages if s.get("role") == "receiver"), None)
+        if stages:
+            powers = [(stage, reported_state(stage["power"])) for stage in stages]
+            if all(power == "OFF" for _, power in powers):
+                return off
+            if not any(power == "ON" for _, power in powers):
+                return "UNDEF"
+        local_match_disp: str | None = None
+        for disp in displays:
+            dpower = reported_state(disp["power"])
+            if dpower is None:
+                return "UNDEF"
+            if dpower == "OFF":
+                continue
+            dinp = reported_state(disp["input"])
+            if dinp is None:
+                return "UNDEF"
+            if dinp in disp["readback"]:
+                candidate = disp["readback"][dinp]
+                if local_match_disp is not None and local_match_disp != candidate:
+                    return partial
+                res = selected(candidate)
+                if res != candidate:
+                    return res
+                local_match_disp = candidate
+                if len(displays) == 1:
+                    return candidate
+        if local_match_disp is not None:
+            req_inputs = {item for item, _ in room_table["inputs"].get(local_match_disp, [])}
+            if any(s["input"] not in req_inputs and reported_state(s["power"]) == "ON" for s in displays):
+                return partial
+            return local_match_disp
+        if any(reported_state(disp["power"]) == "OFF" for disp in displays):
+            return partial
+        for disp in displays:
+            dinp = reported_state(disp["input"])
+            if dinp is None:
+                return "UNDEF"
+            if dinp != disp.get("feed") and dinp not in (disp.get("bySource") or {}).values():
+                return "UNDEF"
+        sw_val = reported_state(post_sw["item"])
+        if sw_val is None:
+            return "UNDEF"
+        if sw_val == post_sw["receiver"]:
+            if receiver is None:
+                return "UNDEF"
+            rpower = reported_state(receiver["power"])
+            if rpower == "OFF":
+                return partial
+            if rpower is None:
+                return "UNDEF"
+            rinp = reported_state(receiver["input"])
+            if rinp is None:
+                return "UNDEF"
+            if rinp in receiver["readback"]:
+                return selected(receiver["readback"][rinp])
+            if _known_stage_input(receiver, rinp):
+                return partial
+            return "UNDEF"
+
+        def finish_non_receiver(choice_val: str) -> str:
+            expected_items = {item for item, _ in room_table["inputs"].get(choice_val, [])}
+            if receiver is not None and receiver["input"] in expected_items:
+                rpower = reported_state(receiver["power"])
+                if rpower == "OFF":
+                    return partial
+                if rpower != "ON":
+                    return "UNDEF"
+            return selected(choice_val)
+
+        if sw_val in post_sw["readback"]:
+            return finish_non_receiver(post_sw["readback"][sw_val])
+        if sw_val != post_sw["matrix"]:
+            return "UNDEF"
+        hdmi_item = room_table.get("hdmi")
+        if not hdmi_item:
+            return "UNDEF"
+        hval = reported_state(hdmi_item)
+        if hval is None or hval not in room_table["readback"]:
+            return "UNDEF"
+        choice_val = room_table["readback"][hval]
+        if choice_val == off:
+            return partial
+        return finish_non_receiver(choice_val)
 
     if stages:
         powers = [(stage, reported_state(stage["power"])) for stage in stages]

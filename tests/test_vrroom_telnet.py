@@ -67,7 +67,7 @@ class Rule(unittest.TestCase):
                                      str(vrroom_telnet.SOURCE), str(scripts.shared(directory, [vrroom_telnet.NAME])),
                                      str(_io.SOURCE)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(result.stdout)["passed"], 17)
+        self.assertEqual(json.loads(result.stdout)["passed"], 20)
 
 
 class Rendering(unittest.TestCase):
@@ -185,6 +185,36 @@ class Rendering(unittest.TestCase):
         self.assertIn("example_switch was sent set ipinterrupt on, which changed nothing, 1 time(s)", check.failures)
         self.assertEqual(check._writes("example_switch"), 0)
 
+    def test_matrix_mode_renders_two_independent_output_items_and_checks_both_rx_paths(self):
+        matrix_switch = {**copy.deepcopy(SWITCH), "config": {"vrroom_telnet": {"mode": "matrix"}},
+                         "reboot": "nightly_and_when_hung"}
+        data = house()
+        data["devices"][1] = matrix_switch
+        data["routing"]["rooms"][DESK]["hdmi_switch"]["output"] = 0
+        self.assertEqual(render.validate(data), [])
+        self.assertEqual(vrroom_telnet.switch_outputs(matrix_switch), range(2))
+        self.assertEqual(vrroom_telnet.input_item(matrix_switch, 0), "example_switch_tx0_input")
+        self.assertEqual(vrroom_telnet.input_item(matrix_switch, 1), "example_switch_tx1_input")
+        self.assertEqual(vrroom_telnet.manual_items(matrix_switch), 3)
+        out = YamlFile(())
+        vrroom_telnet.render(matrix_switch, House(data), out)
+        self.assertEqual(set(out.items), {
+            "example_switch_tx0_input", "example_switch_tx1_input", "example_switch_reboot",
+            "example_switch_problem", "example_switch_telnet_signal", "example_switch_vrroom_telnet_commands",
+        })
+        flds = vrroom_telnet.fields(matrix_switch)
+        self.assertEqual(set(flds), {"example_switch_tx0_input", "example_switch_tx1_input"})
+        self.assertTrue(all(f.get("independent") is True for f in flds.values()))
+        self.assertEqual(vrroom_telnet.table([matrix_switch]),
+                         [{"id": "example_switch", "host": "192.0.2.40", "port": 2222, "inputs": 4, "outputs": 2}])
+        rb = vrroom_telnet.reboot(matrix_switch)
+        self.assertEqual(rb["answers"], ["example_switch_tx0_input", "example_switch_tx1_input"])
+        self.assertEqual([check["field"] for check in rb["idle"]], ["RX0", "RX1"])
+        # Invalid mode is refused.
+        bad = copy.deepcopy(data)
+        bad["devices"][1]["config"]["vrroom_telnet"]["mode"] = "dual"
+        self.assertTrue(any("mode" in p for p in render.validate(bad)))
+
 
 class Lines:
     """One telnet connection to a stand-in, read line by line."""
@@ -248,6 +278,16 @@ class StandIn(unittest.TestCase):
                                    ["ipinterrupt on"], [], ["insel err"], ["insel err"], ["ipinterrupt err"], [], []])
         self.assertEqual(self.vrroom.get(0), 2)
         self.assertEqual(self.vrroom.unknown, ["SET INSEL 1 4", "get status tx0", "hello"])
+
+    def test_set_inseltx0_and_set_inseltx1_switch_each_output_independently(self):
+        _, answers = sim.exchange(self.server.address, [
+            "set inseltx0 2", "set inseltx1 3", "get insel",
+            "set inseltx0 0", "get insel", "set inseltx0 5", "set inseltx1 4", "set inseltx0 4"])
+        self.assertEqual(answers, [
+            ["inseltx0 2"], ["inseltx1 3"], ["insel 2 3"],
+            ["inseltx0 0"], ["insel 0 3"], ["insel err"], ["inseltx1 4"], ["insel err"]])
+        self.assertEqual((self.vrroom.get(0), self.vrroom.get(1)), (0, 4))
+        self.assertLessEqual(set(self.vrroom.comheads()), vrroom_telnet.COMHEADS)
 
     def test_with_ipinterrupt_on_every_connection_hears_int_after_a_change_by_anyone(self):
         first, second = self.connect(), self.connect()
