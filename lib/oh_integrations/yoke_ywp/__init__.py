@@ -59,7 +59,7 @@ MONITORED = True
 POLL_S = 5
 RULE = "automation/js/yoke_ywp.js"
 
-_SOURCE = Path(__file__).resolve().parent / "yoke_ywp.js"
+SOURCE = Path(__file__).resolve().parent / "yoke_ywp.js"
 _KINDS = frozenset({"usb_endpoint"})
 _ROLES = ("consumer", "producer")
 _MEDIA_KINDS = ("usb", "hdmi")
@@ -402,6 +402,6 @@ def files(devices: list[dict], house: House) -> dict[str, str]:
             "unpair": _UNPAIR,
         }
         rendered[rule_path(device)] = _script.rule(
-            _SOURCE, NAME, {"DEVICES": [entry], "YOKE": yoke_cfg}, connects=False
+            SOURCE, NAME, {"DEVICES": [entry], "YOKE": yoke_cfg}, connects=False
         )
     return rendered

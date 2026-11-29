@@ -37,7 +37,7 @@ COMMAND_RULES = {
     "androidtv_googletv/androidtv_googletv.js": 1, "avpro_telnet/avpro_telnet.js": 1, "bk808_cec.js": 1,
     "globalcache_ir.js": 1, "heos.js": 2, "nuheat_http/nuheat_http.js": 1, "pyatv_http/pyatv_http.js": 1,
     "sonos_control.js": 1, "sony_adcp/sony_adcp.js": 1, "sony_ip_control/sony_ip_control.js": 1,
-    "vrroom_telnet/vrroom_telnet.js": 1}
+    "vrroom_telnet/vrroom_telnet.js": 1, "yoke_ywp/yoke_ywp.js": 1}
 
 
 def scripts():
@@ -77,7 +77,7 @@ class Seam(unittest.TestCase):
             actors = len(re.findall(r"\.(?:actor|httpActor)\(", text)) if "require('thermite-routing-io')" in text else 0
             self.assertEqual(text.count("record: thermiteDevice.recorder("), actors, name)
             made += actors
-        self.assertEqual(made, 7)
+        self.assertEqual(made, 8)
         conf = oh_render.build(House(zones.house()))
         generic = {path: text for path, text in conf.files.items() if "/thermite_routing_io_" in path}
         self.assertEqual(set(generic), {"automation/js/thermite_routing_io_example_matrix.js",
@@ -272,7 +272,8 @@ class Tally(unittest.TestCase):
         concludes = re.compile(r"thermiteDevice\.(?:health\(|problem\.read\()")
         polling = {module.NAME for module in integrations.REGISTRY if "SOURCE" in vars(module)
                    and concludes.search(Path(module.SOURCE).read_text(encoding="utf-8"))}
-        self.assertEqual(polling, {"avpro_telnet", "nuheat_http", "pyatv_http", "sony_adcp", "sony_ip_control", "vrroom_telnet"})
+        self.assertEqual(polling, {"avpro_telnet", "nuheat_http", "pyatv_http", "sony_adcp", "sony_ip_control",
+                                   "vrroom_telnet", "yoke_ywp"})
         self.assertEqual({module.NAME for module in integrations.REGISTRY if module.READS}, polling)
         for device, check in ((check["device"], check) for check in oh_metrics.exporter_map(House(EXAMPLE))["health_checks"]):
             if check["check"] == "reads":
