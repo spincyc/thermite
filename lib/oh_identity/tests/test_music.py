@@ -1440,10 +1440,14 @@ class Events(Stand_in, TransactionTestCase):
             subscriber = hub.join(music_hub.VIEW)
             await self.next(subscriber, "snapshot")
             await asyncio.to_thread(self.music.play, self.guest, AMP, ALBUM, "replace")
+            amp_pid = self.player_id(AMP)
+            mini_pid = self.player_id(MINI)
             frame = await self.next(subscriber, "speaker")
             while frame["speaker"]["id"] != AMP or frame["speaker"]["now_playing"] is None:
                 frame = await self.next(subscriber, "speaker")
-            amp_pid = self.player_id(AMP)
+            deadline = time.monotonic() + 2.0
+            while hub.queues.get(amp_pid, {}).get("state") != "playing" and time.monotonic() < deadline:
+                await asyncio.sleep(0.005)
             computed = []
             real_speaker = self.music.speaker
 
@@ -1461,8 +1465,11 @@ class Events(Stand_in, TransactionTestCase):
                 self.assertNotIn(WIIM, computed)
 
                 # When MINI is grouped under AMP, queue_time_updated updates AMP and MINI, not WIIM.
+                # set_members emits player_updated for MINI then AMP; wait for both before clearing
+                # `computed` so AMP's trailing player_updated cannot run inside the assertion window.
                 await asyncio.to_thread(self.music.group, self.guest, AMP, [MINI])
-                while hub.players.get(MINI, {}).get("synced_to") != amp_pid:
+                while (hub.players.get(MINI, {}).get("synced_to") != amp_pid
+                       or mini_pid not in (hub.players.get(AMP, {}).get("group_members") or ())):
                     await self.next(subscriber, "speaker")
                 computed.clear()
                 self.sim.emit("queue_time_updated", amp_pid, 55)
