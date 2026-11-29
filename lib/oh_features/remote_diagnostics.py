@@ -192,6 +192,22 @@ def _usb(house: House, room_id: str, source_id: str) -> list[dict]:
     ]
 
 
+def _usb_endpoints(house: House, room_id: str, source_id: str) -> list[dict]:
+    """Network USB endpoints paired when `room_id` selects `source_id`."""
+    room_path = hops.compile_room_path(house, room_id, source_id)
+    return [
+        {
+            "consumer": ehop.device,
+            "consumerLabel": house.label(house.by_id[ehop.device]),
+            "producer": ehop.producer_device,
+            "producerLabel": house.label(house.by_id[ehop.producer_device]),
+            "target": ehop.producer_id,
+        }
+        for ehop in room_path.usb_endpoint_hops()
+        if ehop.active
+    ]
+
+
 def _rooms(house: House) -> dict:
     """Configured route variants before passive observers are inserted."""
     config = house.data.get("routing") or {}
@@ -319,6 +335,8 @@ def _manifest(house: House, conf: Conf) -> dict:
         for source_id, path in room["sources"].items():
             if usb := _usb(house, room_id, source_id):
                 path["usb"] = usb
+            if usb_endpoints := _usb_endpoints(house, room_id, source_id):
+                path["usbEndpoints"] = usb_endpoints
             for variant in variants(path):
                 def insert_observers(nodes: list[dict]) -> list[dict]:
                     observed = []

@@ -50,6 +50,8 @@ DEVICE = {
     "nuheat_http": {"kind": "thermostat", "make": "NuHeat", "model": "Signature"},
     "bk808_cec": {"kind": "disc_player", "make": "Sony", "model": "UBP-X800M2",
                   "config": {"bk808_cec": {"matrix": "den_matrix", "input": 3}}},
+    "yoke_ywp": {"kind": "usb_endpoint",
+                 "config": {"yoke_ywp": {"node_id": "den-usb", "role": "consumer"}}},
 }
 
 

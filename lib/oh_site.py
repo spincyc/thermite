@@ -61,8 +61,8 @@ PUBLIC_MAKES = {"sony", "apple", "sonos", "unifi", "homebridge"}
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 _MAC = re.compile(r"(?<![0-9a-fA-F:])(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}(?![0-9a-fA-F:])")
-#: Loopback, unspecified, and the ranges RFC 5737 sets aside for documentation.
-_SAFE_IP = re.compile(r"127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.\d+|198\.51\.100\.\d+|203\.0\.113\.\d+")
+#: Loopback, unspecified, fixed protocol multicast groups, and RFC 5737 documentation ranges.
+_SAFE_IP = re.compile(r"127\.0\.0\.1|0\.0\.0\.0|239\.121\.111\.107|192\.0\.2\.\d+|198\.51\.100\.\d+|203\.0\.113\.\d+")
 
 
 # --------------------------------------------------------------------------

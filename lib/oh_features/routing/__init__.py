@@ -208,6 +208,8 @@ ROOM = {
         each=Key(LIST, "device ports", each=Key(NUMBER, "a device port")))),
     "usb_unused": Key(TEXT, "what becomes of the ports a source does not move: preserve leaves them where they "
                             "are (as when left out), park moves them to usb_off_host", choices=("preserve", "park")),
+    "usb_endpoint": Key(TEXT, "device id of this room's network USB producer endpoint, paired when an offered "
+                              "source declares a matching consumer usb_endpoint"),
     "sources": Key(LIST, "the sources it offers, in the order its selector shows them", required=True,
                    each=Key(TEXT, "a source: a key of routing.sources")),
     "sleep_sources": Key(LIST, "sources of this room alone that are put in standby when it turns Off",
@@ -243,6 +245,8 @@ SOURCE_KEYS = {
     "hdmi_input": Key(NUMBER, "the HDMI matrix input it is cabled to; a source without one is cabled to a room"),
     "usb_host": Key((NUMBER, MAPPING), "the USB matrix host port its computer is on, or one for each USB matrix",
                     by="device id of a USB matrix", each=Key(NUMBER, "a host port")),
+    "usb_endpoint": Key(TEXT, "device id of this source's controlled network USB consumer endpoint, paired when "
+                              "selected in a room that declares a matching producer usb_endpoint"),
     "idle": Key(TEXT, "what becomes of it when no room shows it: preserve leaves it on (as when left out), "
                       "standby puts it in standby", choices=("preserve", "standby")),
 }
@@ -490,6 +494,7 @@ def validate(data: object) -> list[str]:
     switched = {source for entry in rooms_section.values() if isinstance(entry, dict)
                 for source in _local(entry)}
     inputs: dict[object, str] = {}
+    usb_consumers: dict[str, str] = {}
     for source, entry in sources.items():
         where = f"routing.sources.{source}"
         if source == OFF:
@@ -525,6 +530,19 @@ def validate(data: object) -> list[str]:
                 size = usb_sizes.get(matrix_id) if matrix_id is not None else None
                 if port(at, host, size[0] if size else usb_hosts) and host == off_host:
                     problems.append(f"{at}: {host} is usb_off_host")
+        if "usb_endpoint" in entry:
+            ep_id = entry["usb_endpoint"]
+            ep_dev = _known(devices, ep_id)
+            if ep_dev is None:
+                problems.append(f"{where}.usb_endpoint: {ep_id!r} is not a device id")
+            else:
+                ep_info = hops.usb_endpoint_info(ep_dev)
+                if ep_info is None or ep_info.get("role") != "consumer":
+                    problems.append(f"{where}.usb_endpoint: {ep_id} is not a controlled network USB consumer endpoint")
+                elif ep_id in usb_consumers:
+                    problems.append(f"{where}.usb_endpoint: {ep_id} already used by {usb_consumers[ep_id]}")
+                else:
+                    usb_consumers[ep_id] = source
         if "idle" in entry:
             idle = entry["idle"]
             if not isinstance(idle, str) or idle not in {"preserve", "standby"}:
@@ -544,6 +562,7 @@ def validate(data: object) -> list[str]:
 
     outputs: dict[object, str] = {}
     usb_ports: dict[tuple[str, object], str] = {}
+    usb_producers: dict[str, str] = {}
     switch_rooms: dict[object, str] = {}
     staged: dict[tuple, str] = {}
     source_edids: dict[str, tuple[str, str]] = {}
@@ -598,6 +617,37 @@ def validate(data: object) -> list[str]:
         if not isinstance(offered, list) or not offered:
             problems.append(f"{where}.sources: must list the sources offered there")
             offered = []
+        if "usb_endpoint" in entry:
+            ep_id = entry["usb_endpoint"]
+            ep_dev = _known(devices, ep_id)
+            if ep_dev is None:
+                problems.append(f"{where}.usb_endpoint: {ep_id!r} is not a device id")
+            else:
+                prod_info = hops.usb_endpoint_info(ep_dev)
+                if prod_info is None or prod_info.get("role") != "producer":
+                    problems.append(f"{where}.usb_endpoint: {ep_id} is not a network USB producer endpoint")
+                elif ep_id in usb_producers:
+                    problems.append(f"{where}.usb_endpoint: {ep_id} already used by {usb_producers[ep_id]}")
+                else:
+                    usb_producers[ep_id] = room
+                    for source in offered:
+                        src_spec = sources.get(source) if isinstance(source, str) else None
+                        cons_id = src_spec.get("usb_endpoint") if isinstance(src_spec, dict) else None
+                        cons_dev = _known(devices, cons_id) if cons_id is not None else None
+                        cons_info = hops.usb_endpoint_info(cons_dev) if cons_dev is not None else None
+                        if cons_info is None or cons_info.get("role") != "consumer":
+                            continue
+                        if cons_info.get("kind") != prod_info.get("kind"):
+                            problems.append(
+                                f"{where}.usb_endpoint: {ep_id} ({prod_info.get('kind')}) does not match "
+                                f"{source}'s usb_endpoint {cons_id} ({cons_info.get('kind')})"
+                            )
+                        allowed_prods = cons_info.get("producers")
+                        if isinstance(allowed_prods, list) and prod_info["id"] not in allowed_prods:
+                            problems.append(
+                                f"{where}.usb_endpoint: {ep_id} ({prod_info['id']!r}) is not in "
+                                f"{cons_id}'s allowed producers"
+                            )
         if "sleep_sources" in entry:
             sleepers = entry["sleep_sources"]
             if not isinstance(sleepers, list) or not sleepers:

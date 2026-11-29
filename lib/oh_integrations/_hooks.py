@@ -218,6 +218,15 @@ _TABLE = (
     Hook("wake_item", FUNCTION, """
         wake_item(device) -> the Item ON wakes a source with when a room
         chooses it (oh_features.routing), or None""", order=("androidtv_googletv", "pyatv_http")),
+    Hook("usb_endpoint", FUNCTION, """
+        usb_endpoint(device) -> {"role": "consumer" | "producer", "id": str,
+        "kind": str, "item": str (consumer only), "unpair": str (consumer only),
+        "producers": list[str] (optional, consumer only), "poll_s": int | float}
+        or None: a network USB endpoint that routing pairs when a source's
+        consumer meets a room's producer. On a consumer, `item` is the String
+        Item commanded with a producer's `id` or `unpair`; on a producer, `id`
+        is the target value consumers pair to""",
+         order=("yoke_ywp",)),
 
     # A module whose fields the routing lifecycle's ordered executor drives
     # (oh_features.routing.lifecycle_io). Multiple integrations on the same
@@ -305,7 +314,7 @@ _TABLE = (
         script integrations of one device share the Item, which the first
         of them in this order defines""",
          order=("sony_ip_control", "androidtv_googletv", "pyatv_http", "sonos", "heos", "sony_adcp", "vrroom_telnet",
-                "avpro_telnet", "ir", "bk808_cec", "nuheat_http")),
+                "avpro_telnet", "ir", "bk808_cec", "nuheat_http", "yoke_ywp")),
 
     # A control module that can restart its devices without cutting their
     # power, for nightly reboots (oh_features.reboots).
@@ -445,7 +454,7 @@ _TABLE = (
         age and route association remain unknown. Reading an Item over REST
         is not a new hardware measurement""", order=("denonmarantz_http", "bk808_http", "vrroom_telnet",
                                                       "vrroom_http", "drhdmi_http", "sony_adcp", "avpro_telnet",
-                                                      "sonos", "wiim_http")),
+                                                      "sonos", "wiim_http", "yoke_ywp")),
     Hook("native_power_observation", FUNCTION, """
         native_power_observation(device) -> {"item": its power Item,
         "reported_at": the Item holding when the device itself reported

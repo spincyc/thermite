@@ -7,6 +7,13 @@ file manifest identify an exact release. Private sites pin that release;
 `init`, explicit upgrades and retained releases preserve configuration and
 rollback. The unified deployment workflow uses a separate committed private site.
 
+- Added the `yoke_ywp` integration for Yoke USB-over-Ethernet endpoints over
+  YWP/1 UDP multicast (`239.121.111.107:9753`, ADR 0023 transmitted-bytes
+  HMAC-SHA256 using `$OPENHAB_SECRETS/yoke-psk`) and generic `usb_endpoint`
+  routing on `routing.sources.<source>` (controlled consumer) and
+  `routing.rooms.<room>` (producer) with exclusive lifecycle claiming,
+  automatic unpair on release, room-policy conflict checking, diagnostics,
+  and topology reporting.
 - HDFury VRROOM (`vrroom_telnet`) now supports 2-output matrix mode
   (`config.vrroom_telnet.mode: matrix`), rendering independent
   `<id>_tx0_input` and `<id>_tx1_input` Items driven with `set inseltx0` and

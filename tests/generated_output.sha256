@@ -1913,3 +1913,119 @@ a9fcd80dd38d326e0cbb6989b316e95f358a621b4763c4a9257875460ecf8598  wiim_http.obse
 ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  wiim_http.observe/metrics/prometheus/alerts.yml
 
 cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  wiim_http.observe/metrics/prometheus/prometheus.yml
+
+daedc037ec86b98c73e8623c8dee64abe2c5165f3716f6a30100129b7969f7c5  yoke_ywp.control/conf/automation/js/yoke_ywp_den_device.js
+
+921e0ab2c620d5ed8bbc4dbb7a0ce07ca3c86e279734daf047babb33345d7770  yoke_ywp.control/conf/html/remote/access.html
+
+c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  yoke_ywp.control/conf/html/remote/activity.json
+
+e81a5403576817a39fad28e2169f7884ea80d29242c01b0c620196bb515a17c5  yoke_ywp.control/conf/html/remote/cameras.html
+
+f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  yoke_ywp.control/conf/html/remote/cameras.json
+
+34a2aaeee18266f611a66f04012b1f33ec8fa6b5beb514908dc1ad0cc692cd6d  yoke_ywp.control/conf/html/remote/diagnostics.json
+
+c21a8f49fcef4eae344b8fbff03f8f5ff6238d5122ac618ec6dd6c158ba50894  yoke_ywp.control/conf/html/remote/home.html
+
+ee501e49b831709211a8587355d2976f3c116666745e5e16cc363fe490e2e05a  yoke_ywp.control/conf/html/remote/house.js
+
+d51eec941352845702e3ffd9b51bfb41ce386ac17b43f6f6a1c4bda02674ffaa  yoke_ywp.control/conf/html/remote/index.html
+
+1f03a5750b24bef2b0490b531da5d32b363f79ded737b6cc5907f705df88c398  yoke_ywp.control/conf/html/remote/pair.html
+
+8b7cd0312316ffa425128ec9af2818b8115142f10137bb543292b8e29d81908f  yoke_ywp.control/conf/html/remote/security.html
+
+3f94429b926658c940698260b1fedd7383d6e7e4aad05d924680ddbec4a6f928  yoke_ywp.control/conf/html/remote/settings.html
+
+690d184d64188028efe6be7150595101bebbe70cc221a82886b266b53aeb7bfb  yoke_ywp.control/conf/html/remote/system.html
+
+7154fd71b75969818a9267e0412a449ea4a9fa4b596554361803b1bb8fc16b85  yoke_ywp.control/conf/html/remote/topology.html
+
+87d5414806d48f5891d4d07a29d92e7e13a84c51219ab3a5388d953ccdd56e93  yoke_ywp.control/conf/html/remote/topology.json
+
+b0653886129baad0f8a6069b46093ae03ef4c6a142babac4161f0269c82882bc  yoke_ywp.control/conf/html/remote/users.html
+
+4f2e5f46bc437a83949497617f17f068f3b4e3e590d452476c175903f75725bd  yoke_ywp.control/conf/services/addons.cfg
+
+279e567fad89838afb4a32f3da8f7df6b212c0c38e588b3062740a075617bfdc  yoke_ywp.control/conf/yaml/model.yaml
+
+a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  yoke_ywp.control/conf/yaml/pages.yaml
+
+9a526383f6753af22e9ea3169262c105a06dd7c6c73284283eb34ae19370c7ad  yoke_ywp.control/conf/yaml/yoke.yaml
+
+afc35df1f7870779f3313b7274138208afb723fcb3c506a3448759884fd8b865  yoke_ywp.control/metrics/exporter/map.json
+
+832bc265cf4be9e211217aa052c9c0accb43f7db978c5c3e9954d796a52ecef8  yoke_ywp.control/metrics/grafana/dashboards/devices.json
+
+f64ce367c3b6291bb6ed895c806bb2b1903ccc15f269ee87a8127aa238728f13  yoke_ywp.control/metrics/grafana/dashboards/host.json
+
+94197d3d40d081d811bb210c069a3a6b683b25d79a3c52763897954cf187345c  yoke_ywp.control/metrics/grafana/dashboards/house.json
+
+6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  yoke_ywp.control/metrics/grafana/dashboards/openhab.json
+
+824a0eb71df0aa36c1850482964d46fcb71cc4cbf3a5dff8df41547302d3a1b8  yoke_ywp.control/metrics/grafana/dashboards/switching.json
+
+8297ac4eaf4ff0e3bd8952ec378b1e1d208b2ddd87cd93beca2e30e7435a0030  yoke_ywp.control/metrics/grafana/dashboards/usage.json
+
+445ea9c984080e5c4d7d7a601a9dd7b14e391561f67ac55478bd59f28385d492  yoke_ywp.control/metrics/prometheus/alerts.yml
+
+cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  yoke_ywp.control/metrics/prometheus/prometheus.yml
+
+52728290f943147c1e5f81c00b4a99e44873091e804befb3569557ab9fc9111a  yoke_ywp.observe/conf/automation/js/yoke_ywp_den_device.js
+
+921e0ab2c620d5ed8bbc4dbb7a0ce07ca3c86e279734daf047babb33345d7770  yoke_ywp.observe/conf/html/remote/access.html
+
+c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  yoke_ywp.observe/conf/html/remote/activity.json
+
+e81a5403576817a39fad28e2169f7884ea80d29242c01b0c620196bb515a17c5  yoke_ywp.observe/conf/html/remote/cameras.html
+
+f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  yoke_ywp.observe/conf/html/remote/cameras.json
+
+34a2aaeee18266f611a66f04012b1f33ec8fa6b5beb514908dc1ad0cc692cd6d  yoke_ywp.observe/conf/html/remote/diagnostics.json
+
+c21a8f49fcef4eae344b8fbff03f8f5ff6238d5122ac618ec6dd6c158ba50894  yoke_ywp.observe/conf/html/remote/home.html
+
+ee501e49b831709211a8587355d2976f3c116666745e5e16cc363fe490e2e05a  yoke_ywp.observe/conf/html/remote/house.js
+
+d51eec941352845702e3ffd9b51bfb41ce386ac17b43f6f6a1c4bda02674ffaa  yoke_ywp.observe/conf/html/remote/index.html
+
+1f03a5750b24bef2b0490b531da5d32b363f79ded737b6cc5907f705df88c398  yoke_ywp.observe/conf/html/remote/pair.html
+
+8b7cd0312316ffa425128ec9af2818b8115142f10137bb543292b8e29d81908f  yoke_ywp.observe/conf/html/remote/security.html
+
+3f94429b926658c940698260b1fedd7383d6e7e4aad05d924680ddbec4a6f928  yoke_ywp.observe/conf/html/remote/settings.html
+
+690d184d64188028efe6be7150595101bebbe70cc221a82886b266b53aeb7bfb  yoke_ywp.observe/conf/html/remote/system.html
+
+7154fd71b75969818a9267e0412a449ea4a9fa4b596554361803b1bb8fc16b85  yoke_ywp.observe/conf/html/remote/topology.html
+
+87d5414806d48f5891d4d07a29d92e7e13a84c51219ab3a5388d953ccdd56e93  yoke_ywp.observe/conf/html/remote/topology.json
+
+b0653886129baad0f8a6069b46093ae03ef4c6a142babac4161f0269c82882bc  yoke_ywp.observe/conf/html/remote/users.html
+
+4f2e5f46bc437a83949497617f17f068f3b4e3e590d452476c175903f75725bd  yoke_ywp.observe/conf/services/addons.cfg
+
+279e567fad89838afb4a32f3da8f7df6b212c0c38e588b3062740a075617bfdc  yoke_ywp.observe/conf/yaml/model.yaml
+
+a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  yoke_ywp.observe/conf/yaml/pages.yaml
+
+aa329f0ec2b99a1cb400cabd483ca7c6fd16970ed810ec10a17edc6869a8bcda  yoke_ywp.observe/conf/yaml/yoke.yaml
+
+afc35df1f7870779f3313b7274138208afb723fcb3c506a3448759884fd8b865  yoke_ywp.observe/metrics/exporter/map.json
+
+832bc265cf4be9e211217aa052c9c0accb43f7db978c5c3e9954d796a52ecef8  yoke_ywp.observe/metrics/grafana/dashboards/devices.json
+
+f64ce367c3b6291bb6ed895c806bb2b1903ccc15f269ee87a8127aa238728f13  yoke_ywp.observe/metrics/grafana/dashboards/host.json
+
+94197d3d40d081d811bb210c069a3a6b683b25d79a3c52763897954cf187345c  yoke_ywp.observe/metrics/grafana/dashboards/house.json
+
+6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  yoke_ywp.observe/metrics/grafana/dashboards/openhab.json
+
+824a0eb71df0aa36c1850482964d46fcb71cc4cbf3a5dff8df41547302d3a1b8  yoke_ywp.observe/metrics/grafana/dashboards/switching.json
+
+8297ac4eaf4ff0e3bd8952ec378b1e1d208b2ddd87cd93beca2e30e7435a0030  yoke_ywp.observe/metrics/grafana/dashboards/usage.json
+
+445ea9c984080e5c4d7d7a601a9dd7b14e391561f67ac55478bd59f28385d492  yoke_ywp.observe/metrics/prometheus/alerts.yml
+
+cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  yoke_ywp.observe/metrics/prometheus/prometheus.yml

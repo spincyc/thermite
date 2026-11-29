@@ -125,6 +125,7 @@ files = [
     "lib/oh_integrations/sony_adcp/__init__.py",
     "lib/oh_integrations/ukm404_http.py",
     "lib/oh_integrations/vrroom_telnet/__init__.py",
+    "lib/oh_integrations/yoke_ywp/__init__.py",
     "lib/oh_inventory.py",
     "lib/oh_iso.py",
     "lib/oh_logging.py",

@@ -205,6 +205,21 @@ class VrroomConfig(TypedDict, total=False):
     mode: Literal["splitter", "matrix"]
 
 
+class YokeYwpConfig(TypedDict):
+    node_id: str
+    role: Literal["consumer", "producer"]
+    kind: NotRequired[Literal["usb", "hdmi"]]
+    producers: NotRequired[list[str]]
+
+
+class YokeSettings(TypedDict, total=False):
+    group: str
+    port: int
+    interface: str
+    psk_file: str
+    open_mode: bool
+
+
 class DeviceConfig(TypedDict, total=False):
     sony_ip_control: TvConfig
     androidtv_googletv: AndroidTvConfig
@@ -220,6 +235,7 @@ class DeviceConfig(TypedDict, total=False):
     ir: Infrared
     bk808_cec: Cec
     nuheat_http: NuheatConfig
+    yoke_ywp: YokeYwpConfig
 
 
 class DeviceProfile(TypedDict, total=False):
@@ -295,6 +311,7 @@ class RoutingSource(TypedDict):
     label: str
     hdmi_input: NotRequired[int]
     usb_host: NotRequired[int | dict[str, int]]
+    usb_endpoint: NotRequired[str]
     idle: NotRequired[Literal["preserve", "standby"]]
 
 
@@ -345,6 +362,7 @@ class RoutingRoom(TypedDict):
     usb: NotRequired[dict[str, list[int]]]
     usb_only: NotRequired[dict[str, dict[str, list[int]]]]
     usb_unused: NotRequired[Literal["preserve", "park"]]
+    usb_endpoint: NotRequired[str]
     sources: list[str]
     sleep_sources: NotRequired[list[str]]
     edid: NotRequired[str]
@@ -382,6 +400,7 @@ class HouseFile(TypedDict):
     diagnostics: NotRequired[Diagnostics]
     # What the integrations, the features and Control4 declare (HOUSE_KEYS).
     protect: NotRequired[Protect]
+    yoke: NotRequired[YokeSettings]
     routing: NotRequired[Routing | None]
     reboots: NotRequired[Reboots]
     control4: NotRequired[Control4]

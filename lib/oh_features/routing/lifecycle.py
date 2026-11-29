@@ -319,15 +319,21 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                 missing(source, ["video_path:" + room])
                 source_policy[source]["unresolved"] = True
 
-        all_usb: dict[str, tuple[str, int]] = {}
+        all_usb: set[str] = set()
         seen_usb_matrices: list[str] = []
         for uhop in off_path.usb_hops():
-            all_usb[uhop.item] = (uhop.device, uhop.port)
+            all_usb.add(uhop.item)
             exclusive.add(uhop.item)
             release_values[uhop.item] = str(uhop.park_value)
             include(uhop.item)
             if uhop.device not in seen_usb_matrices:
                 seen_usb_matrices.append(uhop.device)
+        for ehop in off_path.usb_endpoint_hops():
+            all_usb.add(ehop.item)
+            exclusive.add(ehop.item)
+            release_values[ehop.item] = ehop.unpair_value
+            include(ehop.item)
+            consumer(ehop.source, {ehop.item: ehop.producer_id})
         for usb_matrix in seen_usb_matrices:
             owned_ports = {
                 uhop.port

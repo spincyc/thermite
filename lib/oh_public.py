@@ -24,7 +24,7 @@ import oh_cli
 import oh_secrets
 
 MANIFEST = ".thermite-export.json"
-PROTOCOL_IPS = {"0.0.0.0", "127.0.0.1", "224.0.0.251", "239.255.255.250", "255.255.255.255"}
+PROTOCOL_IPS = {"0.0.0.0", "127.0.0.1", "224.0.0.251", "239.121.111.107", "239.255.255.250", "255.255.255.255"}
 # (?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]), the lookbehind moved past the
 # first digit so that re skips straight to digits: the same matches, faster.
 IP = re.compile(r"\d(?<![\d.]\d)\d{0,2}\.(?:\d{1,3}\.){2}\d{1,3}(?![\d.])")

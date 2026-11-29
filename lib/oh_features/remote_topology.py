@@ -73,7 +73,7 @@ def manifest(house: House, conf: Conf) -> dict:
 
     def route_path(path):
         result = {"label": path["label"], "nodes": copy.deepcopy(path["nodes"]), "carries": path["carries"]}
-        for key in ("displayBranches", "audioNodes", "audioEndpoints", "usb"):
+        for key in ("displayBranches", "audioNodes", "audioEndpoints", "usb", "usbEndpoints"):
             if path.get(key):
                 result[key] = copy.deepcopy(path[key])
         if path.get("variants"):

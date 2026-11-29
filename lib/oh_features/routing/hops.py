@@ -126,6 +126,22 @@ class UsbPortHop:
 
 
 @dataclass(frozen=True)
+class UsbEndpointHop:
+    """Network USB endpoint pairing between a source's consumer and a room's producer."""
+    kind: Literal["usb_endpoint"] = field(default="usb_endpoint", init=False)
+    device: str
+    producer_device: str
+    item: str
+    target_value: str
+    unpair_value: str
+    producer_id: str
+    source: str
+    active: bool
+    moved: bool
+    poll_s: int | float = 0
+
+
+@dataclass(frozen=True)
 class SourceWakeHop:
     """Waking a chosen source on selection, or sleeping dedicated sources on Off."""
     kind: Literal["source_wake"] = field(default="source_wake", init=False)
@@ -169,7 +185,7 @@ class EdidRelation:
     unsynced: bool
 
 
-Hop = Union[MatrixOutputHop, SwitchHop, StageHop, AudioBranchHop, UsbPortHop, SourceWakeHop, ActionHop]
+Hop = Union[MatrixOutputHop, SwitchHop, StageHop, AudioBranchHop, UsbPortHop, UsbEndpointHop, SourceWakeHop, ActionHop]
 
 
 @dataclass(frozen=True)
@@ -204,6 +220,9 @@ class RoomPath:
 
     def usb_hops(self) -> tuple[UsbPortHop, ...]:
         return tuple(hop for hop in self.hops if isinstance(hop, UsbPortHop))
+
+    def usb_endpoint_hops(self) -> tuple[UsbEndpointHop, ...]:
+        return tuple(hop for hop in self.hops if isinstance(hop, UsbEndpointHop))
 
     def wake_hops(self) -> tuple[SourceWakeHop, ...]:
         return tuple(hop for hop in self.hops if isinstance(hop, SourceWakeHop))
@@ -244,6 +263,9 @@ class RoomPath:
         for uhop in self.usb_hops():
             if uhop.item and uhop.moved:
                 out.append([uhop.item, uhop.host_value])
+        for ehop in self.usb_endpoint_hops():
+            if ehop.item and ehop.moved:
+                out.append([ehop.item, ehop.target_value])
         return out
 
     def input_steps(self, *, synced: bool = False) -> list[list[Any]]:
@@ -302,6 +324,9 @@ class RoomPath:
         for uhop in self.usb_hops():
             if uhop.active and uhop.item:
                 result[uhop.item] = str(uhop.host_value)
+        for ehop in self.usb_endpoint_hops():
+            if ehop.active and ehop.item:
+                result[ehop.item] = str(ehop.target_value)
         for shop in reversed(self.stage_hops()):
             if shop.active and not shop.passive and shop.input_item and shop.input_value is not None:
                 result[shop.input_item] = str(shop.input_value)
@@ -348,6 +373,9 @@ class RoomPath:
         for uhop in self.usb_hops():
             if uhop.active and uhop.item:
                 out.append((uhop.item, str(uhop.host_value), uhop.device))
+        for ehop in self.usb_endpoint_hops():
+            if ehop.active and ehop.item:
+                out.append((ehop.item, str(ehop.target_value), ehop.device))
         for shop in reversed(self.stage_hops()):
             if shop.active and not shop.passive and shop.input_item and shop.input_value is not None:
                 out.append((shop.input_item, str(shop.input_value), shop.device))
@@ -403,6 +431,16 @@ def stager(device: Any) -> ModuleType | None:
 
 def waker(device: Any) -> ModuleType | None:
     return next((m for m in integrations.defining("wake_item") if uses(device, "control", m.NAME)), None)
+
+
+def usb_endpoint_info(device: Any) -> dict[str, Any] | None:
+    if device is None:
+        return None
+    for module in integrations.defining("usb_endpoint"):
+        info = module.usb_endpoint(device)
+        if isinstance(info, dict):
+            return info
+    return None
 
 
 def port_item(devices: Mapping[str, Mapping[str, Any]], matrix_id: str, port: int) -> str:
@@ -903,6 +941,37 @@ def compile_room_path_data(
                 poll_s=usb_poll,
             ))
 
+    # 6b. Network USB endpoint hops (room producer paired with offered source consumers).
+    room_usb_ep = entry.get("usb_endpoint") if isinstance(entry.get("usb_endpoint"), str) else None
+    prod_info = usb_endpoint_info(devices.get(room_usb_ep)) if room_usb_ep is not None else None
+    if room_usb_ep is not None and prod_info is not None and prod_info.get("role") == "producer":
+        prod_id = str(prod_info["id"])
+        offered_srcs = [s for s in (entry.get("sources") or []) if isinstance(s, str)] if isinstance(entry.get("sources"), list) else []
+        for src_id in offered_srcs:
+            src_spec = sources_cfg.get(src_id)
+            if not isinstance(src_spec, dict):
+                continue
+            cons_dev_id = src_spec.get("usb_endpoint")
+            if not isinstance(cons_dev_id, str):
+                continue
+            cons_info = usb_endpoint_info(devices.get(cons_dev_id))
+            if cons_info is None or cons_info.get("role") != "consumer":
+                continue
+            ep_active = choice == src_id
+            unpair_val = str(cons_info["unpair"])
+            hops.append(UsbEndpointHop(
+                device=cons_dev_id,
+                producer_device=room_usb_ep,
+                item=str(cons_info["item"]),
+                target_value=prod_id if ep_active else unpair_val,
+                unpair_value=unpair_val,
+                producer_id=prod_id,
+                source=src_id,
+                active=ep_active,
+                moved=ep_active,
+                poll_s=cons_info.get("poll_s", 0),
+            ))
+
     # 7. Source wake / sleep hops.
     sleep_list = [s for s in (entry.get("sleep_sources") or []) if isinstance(s, str)] if isinstance(entry.get("sleep_sources"), list) else []
     if choice != OFF:
@@ -1075,6 +1144,9 @@ def device_rooms(
         path = compile_room_path_data(data, room, OFF, devices=devices)
         for hop in path.hops:
             if isinstance(hop, UsbPortHop) and hop.device == device_id:
+                matched.append(room)
+                break
+            if isinstance(hop, UsbEndpointHop) and (hop.device == device_id or hop.producer_device == device_id):
                 matched.append(room)
                 break
             if include_video and isinstance(hop, (MatrixOutputHop, SwitchHop)) and hop.device == device_id:

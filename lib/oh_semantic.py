@@ -75,6 +75,7 @@ KINDS = {
     "hdmi_switch": "AudioVisual",
     "hdmi_processor": "AudioVisual",
     "usb_matrix": "Equipment",
+    "usb_endpoint": "Equipment",
     "power": "PowerSupply",
     "control4_controller": "ControlDevice",
     "control4_remote": "RemoteControl",

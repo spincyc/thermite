@@ -351,6 +351,45 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "yoke_ywp": {
+                "description": "yoke_ywp integration settings",
+                "type": "object",
+                "properties": {
+                  "node_id": {
+                    "description": "YWP/1 endpoint node_id matching [a-z0-9][a-z0-9-]{0,31}",
+                    "type": "string"
+                  },
+                  "role": {
+                    "description": "YWP/1 endpoint role: consumer (computer side) or producer (device side)",
+                    "type": "string",
+                    "enum": [
+                      "consumer",
+                      "producer"
+                    ]
+                  },
+                  "kind": {
+                    "description": "YWP/1 media kind (default: usb)",
+                    "type": "string",
+                    "enum": [
+                      "usb",
+                      "hdmi"
+                    ]
+                  },
+                  "producers": {
+                    "description": "allowed producer node_ids for a controlled consumer; derived from matching-kind producers in the house when omitted",
+                    "type": "array",
+                    "items": {
+                      "description": "a YWP/1 producer node_id",
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "node_id",
+                  "role"
+                ]
               }
             },
             "additionalProperties": false
@@ -824,6 +863,45 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "yoke_ywp": {
+                "description": "yoke_ywp integration settings",
+                "type": "object",
+                "properties": {
+                  "node_id": {
+                    "description": "YWP/1 endpoint node_id matching [a-z0-9][a-z0-9-]{0,31}",
+                    "type": "string"
+                  },
+                  "role": {
+                    "description": "YWP/1 endpoint role: consumer (computer side) or producer (device side)",
+                    "type": "string",
+                    "enum": [
+                      "consumer",
+                      "producer"
+                    ]
+                  },
+                  "kind": {
+                    "description": "YWP/1 media kind (default: usb)",
+                    "type": "string",
+                    "enum": [
+                      "usb",
+                      "hdmi"
+                    ]
+                  },
+                  "producers": {
+                    "description": "allowed producer node_ids for a controlled consumer; derived from matching-kind producers in the house when omitted",
+                    "type": "array",
+                    "items": {
+                      "description": "a YWP/1 producer node_id",
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "node_id",
+                  "role"
+                ]
               }
             },
             "additionalProperties": false
@@ -964,6 +1042,33 @@
         "host"
       ]
     },
+    "yoke": {
+      "description": "YWP/1 multicast control-plane settings for yoke_ywp endpoints",
+      "type": "object",
+      "properties": {
+        "group": {
+          "description": "IPv4 multicast group for YWP/1 control frames (default: 239.121.111.107)",
+          "type": "string"
+        },
+        "port": {
+          "description": "UDP port for YWP/1 control frames (default: 9753)",
+          "type": "number"
+        },
+        "interface": {
+          "description": "local IPv4 address of the host interface on the control VLAN (default: 0.0.0.0)",
+          "type": "string"
+        },
+        "psk_file": {
+          "description": "basename of the Yoke site PSK file inside $OPENHAB_SECRETS (default: yoke-psk)",
+          "type": "string"
+        },
+        "open_mode": {
+          "description": "allow unauthenticated open-mode YWP/1 frames (isolated labs only; default: false)",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "routing": {
       "description": "which source each room can show, and how it gets there",
       "type": [
@@ -1019,6 +1124,10 @@
                   "description": "a host port",
                   "type": "number"
                 }
+              },
+              "usb_endpoint": {
+                "description": "device id of this source's controlled network USB consumer endpoint, paired when selected in a room that declares a matching producer usb_endpoint",
+                "type": "string"
               },
               "idle": {
                 "description": "what becomes of it when no room shows it: preserve leaves it on (as when left out), standby puts it in standby",
@@ -1173,6 +1282,10 @@
                   "preserve",
                   "park"
                 ]
+              },
+              "usb_endpoint": {
+                "description": "device id of this room's network USB producer endpoint, paired when an offered source declares a matching consumer usb_endpoint",
+                "type": "string"
               },
               "sources": {
                 "description": "the sources it offers, in the order its selector shows them",
