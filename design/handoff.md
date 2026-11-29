@@ -1,9 +1,29 @@
 # Thermite work handoff
 
-Updated 2026-11-25. CI is green on Python 3.11–3.14. The plan for this
+Updated 2026-11-28. CI is green on Python 3.11–3.14. The plan for this
 architecture is [device-contract.md](device-contract.md): stages 1, 2a, 2b,
 2c, 3a, and 3b are done. House-specific work (devices to check in person, owner
 settings, live tests) is in the private site's handoff, not here.
+
+## Shipped 2026-11-27 (`3bd2402..f43442f`) & upcoming Yoke USB pairing
+
+- **VRROOM 2-output matrix mode & post-receiver HDMI switch routing (`3bd2402`):**
+  supports `vrroom_telnet` matrix mode (`output` per room, `TX0`/`TX1`),
+  post-receiver HDMI switches, metrics/alerts/diagnostics/topology, and
+  house-wide nightly reboots.
+- **Deterministic USB-matrix lifecycle compilation (`f43442f`):** sorts USB
+  matrix consumer iteration in `lib/oh_features/routing/lifecycle.py` so
+  generated `conf/` digests are invariant across `PYTHONHASHSEED`.
+- **Upcoming: generic `yoke_ywp` USB-over-Ethernet endpoint integration.**
+  Because `thermite-openhab.service` runs with `HOST_NETWORK` and mounts the
+  host secrets directory read-only at `/secrets` (`$OPENHAB_SECRETS`), a pure
+  GraalJS integration using JDK `MulticastSocket` + `javax.crypto.Mac`
+  (`HmacSHA256`) + `MessageDigest.isEqual` can speak YWP/1 (`239.121.111.107:9753`)
+  directly with zero new containers, ports, or systemd units. It should expose
+  `fields(device)` + `routingLifecycleActor`, integrate as a typed USB-endpoint
+  hop in `lib/oh_features/routing/hops.py`, and report readback, metrics,
+  alerts, diagnostics, and topology. House-specific endpoints, IPs, and pending
+  decisions are tracked in the private site handoff.
 
 ## Owner directions
 
