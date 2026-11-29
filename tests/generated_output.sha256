@@ -750,7 +750,7 @@ f40a60d75abe149920fcbc3416f714afd3827c230975bd752436a29beb30bdb6  example/metric
 
 4eecb4803c898f4c08962d0bab8a47ff405d7add8180a5f4bcefc8edfeea6bcd  heos.control/conf/automation/js/denonmarantz_http_den_device.js
 
-0b3a99ff542677eff08a1d3e922941d48d02de666f29832802a725a2ecee1507  heos.control/conf/automation/js/heos_den_device.js
+dd50d4cbe5258e54ae403ab619829cf6c975d1bcc5b85d045198af607d3a4ab6  heos.control/conf/automation/js/heos_den_device.js
 
 8e6ee5056286fcf7a2e3b864382d993818543200e25343902e1ba10451a76c4f  heos.control/conf/automation/js/reboots.js
 

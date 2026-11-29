@@ -124,6 +124,7 @@ function heosJava(factories) {
 }
 
 function heosIO(clock, requests, replies, network = {}, sockets = []) {
+  const queue = Array.isArray(network.answers) ? network.answers.slice() : null;
   return {
     deadline: ms => clock.now + ms,
     remaining: end => { if (end <= clock.now) throw Error('deadline'); return end - clock.now; },
@@ -140,8 +141,14 @@ function heosIO(clock, requests, replies, network = {}, sockets = []) {
     },
     write(link, text) { link.written += text; },
     line() {
+      if (queue !== null) {
+        if (!queue.length) throw Error('Read timed out');
+        const next = queue.shift();
+        if (next instanceof Error) throw next;
+        return next === null ? null : next.replace(/\r?\n$/, '');
+      }
       if (network.answer === undefined) throw Error('Read timed out');
-      return network.answer.replace(/\r?\n$/, '');
+      return network.answer === null ? null : network.answer.replace(/\r?\n$/, '');
     },
     close(link) { link.closed = true; },
   };
@@ -204,6 +211,67 @@ test('every HEOS reboot ends in one record: what the receiver answered, or why n
     assert.deepEqual(r.recorded, [record], JSON.stringify(record));
     assert.deepEqual(r.problems, ['UNDEF', ...problem]); assert.deepEqual(r.tally, tally);
   }
+});
+
+test('HEOS reboot handles immediate TCP EOF and result-less system/reboot replies without protocol errors', () => {
+  // Firmware closing TCP 1255 while restarting (EOF -> thermiteIO.line() returns null)
+  // records `sent` rather than poisoning <id>_problem with `protocol`.
+  const closed = heosReboot('reboot', { answer: null });
+  assert.deepEqual(closed.logs, ['warn: avr: sent heos://system/reboot; receiver closed the connection before answering']);
+  assert.deepEqual(closed.recorded, [['info', 'avr_reboot', 'reboot', 'sent', '-']]);
+  assert.deepEqual(closed.problems, ['UNDEF']);
+  assert.deepEqual(closed.tally, { sent: 1 });
+
+  // Result-less "command under process" followed by socket close (or timeout/reset) is applied.
+  const underThenEof = heosReboot('reboot', {
+    answers: ['{"heos": {"command": "system/reboot", "message": "command under process"}}\r\n', null],
+  });
+  assert.deepEqual(underThenEof.logs, ['warn: avr: sent heos://system/reboot; it answered command under process']);
+  assert.deepEqual(underThenEof.recorded, [['info', 'avr_reboot', 'reboot', 'applied', '-']]);
+  assert.deepEqual(underThenEof.problems, ['UNDEF']);
+
+  // Result-less "command under process" followed by final success (or fail) honors the follow-up.
+  const underThenSuccess = heosReboot('reboot', {
+    answers: [
+      '{"heos": {"command": "system/reboot", "message": "command under process"}}\r\n',
+      '{"heos": {"command": "system/reboot", "result": "success", "message": ""}}\r\n',
+    ],
+  });
+  assert.deepEqual(underThenSuccess.logs, ['warn: avr: sent heos://system/reboot; it answered success']);
+  assert.deepEqual(underThenSuccess.recorded, [['info', 'avr_reboot', 'reboot', 'applied', '-']]);
+
+  const underThenFail = heosReboot('reboot', {
+    answers: [
+      '{"heos": {"command": "system/reboot", "result": "success", "message": "command under process"}}\r\n',
+      '{"heos": {"command": "system/reboot", "result": "fail", "message": "eid=12&text=System Error"}}\r\n',
+    ],
+  });
+  assert.deepEqual(underThenFail.logs, ['warn: avr: sent heos://system/reboot; it answered fail']);
+  assert.deepEqual(underThenFail.recorded, [['warn', 'avr_reboot', 'reboot', 'refused', 'refused']]);
+  assert.deepEqual(underThenFail.problems, ['UNDEF', 'refused']);
+
+  // Result-less system/reboot error (eid=...) is refused, not protocol.
+  const eidRefused = heosReboot('reboot', {
+    answer: '{"heos": {"command": "system/reboot", "message": "eid=10&text=User not found"}}\r\n',
+  });
+  assert.deepEqual(eidRefused.logs, ['warn: avr: sent heos://system/reboot; it answered eid=10']);
+  assert.deepEqual(eidRefused.recorded, [['warn', 'avr_reboot', 'reboot', 'refused', 'refused']]);
+  assert.deepEqual(eidRefused.problems, ['UNDEF', 'refused']);
+
+  // Result-less bare system/reboot acknowledgement is applied.
+  const bareAck = heosReboot('reboot', {
+    answer: '{"heos": {"command": "system/reboot", "message": ""}}\r\n',
+  });
+  assert.deepEqual(bareAck.logs, ['warn: avr: sent heos://system/reboot; it answered accepted']);
+  assert.deepEqual(bareAck.recorded, [['info', 'avr_reboot', 'reboot', 'applied', '-']]);
+  assert.deepEqual(bareAck.problems, ['UNDEF']);
+
+  // Reply for an unrelated HEOS command is still rejected as protocol.
+  const wrongCommand = heosReboot('reboot', {
+    answer: '{"heos": {"command": "system/heart_beat", "result": "success", "message": ""}}\r\n',
+  });
+  assert.deepEqual(wrongCommand.recorded, [['warn', 'avr_reboot', 'reboot', 'unknown', 'protocol']]);
+  assert.deepEqual(wrongCommand.problems, ['UNDEF', 'protocol']);
 });
 
 test('HEOS silently ignores non-HEOS keys on the shared receiver key Item', () => {
