@@ -202,9 +202,9 @@ e630aa7879d5bc5ea60c0acee21be65aeab29223c09cff2df2258554c128678a  androidtv_goog
 
 c2340ec77ac0f781d4ed2f35e7177a7d36098d77b1c3555b9c3bee9c24dcd5c2  androidtv_googletv.control/metrics/grafana/dashboards/devices.json
 
-114fcc5a3243370250f7ef0e16bda284a98a7caa80ff5d03b0ca20e7bc040db0  androidtv_googletv.control/metrics/grafana/dashboards/host.json
+a3391e80d9c75e58473ba3220371d7e0b38c8de7cd9a6d277f04e5f46622dc25  androidtv_googletv.control/metrics/grafana/dashboards/host.json
 
-a924fb278148f5b804a3ae67975f13cea5d90fb4b4d9d6d8df96f7096920e631  androidtv_googletv.control/metrics/grafana/dashboards/house.json
+a280125355bd693dab43c7a8276f9ab6019b577fbce80e910f3906db86230125  androidtv_googletv.control/metrics/grafana/dashboards/house.json
 
 5332e0455c88609d734da3cbb3f68d30945e64e462236856b27525107127a70e  androidtv_googletv.control/metrics/grafana/dashboards/openhab.json
 
@@ -264,9 +264,9 @@ a5cfb68dd8855508c52853fa5db221d5e03a0d142fb8d4a05cb08e44c0281e9b  avpro_telnet.c
 
 d47cb35482c18529796c388a1a96a18906ef29eca99f97a971ef7fe397665072  avpro_telnet.control/metrics/grafana/dashboards/devices.json
 
-61f78e21c2e93619122b3a02b6c33ef7b16bf5bcdcc6b4c78f7058f8f428aeea  avpro_telnet.control/metrics/grafana/dashboards/host.json
+83024e21de22c91257bab5804883194e00dc638ef4d58cbe4a5fbef1da1b4b74  avpro_telnet.control/metrics/grafana/dashboards/host.json
 
-0255c6c4446f96d55621f3ef0a199b88057f8e87825a0e4a6561cdf0dcbddc5f  avpro_telnet.control/metrics/grafana/dashboards/house.json
+d4148f0548ad0515df10379afa43f9e5ceff535e67f04a1c8aee8f7128b3d5ad  avpro_telnet.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  avpro_telnet.control/metrics/grafana/dashboards/openhab.json
 
@@ -344,9 +344,9 @@ bb0ee37959d07c07004c8a9904e0cdc7504a621ebd90645d07e4c548a324d3c9  bk808_cec.cont
 
 0b46d6380bec7e81a40ad10a46752766e14af3d8decfaf54ef12dedc2dcb2002  bk808_cec.control/metrics/grafana/dashboards/devices.json
 
-3211828959fdb62cfd91c49b2428253b621876fe774dcc4bec2b1ecfd0dac18a  bk808_cec.control/metrics/grafana/dashboards/host.json
+f6ec65225be599cb556f90e3b7b78ea3d5d9975b9f40a5b6630150f91be7c588  bk808_cec.control/metrics/grafana/dashboards/host.json
 
-62aea487bd756164d951dd7c9a9e3ba65318483f12f677db0d14560aa6796fd8  bk808_cec.control/metrics/grafana/dashboards/house.json
+0533f87525e3e57067f094049c0f0239fce7c0cc09234221dc3bcd850713af82  bk808_cec.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  bk808_cec.control/metrics/grafana/dashboards/openhab.json
 
@@ -404,9 +404,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  bk808_http.con
 
 1c61af01fa0c9e9ff3036d2a71c718ca81c2e8de94467b892534ee3583b121e7  bk808_http.control/metrics/grafana/dashboards/devices.json
 
-f59005b87b4c619bebd7c5caca15a1ff500d306e0eb188dc1a7285a33667c60c  bk808_http.control/metrics/grafana/dashboards/host.json
+5b41cd5278515fba81fe905a01aaf18ce496b5137f2128f35322c24c52173889  bk808_http.control/metrics/grafana/dashboards/host.json
 
-c6be93e935a7ab8caa93b72ff9db1598b2143bc90f290a399d4214eaba52c155  bk808_http.control/metrics/grafana/dashboards/house.json
+8f8afa61072c527a34da1ae0468b70fc0dce153c0fa6ee5785185446b655c38e  bk808_http.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  bk808_http.control/metrics/grafana/dashboards/openhab.json
 
@@ -464,9 +464,9 @@ f63a202762eb5c30b0d2b3430e9f9354a0ac99d90e0ddfe2f3cd1f043bffd10f  cast.observe/m
 
 48e2cc068cc83a0b49098d150ba73c821e8bd95aa8847c82e7b41c546f2e2c17  cast.observe/metrics/grafana/dashboards/devices.json
 
-8377b785446d1fbedd34bf5656f9f178f3d6636ea322174ea711d63b82417f94  cast.observe/metrics/grafana/dashboards/host.json
+49c8dfea8eff2742ff9f32fd9544b0197c0d0d908bef254daeca1d68457e7d66  cast.observe/metrics/grafana/dashboards/host.json
 
-17738e03bbb28772634b51717d947a9f185186b4bb6eb6984d45d6b374840b78  cast.observe/metrics/grafana/dashboards/house.json
+9428a1d4e05578b89669b1e94fa5e7a948aa5f437ef51faf30d4f180edca6254  cast.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  cast.observe/metrics/grafana/dashboards/openhab.json
 
@@ -526,9 +526,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  denonmarantz_h
 
 41e0c07dedbe9dec4cf69819774e8521facad88b44a7fbca7521764bc24e9f5a  denonmarantz_http.control/metrics/grafana/dashboards/devices.json
 
-c534f89642e6b152fb9a806b905e28684af37639919544b8e103d01928de7274  denonmarantz_http.control/metrics/grafana/dashboards/host.json
+9b51877669f0062a329188842b72d86ed0a2fc1246b12b7d496416d3b886d45e  denonmarantz_http.control/metrics/grafana/dashboards/host.json
 
-c81ad1c29fa5e299a6f0c0fa1c9c8c7f0198c270844ff734e5f50a0f6af38dd6  denonmarantz_http.control/metrics/grafana/dashboards/house.json
+8e79de2f0fb02f587b8724aa9ed1427420a2467608ef0720d73f572ec5ad419e  denonmarantz_http.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  denonmarantz_http.control/metrics/grafana/dashboards/openhab.json
 
@@ -582,9 +582,9 @@ d5adfb665a0156f3000f23c696809b096c0094c9afb992a134b93b33f59d5bec  denonmarantz_h
 
 41e0c07dedbe9dec4cf69819774e8521facad88b44a7fbca7521764bc24e9f5a  denonmarantz_http.observe/metrics/grafana/dashboards/devices.json
 
-c534f89642e6b152fb9a806b905e28684af37639919544b8e103d01928de7274  denonmarantz_http.observe/metrics/grafana/dashboards/host.json
+9b51877669f0062a329188842b72d86ed0a2fc1246b12b7d496416d3b886d45e  denonmarantz_http.observe/metrics/grafana/dashboards/host.json
 
-c81ad1c29fa5e299a6f0c0fa1c9c8c7f0198c270844ff734e5f50a0f6af38dd6  denonmarantz_http.observe/metrics/grafana/dashboards/house.json
+8e79de2f0fb02f587b8724aa9ed1427420a2467608ef0720d73f572ec5ad419e  denonmarantz_http.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  denonmarantz_http.observe/metrics/grafana/dashboards/openhab.json
 
@@ -640,9 +640,9 @@ af3ed0b5972f38344a8ec320f8b0b60ddadf346eff0a5ae04163719e42eddf69  drhdmi_http.ob
 
 7db5e4ac6cc730eb8637e6930664998195455d8e25bba0e277cc772278f2e154  drhdmi_http.observe/metrics/grafana/dashboards/devices.json
 
-3a58c5d201ac56080108b417a994fbdcf0367527fc1f550f6042b44bccf03581  drhdmi_http.observe/metrics/grafana/dashboards/host.json
+a9183964e38bf9df6c850c51f75cf557acc56d5b9a9930d941f6dc1bee654196  drhdmi_http.observe/metrics/grafana/dashboards/host.json
 
-a23bbf51d0f65ded87ceef7076d8e822c34a2c21af302b4988b579663ced72b3  drhdmi_http.observe/metrics/grafana/dashboards/house.json
+132cafd3ce081595a52c2d119223e54ff86ba6d64640f25fb9924e727d8201ef  drhdmi_http.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  drhdmi_http.observe/metrics/grafana/dashboards/openhab.json
 
@@ -732,9 +732,9 @@ f40a60d75abe149920fcbc3416f714afd3827c230975bd752436a29beb30bdb6  example/metric
 
 18361ea8f67c42be23efc73e2cd4c44507197bd60875a718398ce8f8abaabe71  example/metrics/grafana/dashboards/devices.json
 
-7a0edca70607ccb6c84bfe94a11556434b58235f0693b6e7e19e3977cb153709  example/metrics/grafana/dashboards/host.json
+285427d7c024856b72285fdab3a66401521c966a5ca451ce8c1b86af2559c1df  example/metrics/grafana/dashboards/host.json
 
-04ec0d63634c6e51c0f73fda6f2e1f9574ba5add0b53c65280c9d351a8d122c9  example/metrics/grafana/dashboards/house.json
+f899ec42432363e624b89c9b4a1b0e503f10a36e35cbce6a82cd68674954a867  example/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  example/metrics/grafana/dashboards/openhab.json
 
@@ -802,9 +802,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  heos.control/c
 
 41e0c07dedbe9dec4cf69819774e8521facad88b44a7fbca7521764bc24e9f5a  heos.control/metrics/grafana/dashboards/devices.json
 
-c534f89642e6b152fb9a806b905e28684af37639919544b8e103d01928de7274  heos.control/metrics/grafana/dashboards/host.json
+9b51877669f0062a329188842b72d86ed0a2fc1246b12b7d496416d3b886d45e  heos.control/metrics/grafana/dashboards/host.json
 
-c81ad1c29fa5e299a6f0c0fa1c9c8c7f0198c270844ff734e5f50a0f6af38dd6  heos.control/metrics/grafana/dashboards/house.json
+8e79de2f0fb02f587b8724aa9ed1427420a2467608ef0720d73f572ec5ad419e  heos.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  heos.control/metrics/grafana/dashboards/openhab.json
 
@@ -858,9 +858,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  ir.control/con
 
 dd26b699bdb531b611ff310985e114b7bc9139a106d1e4bacb8e7618ec647013  ir.control/metrics/grafana/dashboards/devices.json
 
-35e28509571b87ea46c0fa2e97f1f47c04a1be8af000242bfdfa3d7951abe399  ir.control/metrics/grafana/dashboards/host.json
+3e4e4eb73bb1cf9cdd3f7930b9fbb8c8f993833351e05e0800f71ef9f6ab962b  ir.control/metrics/grafana/dashboards/host.json
 
-8cdd9b7cb79d4d86e04e1489d4acf3fb0765039c328acdead6a748ab10cc7917  ir.control/metrics/grafana/dashboards/house.json
+0c4187a30e64d16101004c807cd92dacd3324b6e9965f2a0913ba3cdc6decc17  ir.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  ir.control/metrics/grafana/dashboards/openhab.json
 
@@ -914,9 +914,9 @@ ea857ba0590ce8602bf6967724d0b651fefa1b37e56ebf6e8cfa66ca35ad251c  network_ping.o
 
 3a8cff2ccdeb506a7c944bbdc481db1aa7a7a18d14a483fd1823eecd2145bca8  network_ping.observe/metrics/grafana/dashboards/devices.json
 
-7a905bfc4c33cc2080068e578100aab65174e3c9142c9d736676226a8c73f934  network_ping.observe/metrics/grafana/dashboards/host.json
+76dc19cfd5cea1352c5b1c4f7315ca024e7b7c5606baba6351fb5d3b445b1650  network_ping.observe/metrics/grafana/dashboards/host.json
 
-06ea718870977d8bef00f39e85900b6207e0cb393127b983ae4d75a548ddc9f0  network_ping.observe/metrics/grafana/dashboards/house.json
+bf50640553e8ac320f2f93d9ae95be726c8979d534a95bcd7492697087dbf871  network_ping.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  network_ping.observe/metrics/grafana/dashboards/openhab.json
 
@@ -976,9 +976,9 @@ b4b2cdb509596266093210dd701e043ad3f4cb981fcc9f9382ab2e94b83846f4  nuheat_http.co
 
 4d867934ba8718fc8faf7263e62165160d35690727287ee7455d8f304240f085  nuheat_http.control/metrics/grafana/dashboards/devices.json
 
-23422069084653439dfc9811d3a190bbdceab932c44317a73cd5c147f5d0e762  nuheat_http.control/metrics/grafana/dashboards/host.json
+e44a09c8a145597a006b5421e89fd3b355f4311a7f63446ae403563b38dc2f5e  nuheat_http.control/metrics/grafana/dashboards/host.json
 
-199f6e942d7ee6b00a1a97ac754c0dd94835609eaea3fa944edf41a4ec15a9d2  nuheat_http.control/metrics/grafana/dashboards/house.json
+bdefdf0ab95ddea23c648ae815d12d66b0dfbeb2ed57c0c0486456e4b15bded1  nuheat_http.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  nuheat_http.control/metrics/grafana/dashboards/openhab.json
 
@@ -1042,9 +1042,9 @@ b4b2cdb509596266093210dd701e043ad3f4cb981fcc9f9382ab2e94b83846f4  pyatv_http.con
 
 11352a853e219a2e388d70f1e90f02bfc2fdc441502b5aebe003becbe73c45b7  pyatv_http.control/metrics/grafana/dashboards/devices.json
 
-67ede452f493d3ec3a8560346f66deaf4ae38e403f6f05ea541bf56f7b638465  pyatv_http.control/metrics/grafana/dashboards/host.json
+5e81aeae8f0e4a8d87d5fc2ab23f1a30d7ef984ae1853a4c8457099d93282156  pyatv_http.control/metrics/grafana/dashboards/host.json
 
-9461a5dc4fae941c23c9c80fbfd675ebdf8a889518d5ec5e21a1074af429a6e4  pyatv_http.control/metrics/grafana/dashboards/house.json
+b1452707bc6c4c95607696e278cd56c7b80301b30338de2641e92624a96e3b44  pyatv_http.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  pyatv_http.control/metrics/grafana/dashboards/openhab.json
 
@@ -1170,9 +1170,9 @@ c63b190047d74e68f631b78651b77b47317bed7e54c31b21ddf3f4e536cb50e2  routed/metrics
 
 a64fb800da6279ec4291de6f5e48f0c9a043ba16868838e5cfc5409c49c41ee8  routed/metrics/grafana/dashboards/devices.json
 
-5c17318f684ad534a61e7c301783d8efcf406bf5b6c13aca648aecb8267bf9e2  routed/metrics/grafana/dashboards/host.json
+a06fdf23e36dbad5bf5dfa81a0bcd191a2c7b5e9ea5e85731e0446f6872d035e  routed/metrics/grafana/dashboards/host.json
 
-dd89e3907595b3db58a084a4f7154d7e429e20e222f360890cae5f4e61dccef7  routed/metrics/grafana/dashboards/house.json
+59676d56e86ce77b1129b164a73e4824e1e1e694da8320caf4cfaf0d3c6376f4  routed/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  routed/metrics/grafana/dashboards/openhab.json
 
@@ -1234,9 +1234,9 @@ ccc3a24ccf4fb2608db3c04dbade91be33bf810a5bad23e98da9a431b0b30a1d  sonos.control/
 
 67893b6902b70706f2d7937e59247bfa894a64a2b790fcc4a4f791a135626f0d  sonos.control/metrics/grafana/dashboards/devices.json
 
-00a7ea15aa85a7b1a62d715f81f531d1aa8c0890e83bb86a968732edd0cac8e9  sonos.control/metrics/grafana/dashboards/host.json
+5361e40723ef9d0d20caaa7cba85fb481c89437bb21ae0c6d5f70b5a59c68636  sonos.control/metrics/grafana/dashboards/host.json
 
-59fac6b25db3330a49acfcb3761060de81a60ae7b90802cacd6121d99751c66b  sonos.control/metrics/grafana/dashboards/house.json
+09dfa8db964a483e42d8290a856a8813cd2670c7cd161db9a9f00814d647cf4b  sonos.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  sonos.control/metrics/grafana/dashboards/openhab.json
 
@@ -1296,9 +1296,9 @@ ffd5905554cb81f7f487d10892991251658774afc0929adc8e62f830ce404391  sonos.observe/
 
 3132bc3ff0511304dda7a358bbe519e6093b9729ba8b919af61ee762a17983ff  sonos.observe/metrics/grafana/dashboards/devices.json
 
-00a7ea15aa85a7b1a62d715f81f531d1aa8c0890e83bb86a968732edd0cac8e9  sonos.observe/metrics/grafana/dashboards/host.json
+5361e40723ef9d0d20caaa7cba85fb481c89437bb21ae0c6d5f70b5a59c68636  sonos.observe/metrics/grafana/dashboards/host.json
 
-b721d4be8b7b774924021e300a7991ea7a54c00535775fc1ed612c00fe81b555  sonos.observe/metrics/grafana/dashboards/house.json
+bbab04b55f3832c1e309aff2099dca2e342c5682a3515c3477451f31afaae0fe  sonos.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  sonos.observe/metrics/grafana/dashboards/openhab.json
 
@@ -1358,9 +1358,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  sony_adcp.cont
 
 18dd045094cf43b5cd4b76a9c6547fa3abc051734ecc62f0685a2629be8d8525  sony_adcp.control/metrics/grafana/dashboards/devices.json
 
-629dbd10969ac13dc02440243d9eabcc9a13a70cf67419695936aed233770932  sony_adcp.control/metrics/grafana/dashboards/host.json
+dd75a348d83c990fc225416e20f17eecc4d5c4e9f58ea0fa8b18e351a30d1be4  sony_adcp.control/metrics/grafana/dashboards/host.json
 
-7b635e99904196538c3b92f3ba7f7b1f2c6a6a2f89414adc232bab4615ca3105  sony_adcp.control/metrics/grafana/dashboards/house.json
+e6d18acadcdc20cf133ea9b245eb8b72ce761a0d811219e4a0c5c47bde444073  sony_adcp.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  sony_adcp.control/metrics/grafana/dashboards/openhab.json
 
@@ -1416,9 +1416,9 @@ f1ffb253cceadc281103e7e2ce56fa9c9bc4285ec1ba849b937f2b381496efa0  sony_adcp.obse
 
 18dd045094cf43b5cd4b76a9c6547fa3abc051734ecc62f0685a2629be8d8525  sony_adcp.observe/metrics/grafana/dashboards/devices.json
 
-629dbd10969ac13dc02440243d9eabcc9a13a70cf67419695936aed233770932  sony_adcp.observe/metrics/grafana/dashboards/host.json
+dd75a348d83c990fc225416e20f17eecc4d5c4e9f58ea0fa8b18e351a30d1be4  sony_adcp.observe/metrics/grafana/dashboards/host.json
 
-7b635e99904196538c3b92f3ba7f7b1f2c6a6a2f89414adc232bab4615ca3105  sony_adcp.observe/metrics/grafana/dashboards/house.json
+e6d18acadcdc20cf133ea9b245eb8b72ce761a0d811219e4a0c5c47bde444073  sony_adcp.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  sony_adcp.observe/metrics/grafana/dashboards/openhab.json
 
@@ -1480,9 +1480,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  sony_ip_contro
 
 51af08a79adf0418aeaaa5046a9fa6a082f309c79e5063dd18accf04f9fdd08b  sony_ip_control.control/metrics/grafana/dashboards/devices.json
 
-33bbcdea881b8e04777ebf84eda5755894559ed2af52dbcaf188fe6257734f36  sony_ip_control.control/metrics/grafana/dashboards/host.json
+b006b8e1270637b5e37535acedd0a17926d8151ec6bfd6486068a5d71fdb1eb3  sony_ip_control.control/metrics/grafana/dashboards/host.json
 
-a924fb278148f5b804a3ae67975f13cea5d90fb4b4d9d6d8df96f7096920e631  sony_ip_control.control/metrics/grafana/dashboards/house.json
+a280125355bd693dab43c7a8276f9ab6019b577fbce80e910f3906db86230125  sony_ip_control.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  sony_ip_control.control/metrics/grafana/dashboards/openhab.json
 
@@ -1536,9 +1536,9 @@ bc9df2df992f4457a30cebc83eb130fab6ea47f030324451f712bcf6d1bd9c91  sony_rest.obse
 
 51af08a79adf0418aeaaa5046a9fa6a082f309c79e5063dd18accf04f9fdd08b  sony_rest.observe/metrics/grafana/dashboards/devices.json
 
-33bbcdea881b8e04777ebf84eda5755894559ed2af52dbcaf188fe6257734f36  sony_rest.observe/metrics/grafana/dashboards/host.json
+b006b8e1270637b5e37535acedd0a17926d8151ec6bfd6486068a5d71fdb1eb3  sony_rest.observe/metrics/grafana/dashboards/host.json
 
-a924fb278148f5b804a3ae67975f13cea5d90fb4b4d9d6d8df96f7096920e631  sony_rest.observe/metrics/grafana/dashboards/house.json
+a280125355bd693dab43c7a8276f9ab6019b577fbce80e910f3906db86230125  sony_rest.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  sony_rest.observe/metrics/grafana/dashboards/openhab.json
 
@@ -1596,9 +1596,9 @@ e9a3bca604137c42589c2c5f3d884ffa6e2aca88b1dcf9b78bd0ff8d2d9b011a  ukm404_http.co
 
 541f6373620767ee0fd9bc2110bfa63ee39f231c5576413c45e746d3e5e0c843  ukm404_http.control/metrics/grafana/dashboards/devices.json
 
-8d6af18d4875422a47d562b94b10a6a4b4b4428b65a9d6b3a393965085bd9d9a  ukm404_http.control/metrics/grafana/dashboards/host.json
+61bca6977d80510716c0e3bdac5aaf9a741a4ab786de4f9ff06d9263f36790bd  ukm404_http.control/metrics/grafana/dashboards/host.json
 
-7b63efbc4fea2fc94e31b5abe0a08375d19463a688335a172f0514e43c89da02  ukm404_http.control/metrics/grafana/dashboards/house.json
+b736fc1072d43e15bbe040adf8e7ff5621893405116dae2c3c7245e063a15711  ukm404_http.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  ukm404_http.control/metrics/grafana/dashboards/openhab.json
 
@@ -1656,9 +1656,9 @@ f6ddaea858f86e023814c8d8b847623674c184cf5878739a93ad8b86788747a5  unifi_protect.
 
 32f19944b91f91ef5045a86cca0907298467bee69ad08955dc42d5c9cc40e6e8  unifi_protect.observe/metrics/grafana/dashboards/devices.json
 
-1f8477d94bc8b52d484f833ed94ba1b3bd0c077ce6a6452b396b96be8f38875f  unifi_protect.observe/metrics/grafana/dashboards/host.json
+a621ac1693b3e60618219d4fec2be304f39ed9765ef152646eb600e500741606  unifi_protect.observe/metrics/grafana/dashboards/host.json
 
-7acd536506b0690a2e48d769b12090df7348a60cd8dadd2b73182f50f82fe101  unifi_protect.observe/metrics/grafana/dashboards/house.json
+58926f463c04496a388a2048ec2d6ec9be888c9af139a044506f226f7001efb0  unifi_protect.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  unifi_protect.observe/metrics/grafana/dashboards/openhab.json
 
@@ -1714,9 +1714,9 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  vrroom_http.ob
 
 da7d5cd015a5897ac5479023d3bdcb3d563402c22e115d2ae7e90500a3698de0  vrroom_http.observe/metrics/grafana/dashboards/devices.json
 
-49e98c49bdb2b073b4632d4bff5e90fa1fbce3acecab885b33c0a9a094c2c435  vrroom_http.observe/metrics/grafana/dashboards/host.json
+6f3438e5fab6ff9ed469b22885bb4edf51eb80c157fe9fcf89e6bdd6a3d2b491  vrroom_http.observe/metrics/grafana/dashboards/host.json
 
-f39f63dfe2e475467bb827aa7ebaa188978caab84ddacb16a3809e121b92e426  vrroom_http.observe/metrics/grafana/dashboards/house.json
+fb0d6502aed2808b88331501e14b62be1ff771fe1b817483df34a468c2df30ee  vrroom_http.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  vrroom_http.observe/metrics/grafana/dashboards/openhab.json
 
@@ -1776,9 +1776,9 @@ ac91665581a90d4ddb449afd2b8a26f44d070416e36af0a885c3ed07a0221787  vrroom_telnet.
 
 da7d5cd015a5897ac5479023d3bdcb3d563402c22e115d2ae7e90500a3698de0  vrroom_telnet.control/metrics/grafana/dashboards/devices.json
 
-a0f8eadbba329ea038f885a4a12c1ce440a858cf00d9f1cf66a3f28c32dec425  vrroom_telnet.control/metrics/grafana/dashboards/host.json
+3a464cf3867e73084bc485086c7bcc81e43c02853bdf8af1f534a0a243ce54aa  vrroom_telnet.control/metrics/grafana/dashboards/host.json
 
-f39f63dfe2e475467bb827aa7ebaa188978caab84ddacb16a3809e121b92e426  vrroom_telnet.control/metrics/grafana/dashboards/house.json
+fb0d6502aed2808b88331501e14b62be1ff771fe1b817483df34a468c2df30ee  vrroom_telnet.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  vrroom_telnet.control/metrics/grafana/dashboards/openhab.json
 
@@ -1838,9 +1838,9 @@ ffd5905554cb81f7f487d10892991251658774afc0929adc8e62f830ce404391  wiim_http.cont
 
 f2a9846592f792198222120f868e0979342575fcac508987128301bd471b28c9  wiim_http.control/metrics/grafana/dashboards/devices.json
 
-7313cf4af1c42283d3ec79d83facb8d2acffcd82ed992834ed4368df8cdcad7f  wiim_http.control/metrics/grafana/dashboards/host.json
+3e32b72982a7edacbe7655c835c0d09e1b71e6666dcf6f61de42e3b09e9af443  wiim_http.control/metrics/grafana/dashboards/host.json
 
-ded7c968a750012bdbe66d3d1dfbd10038ac02482c5390f0899f2b46bd8bb971  wiim_http.control/metrics/grafana/dashboards/house.json
+0a5ed07a030b7f216770d44169e174433d72393932a1f106f0ef607bd3f0fe76  wiim_http.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  wiim_http.control/metrics/grafana/dashboards/openhab.json
 
@@ -1900,9 +1900,9 @@ ffd5905554cb81f7f487d10892991251658774afc0929adc8e62f830ce404391  wiim_http.obse
 
 a9fcd80dd38d326e0cbb6989b316e95f358a621b4763c4a9257875460ecf8598  wiim_http.observe/metrics/grafana/dashboards/devices.json
 
-7313cf4af1c42283d3ec79d83facb8d2acffcd82ed992834ed4368df8cdcad7f  wiim_http.observe/metrics/grafana/dashboards/host.json
+3e32b72982a7edacbe7655c835c0d09e1b71e6666dcf6f61de42e3b09e9af443  wiim_http.observe/metrics/grafana/dashboards/host.json
 
-7f7c6367c0bb91c8096e5d5c03f0b9594b6a3a2b6edeea9cc768113a7c01d1dc  wiim_http.observe/metrics/grafana/dashboards/house.json
+d70da0345adbaa16de48aa61a21a1d59e5f735c8e562a524ae172563205396a0  wiim_http.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  wiim_http.observe/metrics/grafana/dashboards/openhab.json
 
@@ -1958,9 +1958,9 @@ afc35df1f7870779f3313b7274138208afb723fcb3c506a3448759884fd8b865  yoke_ywp.contr
 
 832bc265cf4be9e211217aa052c9c0accb43f7db978c5c3e9954d796a52ecef8  yoke_ywp.control/metrics/grafana/dashboards/devices.json
 
-f64ce367c3b6291bb6ed895c806bb2b1903ccc15f269ee87a8127aa238728f13  yoke_ywp.control/metrics/grafana/dashboards/host.json
+8d5756c51ca5171dc6534e445b3ac0c0d16011b01a0e31ca110e6695ba42684e  yoke_ywp.control/metrics/grafana/dashboards/host.json
 
-94197d3d40d081d811bb210c069a3a6b683b25d79a3c52763897954cf187345c  yoke_ywp.control/metrics/grafana/dashboards/house.json
+9f9a6cb81ce2dddce2e61e2980cb31898e026d329c9b40ac54b3914a9cf4ec0e  yoke_ywp.control/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  yoke_ywp.control/metrics/grafana/dashboards/openhab.json
 
@@ -2016,9 +2016,9 @@ afc35df1f7870779f3313b7274138208afb723fcb3c506a3448759884fd8b865  yoke_ywp.obser
 
 832bc265cf4be9e211217aa052c9c0accb43f7db978c5c3e9954d796a52ecef8  yoke_ywp.observe/metrics/grafana/dashboards/devices.json
 
-f64ce367c3b6291bb6ed895c806bb2b1903ccc15f269ee87a8127aa238728f13  yoke_ywp.observe/metrics/grafana/dashboards/host.json
+8d5756c51ca5171dc6534e445b3ac0c0d16011b01a0e31ca110e6695ba42684e  yoke_ywp.observe/metrics/grafana/dashboards/host.json
 
-94197d3d40d081d811bb210c069a3a6b683b25d79a3c52763897954cf187345c  yoke_ywp.observe/metrics/grafana/dashboards/house.json
+9f9a6cb81ce2dddce2e61e2980cb31898e026d329c9b40ac54b3914a9cf4ec0e  yoke_ywp.observe/metrics/grafana/dashboards/house.json
 
 6932f33414236fe402e6c4354a7cf50449d885e99dc6e681646dc0c2f2f8ae43  yoke_ywp.observe/metrics/grafana/dashboards/openhab.json
 

@@ -59,6 +59,7 @@ import re
 import oh_units
 
 from .exporter import HOUSE_ROOM
+from .yoke import JOB as YOKE_JOB
 
 #: The Prometheus jobs and local HTTP services with a house-wide check.
 CORE_JOBS = ("openhab", "thermite", "node", "prometheus", "blackbox")
@@ -152,6 +153,9 @@ CATALOG = {
     "ThermiteHandlerTelemetryUnavailable": ("Device dispatch telemetry is unavailable", "The native scheduler observation is missing, incomplete or stale. Check the runtime telemetry rule."),
     "ThermiteMonitoringBroken": ("Monitoring is not working fully", "Prometheus failed to evaluate a rule, node_exporter could not read a metrics textfile or systemd's unit states, or Grafana does not answer. Rooms can still be controlled. Check their journals."),
     "ThermiteServiceMetricsStale": ("A service's metrics have stopped", "The gateway, the policy worker or the callback relay is running but has not rewritten its metrics file for five minutes, so the dashboards and the alerts that read it show its last values. Its journal says why; restarting the service starts a new writer. Host shows each file's age under Metrics textfiles age."),
+    "YokeUsbDevicesOmitted": ("USB devices omitted on a Yoke hub", "A Yoke hub reported omitted USB devices because its device or directional endpoint budget was exceeded. Core home control is unaffected. Check the Yoke dashboard for USB registered devices, endpoint saturation and omitted devices."),
+    "YokeUsbResourcesSaturated": ("Yoke USB endpoint or device limit reached", "A Yoke hub reached its maximum registered USB devices or directional IN/OUT endpoint limit for two minutes, so additional USB devices cannot be enumerated. Core home control is unaffected. Check the Yoke dashboard under USB resources."),
+    "YokeUsbErrors": ("Yoke USB resource errors reported", "A Yoke hub has an active USB resource error or reported new USB resource error transitions in the last five minutes. Core home control is unaffected. Check Active USB resource errors and USB resource error rate on the Yoke dashboard."),
 }
 #: The alerts of severity critical; every other is a warning.
 CRITICAL = frozenset({"ThermiteCheckFailing", "ThermiteRuntimeUnavailable", "ThermiteGatewayDown", "ThermiteGatewayFeedDown",
@@ -376,8 +380,8 @@ def stale_textfiles() -> str:
     return f'{stale} and on (name) (node_systemd_unit_state{{job="node",state="active"}} == 1)'
 
 
-def rules(mapping):
-    def alert(name, expr, duration, *, labels=None):
+def rules(mapping: dict, *, yoke_enabled: bool = False) -> dict:
+    def alert(name: str, expr: str, duration: str, *, labels: dict[str, str] | None = None) -> dict:
         title, detail = CATALOG[name]
         return {"alert": name, "expr": expr, "for": duration,
                 "labels": {"severity": severity(name), **(labels or {})},
@@ -387,7 +391,7 @@ def rules(mapping):
     required = f'{CHECK}{{required="true",scope="{CONTROL}"}}'
     daemons = _units(active_daemons(mapping))
     timeouts = "|".join(TIMEOUT_KINDS)
-    return {"groups": [
+    groups: list[dict] = [
         # Sequential within the group: the checks read this evaluation's zone
         # sources, and control_health this evaluation's checks.
         {"name": "thermite_checks", "rules": [*held, *recorded,
@@ -428,4 +432,24 @@ def rules(mapping):
                   f' or ({CHECK}{{scope="{MONITORING}",check!="scrape"}} == 1)', "5m"),
             alert("ThermiteServiceMetricsStale", stale_textfiles(), "5m"),
         ]},
-    ]}
+    ]
+    if yoke_enabled:
+        yoke_job = f'job="{YOKE_JOB}"'
+        groups.append({"name": YOKE_JOB, "rules": [
+            alert("YokeUsbDevicesOmitted", f"yoke_usb_devices_omitted{{{yoke_job}}} > 0", "1m"),
+            alert(
+                "YokeUsbResourcesSaturated",
+                f"(yoke_usb_endpoints_used{{{yoke_job}}} >= yoke_usb_endpoints_max{{{yoke_job}}} "
+                f"and yoke_usb_endpoints_max{{{yoke_job}}} > 0) or "
+                f"(yoke_usb_devices{{{yoke_job}}} >= yoke_usb_devices_max{{{yoke_job}}} "
+                f"and yoke_usb_devices_max{{{yoke_job}}} > 1)",
+                "2m",
+            ),
+            alert(
+                "YokeUsbErrors",
+                f"(yoke_usb_error_active{{{yoke_job}}} == 1) or "
+                f"(increase(yoke_usb_errors_total{{{yoke_job}}}[5m]) > 0)",
+                "1m",
+            ),
+        ]})
+    return {"groups": groups}

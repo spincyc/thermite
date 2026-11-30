@@ -93,9 +93,9 @@ class Integration(unittest.TestCase):
         host["metrics"]["yoke_targets"] = ["192.0.2.20:9754", "127.0.0.1:9754"]
         rendered = oh_metrics.render(House(self.inventory), host)
         changed = {path for path in rendered if rendered[path] != self.baseline.get(path)}
-        # The Host board counts the scrape targets, the observers among them.
-        self.assertEqual(changed, {oh_metrics.PROMETHEUS_YML, "grafana/dashboards/yoke.json",
-                                   "grafana/dashboards/host.json"})
+        # The Host board counts the scrape targets, the observers among them, and alerts.yml gains the yoke group.
+        self.assertEqual(changed, {oh_metrics.PROMETHEUS_YML, "prometheus/alerts.yml",
+                                   "grafana/dashboards/yoke.json", "grafana/dashboards/host.json"})
         document = yaml.safe_load(rendered[oh_metrics.PROMETHEUS_YML])
         jobs = document["scrape_configs"]
         self.assertEqual([job for job in jobs if job["job_name"] == "yoke"], [{
@@ -104,6 +104,11 @@ class Integration(unittest.TestCase):
                          yaml.safe_load(self.baseline[oh_metrics.PROMETHEUS_YML])["scrape_configs"])
         self.assertEqual(document["global"]["scrape_interval"], "30s")
         self.assertEqual(document["global"]["scrape_timeout"], "10s")
+        baseline_groups = yaml.safe_load(self.baseline["prometheus/alerts.yml"])["groups"]
+        enabled_groups = yaml.safe_load(rendered["prometheus/alerts.yml"])["groups"]
+        self.assertEqual([group["name"] for group in baseline_groups], ["thermite_checks", "thermite"])
+        self.assertEqual([group["name"] for group in enabled_groups], ["thermite_checks", "thermite", "yoke"])
+        self.assertEqual(enabled_groups[:-1], baseline_groups)
         self.assertEqual(oh_metrics.services(host), oh_metrics.services(self.host))
         host["metrics"]["yoke_targets"].reverse()
         self.assertEqual(oh_metrics.render(House(self.inventory), host), rendered)
@@ -115,19 +120,70 @@ class Integration(unittest.TestCase):
         queries = [target["expr"] for panel in board["panels"] for target in panel.get("targets", [])]
         metrics = ("up", "yoke_device_up", "yoke_device_state", "yoke_device_last_seen_age_seconds",
                    "yoke_device_control_frames_total", "yoke_device_control_bytes_total",
-                   "yoke_device_events_total", "yoke_observer_datagrams_total")
+                   "yoke_device_events_total", "yoke_observer_datagrams_total",
+                   "yoke_usb_devices", "yoke_usb_devices_max", "yoke_usb_devices_omitted",
+                   "yoke_usb_endpoints_used", "yoke_usb_endpoints_max",
+                   "yoke_usb_interfaces_used", "yoke_usb_interfaces_max",
+                   "yoke_usb_error_active", "yoke_usb_errors_total")
         for metric in metrics:
             with self.subTest(metric=metric):
                 self.assertTrue(any(metric + '{job="yoke"}' in query for query in queries))
         self.assertTrue(all('job="yoke"' in query for query in queries))
         self.assertTrue(all("or vector(0)" not in query for query in queries))
         self.assertTrue(all("rate(" in query and "[5m]" in query for query in queries if "_total" in query))
-        state = next(panel for panel in board["panels"] if panel["title"] == "Last announced state")
+        by_title = {panel["title"]: panel for panel in board["panels"] if panel["type"] != "row"}
+        state = by_title["Last announced state"]
         options = state["transformations"][0]["options"]
         self.assertTrue(options["includeByName"]["instance"])
         self.assertFalse(options["excludeByName"]["instance"])
-        self.assertNotIn("yoke", json.dumps(alerts.rules({})))
+        saturation = by_title["USB endpoint saturation"]
+        self.assertEqual(saturation["fieldConfig"]["defaults"]["unit"], "percentunit")
+        self.assertEqual(saturation["fieldConfig"]["defaults"]["min"], 0)
+        self.assertEqual(saturation["fieldConfig"]["defaults"]["max"], 1)
+        self.assertEqual(saturation["targets"][0]["legendFormat"], "{{instance}} {{node_id}} {{direction}}")
+        self.assertIn('yoke_usb_endpoints_used{job="yoke"}', saturation["targets"][0]["expr"])
+        self.assertIn('yoke_usb_endpoints_max{job="yoke"}', saturation["targets"][0]["expr"])
+        usb_errors = by_title["Active USB resource errors"]
+        self.assertEqual(usb_errors["targets"][0]["expr"], 'yoke_usb_error_active{job="yoke"} == 1')
+        usb_error_opts = usb_errors["transformations"][0]["options"]
+        self.assertEqual(usb_error_opts["includeByName"], {"instance": True, "node_id": True, "reason": True})
+        self.assertFalse(usb_error_opts["excludeByName"]["instance"])
+        error_rate = by_title["USB resource error rate"]
+        self.assertEqual(error_rate["targets"][0]["expr"], 'rate(yoke_usb_errors_total{job="yoke"}[5m])')
+        self.assertEqual(error_rate["targets"][0]["legendFormat"], "{{instance}} {{node_id}} {{reason}}")
         self.assertEqual(yoke.JOB, "yoke")
+
+    def test_optional_yoke_alerts_are_warning_only_and_excluded_when_disabled(self):
+        disabled = alerts.rules({})
+        self.assertEqual(disabled, alerts.rules({}, yoke_enabled=False))
+        self.assertNotIn("yoke", json.dumps(disabled))
+        enabled = alerts.rules({}, yoke_enabled=True)
+        self.assertEqual([group["name"] for group in enabled["groups"]], ["thermite_checks", "thermite", "yoke"])
+        self.assertEqual(enabled["groups"][:-1], disabled["groups"])
+        yoke_group = enabled["groups"][-1]
+        self.assertEqual([rule["alert"] for rule in yoke_group["rules"]],
+                         ["YokeUsbDevicesOmitted", "YokeUsbResourcesSaturated", "YokeUsbErrors"])
+        expected_for = {
+            "YokeUsbDevicesOmitted": "1m",
+            "YokeUsbResourcesSaturated": "2m",
+            "YokeUsbErrors": "1m",
+        }
+        for rule in yoke_group["rules"]:
+            name = rule["alert"]
+            with self.subTest(alert=name):
+                self.assertIn(name, alerts.CATALOG)
+                self.assertNotIn(name, alerts.CRITICAL)
+                self.assertEqual(rule["labels"]["severity"], "warning")
+                self.assertEqual(rule["for"], expected_for[name])
+                self.assertEqual(rule["annotations"]["summary"], alerts.CATALOG[name][0])
+                self.assertEqual(rule["annotations"]["description"], alerts.CATALOG[name][1])
+                self.assertIn('job="yoke"', rule["expr"])
+                title, detail = alerts.CATALOG[name]
+                self.assertLessEqual(len(detail), 500)
+                self.assertTrue(all(32 <= ord(ch) < 127 for ch in title + detail))
+        sat_rule = next(rule for rule in yoke_group["rules"] if rule["alert"] == "YokeUsbResourcesSaturated")
+        self.assertIn('yoke_usb_devices_max{job="yoke"} > 1', sat_rule["expr"])
+        self.assertNotIn("yoke", json.dumps(enabled["groups"][0]))
 
     def test_house_dashboard_host_tile_excludes_optional_yoke_targets(self):
         house = json.loads(self.baseline["grafana/dashboards/house.json"])

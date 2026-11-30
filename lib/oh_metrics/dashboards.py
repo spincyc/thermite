@@ -1477,7 +1477,39 @@ def yoke() -> dict:
     board.add(timeseries("Observer datagrams", [
         Series(f"rate(yoke_observer_datagrams_total{{{job}}}[5m])", "{{instance}} {{verdict}}", IN_USE)], "ops",
         minimum=0), 12, 7)
-    return dashboard(YOKE, board, "Optional Yoke observers: announcement liveness, last state and control traffic.",
+    board.row("USB resources")
+    board.add(timeseries("USB registered devices", [
+        Series(f"yoke_usb_devices{{{job}}}", device + " registered", IN_USE),
+        Series(f"yoke_usb_devices_max{{{job}}}", device + " max", IN_USE, line="dashed")],
+        minimum=0, decimals=0,
+        description="USB devices registered on each hub against its configured device limit. "
+                    "A hub can exhaust its directional IN or OUT endpoint budget before reaching "
+                    "the device count limit; compare with USB endpoint saturation."), 12, 7)
+    board.add(timeseries("USB endpoint saturation", [
+        Series(f"yoke_usb_endpoints_used{{{job}}} / (yoke_usb_endpoints_max{{{job}}} > 0)",
+               device + " {{direction}}", IN_USE)], "percentunit", minimum=0, maximum=1,
+        description="Share of directional IN and OUT USB endpoints in use on each hub (used over max). "
+                    "Reaching 100% in either direction blocks additional USB devices even when device "
+                    "slots remain."), 12, 7)
+    board.add(timeseries("USB omitted devices", [
+        Series(f"yoke_usb_devices_omitted{{{job}}}", device, WARN)], minimum=0, decimals=0,
+        description="USB devices omitted on each hub because a device or directional endpoint limit "
+                    "was exceeded."), 12, 7)
+    board.add(timeseries("USB interfaces used", [
+        Series(f"yoke_usb_interfaces_used{{{job}}}", device + " used", IN_USE),
+        Series(f"yoke_usb_interfaces_max{{{job}}}", device + " max", IN_USE, line="dashed")],
+        minimum=0, decimals=0,
+        description="Active USB interfaces on each hub against its configured interface limit."), 12, 7)
+    board.add(table("Active USB resource errors", f"yoke_usb_error_active{{{job}}} == 1", [
+        Column("instance", "instance"), Column("node_id", "node_id"), Column("reason", "reason")],
+        "USB resource errors currently active on a Yoke hub; series are omitted when clear.",
+        none="No active USB errors"), 12, 7)
+    board.add(timeseries("USB resource error rate", [
+        Series(f"rate(yoke_usb_errors_total{{{job}}}[5m])", device + " {{reason}}", FAIL)], "ops",
+        minimum=0,
+        description="Rate of USB resource error transitions reported by Yoke hubs over 5 minutes."), 12, 7)
+    return dashboard(YOKE, board,
+                     "Optional Yoke observers: announcement liveness, last state, control traffic and USB resources.",
                      refresh="30s", time_from="now-1h", annotations=False)
 
 

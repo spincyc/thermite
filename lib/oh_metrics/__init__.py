@@ -1121,17 +1121,18 @@ def render(house: House, host: dict, versions: dict | None = None, *, conf=None)
     mapping = exporter_map(house, conf)
     found, _ = probes(house, conf)
     prometheus = prometheus_yml(house, host, conf)
+    yoke_on = bool(yoke_targets(host))
     files = {
         PROMETHEUS_YML: prometheus,
         BLACKBOX_YML: blackbox_yml(),
-        "prometheus/alerts.yml": _yaml([RENDERED], alerts.rules(mapping)),
+        "prometheus/alerts.yml": _yaml([RENDERED], alerts.rules(mapping, yoke_enabled=yoke_on)),
         GRAFANA_INI: grafana_ini(host),
         GRAFANA_DATASOURCE: grafana_datasource(host, versions),
         GRAFANA_PROVIDER: grafana_provider(),
         EXPORTER_MAP: _json(mapping),
     }
     for name, board in dashboards.render(mapping, [dataclasses.asdict(p) for p in found],
-                                         yoke_enabled=bool(yoke_targets(host)),
+                                         yoke_enabled=yoke_on,
                                          targets=scrape_targets(prometheus)).items():
         files[f"{GRAFANA_DASHBOARDS}/{name}.json"] = _json(board)
     return dict(sorted(files.items()))
