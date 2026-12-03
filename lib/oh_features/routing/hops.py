@@ -516,6 +516,15 @@ def room_displays(entry: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def usb_endpoints_of(entry: Mapping[str, Any]) -> list[str]:
+    """All declared network USB endpoint device ids for a source or room, in order."""
+    if isinstance(entry.get("usb_endpoints"), list):
+        return [ep for ep in entry["usb_endpoints"] if isinstance(ep, str)]
+    if isinstance(entry.get("usb_endpoint"), str):
+        return [entry["usb_endpoint"]]
+    return []
+
+
 def room_stage_specs(entry: dict[str, Any]) -> list[tuple[Literal["receiver", "soundbar", "display"], dict[str, Any]]]:
     """Every stage spec of a room in upstream-to-downstream signal order."""
     out: list[tuple[Literal["receiver", "soundbar", "display"], dict[str, Any]]] = []
@@ -941,36 +950,44 @@ def compile_room_path_data(
                 poll_s=usb_poll,
             ))
 
-    # 6b. Network USB endpoint hops (room producer paired with offered source consumers).
-    room_usb_ep = entry.get("usb_endpoint") if isinstance(entry.get("usb_endpoint"), str) else None
-    prod_info = usb_endpoint_info(devices.get(room_usb_ep)) if room_usb_ep is not None else None
-    if room_usb_ep is not None and prod_info is not None and prod_info.get("role") == "producer":
-        prod_id = str(prod_info["id"])
+    # 6b. Network USB endpoint hops (room producer(s) paired with offered source consumer(s)).
+    room_usb_eps: list[tuple[str, dict[str, Any]]] = []
+    for prod_dev_id in usb_endpoints_of(entry):
+        prod_info = usb_endpoint_info(devices.get(prod_dev_id))
+        if prod_info is not None and prod_info.get("role") == "producer":
+            room_usb_eps.append((prod_dev_id, prod_info))
+    if room_usb_eps:
         offered_srcs = [s for s in (entry.get("sources") or []) if isinstance(s, str)] if isinstance(entry.get("sources"), list) else []
         for src_id in offered_srcs:
             src_spec = sources_cfg.get(src_id)
             if not isinstance(src_spec, dict):
                 continue
-            cons_dev_id = src_spec.get("usb_endpoint")
-            if not isinstance(cons_dev_id, str):
+            cons_eps: list[tuple[str, dict[str, Any]]] = []
+            for cons_dev_id in usb_endpoints_of(src_spec):
+                cons_info = usb_endpoint_info(devices.get(cons_dev_id))
+                if cons_info is not None and cons_info.get("role") == "consumer":
+                    cons_eps.append((cons_dev_id, cons_info))
+            if not cons_eps:
                 continue
-            cons_info = usb_endpoint_info(devices.get(cons_dev_id))
-            if cons_info is None or cons_info.get("role") != "consumer":
+            if len(room_usb_eps) != 1 and len(room_usb_eps) != len(cons_eps):
                 continue
             ep_active = choice == src_id
-            unpair_val = str(cons_info["unpair"])
-            hops.append(UsbEndpointHop(
-                device=cons_dev_id,
-                producer_device=room_usb_ep,
-                item=str(cons_info["item"]),
-                target_value=prod_id if ep_active else unpair_val,
-                unpair_value=unpair_val,
-                producer_id=prod_id,
-                source=src_id,
-                active=ep_active,
-                moved=ep_active,
-                poll_s=cons_info.get("poll_s", 0),
-            ))
+            for idx, (cons_dev_id, cons_info) in enumerate(cons_eps):
+                prod_dev_id, prod_info = room_usb_eps[0] if len(room_usb_eps) == 1 else room_usb_eps[idx]
+                prod_id = str(prod_info["id"])
+                unpair_val = str(cons_info["unpair"])
+                hops.append(UsbEndpointHop(
+                    device=cons_dev_id,
+                    producer_device=prod_dev_id,
+                    item=str(cons_info["item"]),
+                    target_value=prod_id if ep_active else unpair_val,
+                    unpair_value=unpair_val,
+                    producer_id=prod_id,
+                    source=src_id,
+                    active=ep_active,
+                    moved=ep_active,
+                    poll_s=cons_info.get("poll_s", 0),
+                ))
 
     # 7. Source wake / sleep hops.
     sleep_list = [s for s in (entry.get("sleep_sources") or []) if isinstance(s, str)] if isinstance(entry.get("sleep_sources"), list) else []

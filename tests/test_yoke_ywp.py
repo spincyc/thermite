@@ -165,6 +165,40 @@ class Validation(unittest.TestCase):
         bad["devices"][3]["config"]["yoke_ywp"]["producers"] = ["studio-usb"]
         self.assertTrue(any("allowed producers" in p for p in oh_render.validate(bad)))
 
+    def test_routing_multi_lane_usb_endpoints_validation(self):
+        # Cannot specify both usb_endpoint and usb_endpoints on source or room
+        bad = _house()
+        bad["routing"]["sources"]["workstation"]["usb_endpoints"] = ["workstation_usb"]
+        self.assertTrue(any("cannot specify both" in p for p in oh_render.validate(bad)))
+
+        bad = _house()
+        bad["routing"]["rooms"]["lounge"]["usb_endpoints"] = ["lounge_usb"]
+        self.assertTrue(any("cannot specify both" in p for p in oh_render.validate(bad)))
+
+        # Empty usb_endpoints list rejected
+        bad = _house()
+        del bad["routing"]["sources"]["workstation"]["usb_endpoint"]
+        bad["routing"]["sources"]["workstation"]["usb_endpoints"] = []
+        self.assertTrue(any("must list one or more" in p for p in oh_render.validate(bad)))
+
+        # Duplicate consumer within same source's usb_endpoints rejected
+        bad = _house()
+        del bad["routing"]["sources"]["workstation"]["usb_endpoint"]
+        bad["routing"]["sources"]["workstation"]["usb_endpoints"] = ["workstation_usb", "workstation_usb"]
+        self.assertTrue(any("already used by workstation" in p for p in oh_render.validate(bad)))
+
+        # Multi-box room (2 producers) with 1-lane source is rejected (mismatched lane count)
+        bad = _house()
+        bad["devices"].append({
+            "id": "lounge_usb_1", "room": "lounge", "kind": "usb_endpoint", "name": "Lounge USB 1",
+            "ip": "192.0.2.45",
+            "controls": {"observe": ["yoke_ywp"]},
+            "config": {"yoke_ywp": {"node_id": "lounge-usb-1", "role": "producer"}},
+        })
+        del bad["routing"]["rooms"]["lounge"]["usb_endpoint"]
+        bad["routing"]["rooms"]["lounge"]["usb_endpoints"] = ["lounge_usb", "lounge_usb_1"]
+        self.assertTrue(any("match endpoint counts" in p for p in oh_render.validate(bad)))
+
 
 class RenderAndRouting(unittest.TestCase):
     def test_items_scripts_and_routing_executor_wiring(self):
@@ -345,6 +379,144 @@ process.stdout.write('ok\n');
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "ok")
+
+    def test_multi_lane_sharded_room_and_multi_box_routing(self):
+        # 2-lane workstation (usb_endpoints) paired to single sharded room producer (lounge_usb)
+        # and to a 2-box room (studio_usb_0, studio_usb_1).
+        data = _house(multi_room=True)
+        data["devices"].extend([
+            {
+                "id": "workstation_usb_1", "room": "rack", "kind": "usb_endpoint", "name": "Workstation USB Lane 1",
+                "ip": "192.0.2.43",
+                "controls": {"observe": ["yoke_ywp"], "control": ["yoke_ywp"]},
+                "config": {"yoke_ywp": {"node_id": "workstation-usb-1", "role": "consumer"}},
+            },
+            {
+                "id": "studio_usb_1", "room": "studio", "kind": "usb_endpoint", "name": "Studio USB Lane 1",
+                "ip": "192.0.2.44",
+                "controls": {"observe": ["yoke_ywp"]},
+                "config": {"yoke_ywp": {"node_id": "studio-usb-1", "role": "producer"}},
+            },
+        ])
+        del data["routing"]["sources"]["workstation"]["usb_endpoint"]
+        data["routing"]["sources"]["workstation"]["usb_endpoints"] = ["workstation_usb", "workstation_usb_1"]
+        del data["routing"]["rooms"]["studio"]["usb_endpoint"]
+        data["routing"]["rooms"]["studio"]["usb_endpoints"] = ["studio_usb", "studio_usb_1"]
+
+        self.assertEqual(oh_render.validate(data), [])
+        house = House(data)
+
+        # Sharded room (lounge): both PC consumer lanes fan into lounge-usb
+        lounge_ws = hops.compile_room_path(house, "lounge", "workstation")
+        self.assertIn(["workstation_usb_producer", "lounge-usb"], lounge_ws.command_steps())
+        self.assertIn(["workstation_usb_1_producer", "lounge-usb"], lounge_ws.command_steps())
+        self.assertEqual(lounge_ws.active_requirements()["workstation_usb_producer"], "lounge-usb")
+        self.assertEqual(lounge_ws.active_requirements()["workstation_usb_1_producer"], "lounge-usb")
+
+        # Multi-box room (studio): 1:1 lane mapping
+        studio_ws = hops.compile_room_path(house, "studio", "workstation")
+        self.assertIn(["workstation_usb_producer", "studio-usb"], studio_ws.command_steps())
+        self.assertIn(["workstation_usb_1_producer", "studio-usb-1"], studio_ws.command_steps())
+        self.assertEqual(studio_ws.active_requirements()["workstation_usb_producer"], "studio-usb")
+        self.assertEqual(studio_ws.active_requirements()["workstation_usb_1_producer"], "studio-usb-1")
+
+        self.assertEqual(hops.device_rooms(house.data, "workstation_usb_1"), ["lounge", "studio"])
+        self.assertEqual(hops.device_rooms(house.data, "studio_usb_1"), ["studio"])
+
+        # Diagnostics & topology list both lanes
+        conf = oh_render.build(house)
+        diag = remote_diagnostics.manifest(house, conf)
+        lounge_eps = diag["rooms"]["lounge"]["sources"]["workstation"]["usbEndpoints"]
+        self.assertEqual([(e["consumer"], e["producer"], e["target"]) for e in lounge_eps], [
+            ("workstation_usb", "lounge_usb", "lounge-usb"),
+            ("workstation_usb_1", "lounge_usb", "lounge-usb"),
+        ])
+        studio_eps = diag["rooms"]["studio"]["sources"]["workstation"]["usbEndpoints"]
+        self.assertEqual([(e["consumer"], e["producer"], e["target"]) for e in studio_eps], [
+            ("workstation_usb", "studio_usb", "studio-usb"),
+            ("workstation_usb_1", "studio_usb_1", "studio-usb-1"),
+        ])
+
+        # Lifecycle descriptor marks both lane consumers exclusive and releases both
+        contract = routing.table(house)
+        lc = contract["lifecycle"]
+        self.assertTrue(lc["resources"]["workstation_usb_producer"]["exclusive"])
+        self.assertTrue(lc["resources"]["workstation_usb_1_producer"]["exclusive"])
+        self.assertEqual(lc["resources"]["workstation_usb_1_producer"]["release"], "none")
+        self.assertEqual(
+            lc["resources"]["workstation_usb_1_producer"]["uses"],
+            {"lounge-usb": ["workstation"], "studio-usb-1": ["workstation"]},
+        )
+
+        if shutil.which("node"):
+            script = r"""
+const assert = require('assert');
+const fs = require('fs');
+const { createCoordinator } = require(process.argv[1]);
+const descriptor = JSON.parse(fs.readFileSync(0, 'utf8'));
+let t = 1000, saved = null;
+const pending = [];
+const state = {
+  hdmi_matrix_output1_input: '8',
+  hdmi_matrix_output2_input: '8',
+  workstation_usb_producer: 'none',
+  workstation_usb_1_producer: 'none',
+};
+const planner = createCoordinator(descriptor, {
+  instanceId: 'test',
+  now: () => t,
+  store: { load: () => saved, save: (v) => { saved = JSON.parse(JSON.stringify(v)); } },
+  log: { warn() {}, error() {} },
+  setTimer: () => 1,
+  clearTimer: () => {},
+  changed: () => {},
+  onStatus: () => {},
+  dispatch: (op, report) => pending.push({ op, report }),
+  probe: (op, report) => pending.push({ op, report }),
+});
+function drain() {
+  for (let i = 0; i < 200 && pending.length; i += 1) {
+    const { op, report } = pending.shift();
+    if (!op.isCurrent()) { report({ type: 'terminal', token: op.token, admitted: false }); continue; }
+    report({ type: 'admitted', token: op.token });
+    if (op.kind === 'probe') {
+      report({ type: 'sample', token: op.token, value: state[op.resource], fresh: true, retired: true });
+    } else {
+      state[op.resource] = op.value;
+      report({ type: 'terminal', token: op.token });
+    }
+  }
+  assert.equal(pending.length, 0, 'planner failed to quiesce');
+}
+
+planner.request('lounge', 'workstation');
+planner.flush();
+drain();
+assert.equal(state.workstation_usb_producer, 'lounge-usb');
+assert.equal(state.workstation_usb_1_producer, 'lounge-usb');
+
+assert.throws(() => planner.request('studio', 'workstation'), /lifecycle resource conflict:/);
+
+planner.request('lounge', 'off');
+planner.flush();
+drain();
+assert.equal(state.workstation_usb_producer, 'none');
+assert.equal(state.workstation_usb_1_producer, 'none');
+
+planner.request('studio', 'workstation');
+planner.flush();
+drain();
+assert.equal(state.workstation_usb_producer, 'studio-usb');
+assert.equal(state.workstation_usb_1_producer, 'studio-usb-1');
+process.stdout.write('ok\n');
+"""
+            result = subprocess.run(
+                [shutil.which("node"), "-e", script, str(AREA / "lib/oh_features/routing/lifecycle.js")],
+                input=json.dumps(copy.deepcopy(lc)),
+                capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip(), "ok")
 
 
 @unittest.skipUnless(shutil.which("node"), "node is required for the production yoke_ywp script")

@@ -1129,6 +1129,14 @@
                 "description": "device id of this source's controlled network USB consumer endpoint, paired when selected in a room that declares a matching producer usb_endpoint",
                 "type": "string"
               },
+              "usb_endpoints": {
+                "description": "ordered device ids of this source's controlled network USB consumer endpoints (one per USB lane), paired to a single sharded room producer usb_endpoint or 1:1 with matching room usb_endpoints",
+                "type": "array",
+                "items": {
+                  "description": "device id of a controlled network USB consumer endpoint",
+                  "type": "string"
+                }
+              },
               "idle": {
                 "description": "what becomes of it when no room shows it: preserve leaves it on (as when left out), standby puts it in standby",
                 "type": "string",
@@ -1284,8 +1292,16 @@
                 ]
               },
               "usb_endpoint": {
-                "description": "device id of this room's network USB producer endpoint, paired when an offered source declares a matching consumer usb_endpoint",
+                "description": "device id of this room's network USB producer endpoint, paired when an offered source declares a matching consumer usb_endpoint or usb_endpoints",
                 "type": "string"
+              },
+              "usb_endpoints": {
+                "description": "ordered device ids of this room's network USB producer endpoints (one per lane), paired 1:1 with offered sources that declare matching consumer usb_endpoints",
+                "type": "array",
+                "items": {
+                  "description": "device id of a network USB producer endpoint",
+                  "type": "string"
+                }
               },
               "sources": {
                 "description": "the sources it offers, in the order its selector shows them",

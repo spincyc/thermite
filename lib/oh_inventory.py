@@ -312,6 +312,7 @@ class RoutingSource(TypedDict):
     hdmi_input: NotRequired[int]
     usb_host: NotRequired[int | dict[str, int]]
     usb_endpoint: NotRequired[str]
+    usb_endpoints: NotRequired[list[str]]
     idle: NotRequired[Literal["preserve", "standby"]]
 
 
@@ -363,6 +364,7 @@ class RoutingRoom(TypedDict):
     usb_only: NotRequired[dict[str, dict[str, list[int]]]]
     usb_unused: NotRequired[Literal["preserve", "park"]]
     usb_endpoint: NotRequired[str]
+    usb_endpoints: NotRequired[list[str]]
     sources: list[str]
     sleep_sources: NotRequired[list[str]]
     edid: NotRequired[str]
