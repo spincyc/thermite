@@ -7,6 +7,11 @@ file manifest identify an exact release. Private sites pin that release;
 `init`, explicit upgrades and retained releases preserve configuration and
 rollback. The unified deployment workflow uses a separate committed private site.
 
+- Post-receiver HDMI switches with receiver audio return now enforce
+  bidirectional HDMI-loop prevention in routing lifecycle (`forbids`):
+  returning the switch to `receiver_input` (for a receiver-local source or
+  Off park) waits until the receiver is verified off or off its audio-return
+  input before switching.
 - Added the `yoke_ywp` integration for Yoke USB-over-Ethernet endpoints over
   YWP/1 UDP multicast (`239.121.111.107:9753`, ADR 0023 transmitted-bytes
   HMAC-SHA256 using `$OPENHAB_SECRETS/yoke-psk`) and generic `usb_endpoint`

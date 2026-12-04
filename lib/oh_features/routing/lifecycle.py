@@ -426,12 +426,26 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
         if post_sw is not None and receiver_hop is not None and receiver_hop.input_item:
             rec_input_item = receiver_hop.input_item
             if rec_input_item in resources and post_sw.item in resources:
+                audio_return_inputs: list[str] = []
                 for route in choices.values():
                     required = route["requirements"]
                     if (rec_input_item in required and post_sw.item in required
                             and required[post_sw.item] != str(post_sw.receiver_input)):
+                        ret_input = required[rec_input_item]
                         resources[rec_input_item]["requires"].setdefault(
-                            required[rec_input_item], {})[post_sw.item] = required[post_sw.item]
+                            ret_input, {})[post_sw.item] = required[post_sw.item]
+                        if ret_input not in audio_return_inputs:
+                            audio_return_inputs.append(ret_input)
+                # Reverse direction: before returning the switch to receiver_input
+                # (receiver-local source or Off park), verify the receiver is either
+                # powered off or no longer on its audio-return input.
+                if audio_return_inputs and receiver_hop.power_item and receiver_hop.power_item in resources:
+                    rec_val = str(post_sw.receiver_input)
+                    forbids = resources[post_sw.item].setdefault("forbids", {}).setdefault(rec_val, [])
+                    for ret_input in audio_return_inputs:
+                        conj = {receiver_hop.power_item: "ON", rec_input_item: ret_input}
+                        if conj not in forbids:
+                            forbids.append(conj)
 
         # A follower's synced route is its own with its zone on the leader's
         # input, and leases the leader's matrix output at the source.

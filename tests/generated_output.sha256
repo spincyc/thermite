@@ -284,7 +284,7 @@ de7cd8904353720fbe5d6d68bd16a944afd09844186fe9b9b0a58df779cee23a  bk808_cec.cont
 
 49eacdf05cdde2d6a31f5a278e59db1e9caa51d8a03dfac38a937c78eb6ce06b  bk808_cec.control/conf/automation/js/node_modules/thermite-routing-io/index.js
 
-2fe625dc575ee8b548c972b37620665c672f908aa7d014672c01e9512c51300e  bk808_cec.control/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
+fb7539782d41e4697c3ceb119c5d951637241db597f51b5aaa695f591a789bec  bk808_cec.control/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
 
 6dac3c158aa3f76e0ed1adde3b7625ee3637c934f439c7e40bef904e4a145034  bk808_cec.control/conf/automation/js/routing.js
 
@@ -658,7 +658,7 @@ f85acf380d64323dc769de0d81117e80ec1c388d47158dab8d5704321860af91  drhdmi_http.ob
 
 49eacdf05cdde2d6a31f5a278e59db1e9caa51d8a03dfac38a937c78eb6ce06b  example/conf/automation/js/node_modules/thermite-routing-io/index.js
 
-2fe625dc575ee8b548c972b37620665c672f908aa7d014672c01e9512c51300e  example/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
+fb7539782d41e4697c3ceb119c5d951637241db597f51b5aaa695f591a789bec  example/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
 
 4b0914be55c183a3f0c5e014e421848e17772a65ea30af2de242c7bc1ab51f0c  example/conf/automation/js/pyatv_http_example_player.js
 
@@ -1062,7 +1062,7 @@ e5c2042823fad51bcc47fb062d38a8dce9c600d68040df934df2937a6f744c3a  routed/conf/au
 
 49eacdf05cdde2d6a31f5a278e59db1e9caa51d8a03dfac38a937c78eb6ce06b  routed/conf/automation/js/node_modules/thermite-routing-io/index.js
 
-2fe625dc575ee8b548c972b37620665c672f908aa7d014672c01e9512c51300e  routed/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
+fb7539782d41e4697c3ceb119c5d951637241db597f51b5aaa695f591a789bec  routed/conf/automation/js/node_modules/thermite-routing-lifecycle/index.js
 
 3f4c1eb623e2875b1570c3a093ee1c8087a58ec1e57da2592f7d88a18c8fbba0  routed/conf/automation/js/playing.js
 

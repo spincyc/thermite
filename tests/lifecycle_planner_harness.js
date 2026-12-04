@@ -1711,6 +1711,112 @@ test('validateClaims rejects conflicts without mutating state or clearing manual
   assert.equal(r.coordinator.snapshot().endpoints.Follower.choice, 'S@Leader', 'validateClaims must not mutate state');
 });
 
+test('forbids prevents reverse HDMI loop on Matrix -> Receiver-local, Matrix -> Off, and cold-wake transitions', () => {
+  const postRecDescriptor = () => ({
+    version: 1,
+    deadlineMs: 30000,
+    resources: {
+      AvrPower: {key: 'avr', values: ['ON', 'OFF'], capable: true, release: 'OFF'},
+      AvrInput: {key: 'avr', values: ['AUX2', 'SAT/CBL', 'MPLAY'], capable: true,
+        requires: {AUX2: {AvrPower: 'ON', Vrroom: '1'}, 'SAT/CBL': {AvrPower: 'ON'}, MPLAY: {AvrPower: 'ON'}}},
+      Vrroom: {key: 'vrroom', values: ['0', '1'], capable: true, release: '0',
+        forbids: {'0': [{AvrPower: 'ON', AvrInput: 'AUX2'}]}},
+    },
+    sources: {
+      MatrixPC: {power: null, idle: 'preserve', capable: false},
+      Shield: {power: null, idle: 'preserve', capable: false},
+      AppleTV: {power: null, idle: 'preserve', capable: false},
+    },
+    endpoints: {
+      GreatRoom: {
+        choices: {
+          off: {off: true, requirements: {}, deactivate: {AvrPower: 'OFF'}, release: {Vrroom: '0'}, uses: []},
+          MatrixPC: {requirements: {AvrPower: 'ON', AvrInput: 'AUX2', Vrroom: '1'}, release: {}, uses: ['MatrixPC']},
+          Shield: {requirements: {AvrPower: 'ON', AvrInput: 'SAT/CBL', Vrroom: '0'}, release: {}, uses: ['Shield']},
+          AppleTV: {requirements: {AvrPower: 'ON', AvrInput: 'MPLAY', Vrroom: '0'}, release: {}, uses: ['AppleTV']},
+        },
+      },
+    },
+  });
+
+  // Validation rejects self-forbid and conflicting path requirements.
+  const selfBad = postRecDescriptor();
+  selfBad.resources.Vrroom.forbids['0'] = [{Vrroom: '1'}];
+  assert.throws(() => createCoordinator(selfBad, {dispatch() {}, probe() {}, store: {load: () => null, save() {}}}), /self lifecycle forbid/);
+  const conflictBad = postRecDescriptor();
+  delete conflictBad.resources.AvrInput.requires.AUX2.Vrroom;
+  conflictBad.endpoints.GreatRoom.choices.Bad = {requirements: {AvrPower: 'ON', AvrInput: 'AUX2', Vrroom: '0'}, release: {}, uses: []};
+  assert.throws(() => createCoordinator(conflictBad, {dispatch() {}, probe() {}, store: {load: () => null, save() {}}}), /conflicting path forbid/);
+
+  // 1. Matrix (Vrroom=1, Avr=ON/AUX2) -> Shield (Vrroom=0, Avr=ON/SAT/CBL):
+  //    Vrroom=0 write MUST wait until AvrInput verifies SAT/CBL (no transient loop).
+  let r = rig({config: postRecDescriptor(), actual: {AvrPower: 'ON', AvrInput: 'AUX2', Vrroom: '1'}});
+  r.coordinator.request('GreatRoom', 'MatrixPC');
+  r.drain();
+  r.coordinator.request('GreatRoom', 'Shield');
+  // Drain probes and AvrPower (already ON); Vrroom probes 1 and MUST NOT dispatch write 0 yet.
+  r.drain(op => op.resource === 'AvrInput' && op.kind === 'write');
+  const avrWrite = r.take(op => op.resource === 'AvrInput' && op.kind === 'write');
+  assert(avrWrite, 'expected AvrInput write to SAT/CBL');
+  assert.equal(r.pending.some(item => item.operation.resource === 'Vrroom' && item.operation.kind === 'write'), false,
+    'Vrroom=0 must wait while AvrInput is still moving off AUX2');
+  // Complete AvrInput=SAT/CBL; now Vrroom=0 may write.
+  assert(r.begin(avrWrite));
+  r.actual.AvrInput = 'SAT/CBL';
+  avrWrite.report({type: 'terminal', token: avrWrite.operation.token, admitted: true,
+    sample: {value: 'SAT/CBL', fresh: true, retired: true}});
+  assert(r.pending.some(item => item.operation.resource === 'Vrroom' && item.operation.kind === 'write' && item.operation.value === '0'),
+    'Vrroom=0 should dispatch once AvrInput leaves AUX2');
+  r.drain();
+  assert.equal(r.actual.Vrroom, '0');
+  assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
+
+  // 2. Shield (Vrroom=0 already) -> AppleTV (Vrroom=0): Vrroom probes 0 immediately with zero write.
+  const writesBefore = r.writes.filter(w => w.startsWith('Vrroom=')).length;
+  r.coordinator.request('GreatRoom', 'AppleTV');
+  r.drain();
+  assert.equal(r.writes.filter(w => w.startsWith('Vrroom=')).length, writesBefore);
+
+  // 3. Matrix (Vrroom=1, Avr=ON/AUX2) -> Off (AvrPower=OFF deactivate, Vrroom=0 release):
+  //    Vrroom=0 release write MUST wait until AvrPower confirms OFF.
+  r.coordinator.request('GreatRoom', 'MatrixPC');
+  r.drain();
+  assert.equal(r.actual.Vrroom, '1');
+  r.coordinator.request('GreatRoom', 'off');
+  r.drain(op => op.resource === 'AvrPower' && op.kind === 'write');
+  const offWrite = r.take(op => op.resource === 'AvrPower' && op.kind === 'write' && op.value === 'OFF');
+  assert(offWrite, 'expected AvrPower=OFF write');
+  assert.equal(r.pending.some(item => item.operation.resource === 'Vrroom' && item.operation.kind === 'write'), false,
+    'Vrroom=0 park must wait until AvrPower verifies OFF');
+  assert(r.begin(offWrite));
+  r.actual.AvrPower = 'OFF';
+  offWrite.report({type: 'terminal', token: offWrite.operation.token, admitted: true,
+    sample: {value: 'OFF', fresh: true, retired: true}});
+  assert(r.pending.some(item => item.operation.resource === 'Vrroom' && item.operation.kind === 'write' && item.operation.value === '0'),
+    'Vrroom=0 park should dispatch once AvrPower is OFF');
+  r.drain();
+  assert.equal(r.actual.Vrroom, '0');
+  assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
+
+  // 4. Cold wake from AvrPower=OFF with stale Vrroom=1 -> Shield:
+  //    Initial AvrPower=OFF probe must NOT unlock Vrroom=0 while AvrPower=ON is an active goal.
+  r = rig({config: postRecDescriptor(), actual: {AvrPower: 'OFF', AvrInput: 'AUX2', Vrroom: '1'}});
+  r.coordinator.request('GreatRoom', 'Shield');
+  r.drain(op => op.resource === 'AvrPower' && op.kind === 'write');
+  const onWrite = r.take(op => op.resource === 'AvrPower' && op.kind === 'write' && op.value === 'ON');
+  assert(onWrite, 'expected AvrPower=ON write');
+  assert.equal(r.pending.some(item => item.operation.resource === 'Vrroom' && item.operation.kind === 'write'), false,
+    'Vrroom=0 must not fire on initial AvrPower=OFF probe while AvrPower=ON is requested');
+  assert(r.begin(onWrite));
+  r.actual.AvrPower = 'ON';
+  onWrite.report({type: 'terminal', token: onWrite.operation.token, admitted: true,
+    sample: {value: 'ON', fresh: true, retired: true}});
+  r.drain();
+  assert.equal(r.actual.AvrInput, 'SAT/CBL');
+  assert.equal(r.actual.Vrroom, '0');
+  assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
+});
+
 let failed = 0;
 for (const [name, action] of tests) {
   try { action(); }

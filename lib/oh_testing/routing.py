@@ -170,6 +170,16 @@ def simulated_lifecycle(contract: dict, resources: set[str], *, endpoints: bool 
     for row in descriptor["resources"].values():
         row["requires"] = {value: {name: target for name, target in dependencies.items() if name in selected}
                            for value, dependencies in row.get("requires", {}).items()}
+        if "forbids" in row:
+            projected = {
+                value: [clause for clause in clauses if clause and all(name in selected for name in clause)]
+                for value, clauses in row["forbids"].items()
+            }
+            projected = {value: clauses for value, clauses in projected.items() if clauses}
+            if projected:
+                row["forbids"] = projected
+            else:
+                row.pop("forbids", None)
     for row in descriptor["sources"].values():
         row.update(power=None, idle="preserve", capable=False)
     if endpoints:
