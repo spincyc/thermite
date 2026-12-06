@@ -426,23 +426,31 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
         if post_sw is not None and receiver_hop is not None and receiver_hop.input_item:
             rec_input_item = receiver_hop.input_item
             if rec_input_item in resources and post_sw.item in resources:
-                audio_return_inputs: list[str] = []
+                rec_val = str(post_sw.receiver_input)
+                audio_return_sw_values: dict[str, list[str]] = {}
                 for route in choices.values():
                     required = route["requirements"]
                     if (rec_input_item in required and post_sw.item in required
-                            and required[post_sw.item] != str(post_sw.receiver_input)):
+                            and required[post_sw.item] != rec_val):
                         ret_input = required[rec_input_item]
+                        vals = audio_return_sw_values.setdefault(ret_input, [])
+                        if required[post_sw.item] not in vals:
+                            vals.append(required[post_sw.item])
+                for ret_input, sw_vals in audio_return_sw_values.items():
+                    if len(sw_vals) == 1:
                         resources[rec_input_item]["requires"].setdefault(
-                            ret_input, {})[post_sw.item] = required[post_sw.item]
-                        if ret_input not in audio_return_inputs:
-                            audio_return_inputs.append(ret_input)
+                            ret_input, {})[post_sw.item] = sw_vals[0]
+                    else:
+                        rec_forbids = resources[rec_input_item].setdefault("forbids", {}).setdefault(ret_input, [])
+                        conj = {post_sw.item: rec_val}
+                        if conj not in rec_forbids:
+                            rec_forbids.append(conj)
                 # Reverse direction: before returning the switch to receiver_input
                 # (receiver-local source or Off park), verify the receiver is either
                 # powered off or no longer on its audio-return input.
-                if audio_return_inputs and receiver_hop.power_item and receiver_hop.power_item in resources:
-                    rec_val = str(post_sw.receiver_input)
+                if audio_return_sw_values and receiver_hop.power_item and receiver_hop.power_item in resources:
                     forbids = resources[post_sw.item].setdefault("forbids", {}).setdefault(rec_val, [])
-                    for ret_input in audio_return_inputs:
+                    for ret_input in audio_return_sw_values:
                         conj = {receiver_hop.power_item: "ON", rec_input_item: ret_input}
                         if conj not in forbids:
                             forbids.append(conj)

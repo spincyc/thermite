@@ -1817,6 +1817,101 @@ test('forbids prevents reverse HDMI loop on Matrix -> Receiver-local, Matrix -> 
   assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
 });
 
+test('bidirectional forbids with multi-input audio return (switch-local + matrix) and off_input override', () => {
+  const multiReturnDescriptor = () => ({
+    version: 1,
+    deadlineMs: 30000,
+    resources: {
+      AvrPower: {key: 'avr', values: ['ON', 'OFF'], capable: true, release: 'OFF'},
+      AvrInput: {key: 'avr', values: ['AUX2', 'MPLAY'], capable: true,
+        requires: {AUX2: {AvrPower: 'ON'}, MPLAY: {AvrPower: 'ON'}},
+        forbids: {AUX2: [{Vrroom: '2'}]}},
+      Vrroom: {key: 'vrroom', values: ['0', '1', '2'], capable: true, release: '0',
+        forbids: {'2': [{AvrPower: 'ON', AvrInput: 'AUX2'}]}},
+    },
+    sources: {
+      Shield: {power: null, idle: 'preserve', capable: false},
+      MatrixPC: {power: null, idle: 'preserve', capable: false},
+      AppleTV: {power: null, idle: 'preserve', capable: false},
+    },
+    endpoints: {
+      GreatRoom: {choices: {
+        Shield: {requirements: {AvrPower: 'ON', AvrInput: 'AUX2', Vrroom: '0'}, release: {}, uses: ['Shield']},
+        MatrixPC: {requirements: {AvrPower: 'ON', AvrInput: 'AUX2', Vrroom: '1'}, release: {}, uses: ['MatrixPC']},
+        AppleTV: {requirements: {AvrPower: 'ON', AvrInput: 'MPLAY', Vrroom: '2'}, release: {}, uses: ['AppleTV']},
+        off: {off: true, requirements: {}, deactivate: {AvrPower: 'OFF'}, release: {AvrPower: 'OFF', Vrroom: '0'}, uses: []},
+      }},
+    },
+  });
+
+  // 1. AppleTV (Vrroom=2, MPLAY) -> Shield (Vrroom=0, AUX2):
+  //    AvrInput=AUX2 MUST wait until Vrroom moves off 2 to 0 (no transient forward loop).
+  let r = rig({config: multiReturnDescriptor(), actual: {AvrPower: 'ON', AvrInput: 'MPLAY', Vrroom: '2'}});
+  r.coordinator.request('GreatRoom', 'AppleTV');
+  r.drain();
+  r.coordinator.request('GreatRoom', 'Shield');
+  r.drain(op => op.resource === 'Vrroom' && op.kind === 'write');
+  const vrWrite = r.take(op => op.resource === 'Vrroom' && op.kind === 'write' && op.value === '0');
+  assert(vrWrite, 'expected Vrroom=0 write first');
+  assert.equal(r.pending.some(item => item.operation.resource === 'AvrInput' && item.operation.kind === 'write'), false,
+    'AvrInput=AUX2 must wait while Vrroom is still on receiver_input 2');
+  assert(r.begin(vrWrite));
+  r.actual.Vrroom = '0';
+  vrWrite.report({type: 'terminal', token: vrWrite.operation.token, admitted: true,
+    sample: {value: '0', fresh: true, retired: true}});
+  assert(r.pending.some(item => item.operation.resource === 'AvrInput' && item.operation.kind === 'write' && item.operation.value === 'AUX2'),
+    'AvrInput=AUX2 should dispatch once Vrroom leaves 2');
+  r.drain();
+  assert.equal(r.actual.Vrroom, '0');
+  assert.equal(r.actual.AvrInput, 'AUX2');
+  assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
+
+  // 2. Shield (Vrroom=0, AUX2) -> MatrixPC (Vrroom=1, AUX2):
+  //    Switch moves 0 -> 1 cleanly while AVR stays on AUX2 with zero AVR writes.
+  const avrWritesBefore = r.writes.filter(w => w.startsWith('AvrInput=')).length;
+  r.coordinator.request('GreatRoom', 'MatrixPC');
+  r.drain();
+  assert.equal(r.actual.Vrroom, '1');
+  assert.equal(r.actual.AvrInput, 'AUX2');
+  assert.equal(r.writes.filter(w => w.startsWith('AvrInput=')).length, avrWritesBefore);
+
+  // 3. MatrixPC (Vrroom=1, AUX2) -> AppleTV (Vrroom=2, MPLAY):
+  //    Vrroom=2 MUST wait until AvrInput leaves AUX2 to MPLAY (no transient reverse loop).
+  r.coordinator.request('GreatRoom', 'AppleTV');
+  r.drain(op => op.resource === 'AvrInput' && op.kind === 'write');
+  const mplayWrite = r.take(op => op.resource === 'AvrInput' && op.kind === 'write' && op.value === 'MPLAY');
+  assert(mplayWrite, 'expected AvrInput=MPLAY write first');
+  assert.equal(r.pending.some(item => item.operation.resource === 'Vrroom' && item.operation.kind === 'write'), false,
+    'Vrroom=2 must wait while AvrInput is still AUX2');
+  assert(r.begin(mplayWrite));
+  r.actual.AvrInput = 'MPLAY';
+  mplayWrite.report({type: 'terminal', token: mplayWrite.operation.token, admitted: true,
+    sample: {value: 'MPLAY', fresh: true, retired: true}});
+  r.drain();
+  assert.equal(r.actual.Vrroom, '2');
+  assert.equal(r.actual.AvrInput, 'MPLAY');
+
+  // 4. AppleTV (Vrroom=2, MPLAY) -> Off: parks Vrroom on off_input 0 and powers AVR OFF.
+  r.coordinator.request('GreatRoom', 'off');
+  r.drain();
+  assert.equal(r.actual.AvrPower, 'OFF');
+  assert.equal(r.actual.Vrroom, '0');
+  assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
+
+  // 5. Cold wake with stale Vrroom=2 and AvrPower=OFF -> Shield (Vrroom=0, AUX2):
+  //    AvrInput=AUX2 must not fire before Vrroom probes 2 and switches to 0.
+  r = rig({config: multiReturnDescriptor(), actual: {AvrPower: 'OFF', AvrInput: 'MPLAY', Vrroom: '2'}});
+  r.coordinator.request('GreatRoom', 'Shield');
+  r.drain();
+  assert.equal(r.actual.AvrPower, 'ON');
+  assert.equal(r.actual.Vrroom, '0');
+  assert.equal(r.actual.AvrInput, 'AUX2');
+  assert.equal(r.coordinator.snapshot().endpoints.GreatRoom.status, 'done');
+  const vrIdx = r.writes.indexOf('Vrroom=0');
+  const auxIdx = r.writes.indexOf('AvrInput=AUX2');
+  assert(vrIdx >= 0 && auxIdx > vrIdx, `expected Vrroom=0 before AvrInput=AUX2, got ${r.writes.join(', ')}`);
+});
+
 let failed = 0;
 for (const [name, action] of tests) {
   try { action(); }

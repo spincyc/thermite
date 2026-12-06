@@ -321,6 +321,7 @@ class RoutingSwitch(TypedDict):
     output: NotRequired[int]
     matrix_input: NotRequired[int]
     receiver_input: NotRequired[int]
+    off_input: NotRequired[int]
     inputs: NotRequired[dict[str, int]]
 
 

@@ -1203,6 +1203,10 @@
                     "description": "the switch input the room's receiver arrives on, for a switch downstream of the receiver",
                     "type": "number"
                   },
+                  "off_input": {
+                    "description": "the switch input parked on Off (defaults to receiver_input, or matrix_input)",
+                    "type": "number"
+                  },
                   "inputs": {
                     "description": "the sources cabled to the switch, each on its input",
                     "type": "object",
@@ -1238,6 +1242,10 @@
                     },
                     "receiver_input": {
                       "description": "the switch input the room's receiver arrives on, for a switch downstream of the receiver",
+                      "type": "number"
+                    },
+                    "off_input": {
+                      "description": "the switch input parked on Off (defaults to receiver_input, or matrix_input)",
                       "type": "number"
                     },
                     "inputs": {

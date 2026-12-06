@@ -7,6 +7,12 @@ file manifest identify an exact release. Private sites pin that release;
 `init`, explicit upgrades and retained releases preserve configuration and
 rollback. The unified deployment workflow uses a separate committed private site.
 
+- A room's `hdmi_switch` now accepts optional `off_input` to choose which
+  switch input is parked on Off (overriding the default `receiver_input` or
+  `matrix_input`), and post-receiver switches with multiple non-receiver inputs
+  sharing a receiver audio-return input (e.g. a switch-local streamer plus
+  `matrix_input`) now enforce forward HDMI-loop prevention via `forbids` on the
+  receiver audio-return input instead of overwriting a single `requires` value.
 - Post-receiver HDMI switches with receiver audio return now enforce
   bidirectional HDMI-loop prevention in routing lifecycle (`forbids`):
   returning the switch to `receiver_input` (for a receiver-local source or

@@ -735,11 +735,13 @@ def compile_room_path_data(
         sw_out = sw.get("output") if isinstance(sw.get("output"), int) and not isinstance(sw.get("output"), bool) else None
         sw_matrix = sw.get("matrix_input") if isinstance(sw.get("matrix_input"), int) and not isinstance(sw.get("matrix_input"), bool) else None
         sw_rec = sw.get("receiver_input") if isinstance(sw.get("receiver_input"), int) and not isinstance(sw.get("receiver_input"), bool) else None
+        sw_off = sw.get("off_input") if isinstance(sw.get("off_input"), int) and not isinstance(sw.get("off_input"), bool) else None
         if sw_rec is not None:
             has_post_rec_switch = True
-        # A post-receiver switch parks back on the receiver input on Off so
-        # non-matrix receiver routes (including Control4) keep passing through.
-        sw_park = sw_rec if sw_rec is not None else sw_matrix
+        # Explicit off_input overrides the default Off park (receiver_input for
+        # a post-receiver switch so external routes keep passing through, else
+        # matrix_input).
+        sw_park = sw_off if sw_off is not None else (sw_rec if sw_rec is not None else sw_matrix)
         raw_sw_inputs = sw.get("inputs")
         sw_inputs_raw: dict[str, Any] = raw_sw_inputs if isinstance(raw_sw_inputs, dict) else {}
         sw_inputs_tuple = tuple(

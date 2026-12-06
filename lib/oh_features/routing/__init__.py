@@ -180,6 +180,7 @@ HDMI_SWITCH_KEYS = {
     "output": Key(NUMBER, "which output of a matrix or multi-output switch the room is on"),
     "matrix_input": Key(NUMBER, "the switch input the house's HDMI matrix or previous switch arrives on"),
     "receiver_input": Key(NUMBER, "the switch input the room's receiver arrives on, for a switch downstream of the receiver"),
+    "off_input": Key(NUMBER, "the switch input parked on Off (defaults to receiver_input, or matrix_input)"),
     "inputs": Key(MAPPING, "the sources cabled to the switch, each on its input", by="source",
                   each=Key(NUMBER, "an input of the switch")),
 }
@@ -1332,6 +1333,8 @@ def _switch_problems(where: str, switch: object, offered: list, sources: dict, d
                 problems.append(f"{where}.receiver_input: {switch['receiver_input']} already used by "
                                 f"{taken[switch['receiver_input']]}")
             taken.setdefault(switch["receiver_input"], "receiver_input")
+    if "off_input" in switch:
+        number(f"{where}.off_input", switch["off_input"])
     inputs = switch.get("inputs")
     allow_no_inputs = (cascaded or "receiver_input" in switch) and "matrix_input" in switch
     if inputs is None and allow_no_inputs:
