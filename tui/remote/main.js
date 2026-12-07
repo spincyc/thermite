@@ -43,8 +43,8 @@ function openBrowser(url) {
   });
 }
 
-const VALUES = ["modules", "state", "url", "room", "choose", "mode", "volume", "latency"];
-const FLAGS = { mock: "mock", pair: "pair", "matrix-down": "matrixDown", still: "still", native: "native" };
+const VALUES = ["modules", "state", "url", "room", "choose", "mode", "volume", "latency", "secure"];
+const FLAGS = { mock: "mock", pair: "pair", "matrix-down": "matrixDown", still: "still", native: "native", guest: "guest" };
 const STILL = "THERMITE_REMOTE_STILL";
 const CHOICES = { mode: ["dark", "light"], volume: ["slider", "buttons"] };
 
@@ -57,7 +57,7 @@ function parseStill(value) {
 }
 
 function parse(argv) {
-  const args = { mock: false, pair: false, matrixDown: false, still: false };
+  const args = { mock: false, pair: false, matrixDown: false, still: false, guest: false };
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index].startsWith("--") ? argv[index].slice(2) : "";
     if (name === "log" || name === "no-log") {
@@ -69,6 +69,8 @@ function parse(argv) {
     else throw new Error("unknown argument: " + argv[index]);
   }
   if (args.mock && args.native) throw new Error("--native requires --url");
+  if (args.guest && (args.mock || args.native)) throw new Error("--guest requires --url without --native");
+  if (args.secure != null && !args.guest) throw new Error("--secure requires --guest");
   if (args.mock === Boolean(args.url)) throw new Error("needs one of --url URL and --mock");
   Object.keys(CHOICES).forEach((name) => {
     if (args[name] != null && !CHOICES[name].includes(args[name])) {
@@ -81,6 +83,13 @@ function parse(argv) {
     const url = new URL(args.url);
     if (!/^https?:$/.test(url.protocol)) throw new Error("--url is an http or https URL");
     args.url = args.url.replace(/\/+$/, "");
+  }
+  if (args.secure != null) {
+    const secure = new URL(args.secure);
+    if (secure.protocol !== "https:" || secure.username || secure.password || secure.pathname !== "/" || secure.search || secure.hash) {
+      throw new Error("--secure is an https origin");
+    }
+    args.secure = secure.origin;
   }
   return args;
 }
@@ -112,8 +121,10 @@ function assemble(args, env) {
   const store = options.store || (args.state ? fileStore(args.state) : memoryStore());
   const Source = options.EventSource || EventSource;
   const environ = options.environ || process.env;
+  const guest = args.guest === true;
   const access = args.mock ? shared.Access.create({ mock: true, base: "http://127.0.0.1" }) : options.access || shared.Access.create({ base: args.url, fetch: options.fetch || globalThis.fetch,
-    getToken: () => Credentials.read(environ.THERMITE_REMOTE_TOKEN_FILE, args.url)?.token || null, native: args.native === true,  // lint: allow — read private credential only after authoritative discovery
+    guest, secure: guest ? args.secure || null : null,
+    getToken: guest ? () => null : () => Credentials.read(environ.THERMITE_REMOTE_TOKEN_FILE, args.url)?.token || null, native: args.native === true,  // lint: allow — read private credential only after authoritative discovery
     client: clientLabel(options.hostname || require("os").hostname()) });
   const request = access && !access.native ? access.fetch : options.fetch;
   const Events = access && !access.native ? access.eventSource(Source) : Source;
@@ -159,9 +170,9 @@ function assemble(args, env) {
     createCameras: () => Cameras.create({ base: args.url || "", mock: args.mock, fetch: request, ...timers }),
     createTopology: () => Topology.create({ base: args.url || "", mock: args.mock, fetch: request,
       manifest: options.topologyManifest }),
-    // Room history is the gateway's: none through --native.
+    // Room history is the gateway's: none through --native or the plain-HTTP Guest listener.
     createDay: (changed) => Day.create({ mock: args.mock, house: shared.house, changed,
-      request: options.dayRequest || (access && !access.native && !args.mock
+      request: options.dayRequest || (access && !access.native && !access.guestOnly && !args.mock
         ? (target, init) => access.json(target, "GET", undefined, init) : null),
       ...timers }),
     system: System.create({ access, mock: args.mock, base: args.url || "http://localhost", fetch: request || globalThis.fetch,
@@ -179,7 +190,7 @@ function assemble(args, env) {
     target: args.mock ? { label: "mock", mock: true } : { label: new URL(args.url).host, mock: false },
     // A plain launch is the house landing page. Explicit remote targets and
     // --pair remain useful direct entries; tests can select a starting page.
-    screen: args.pair ? "pairing" : options.screen || (args.room || args.choose ? "remote" : "home"),
+    screen: args.pair && !access?.guestOnly ? "pairing" : options.screen || (args.room || args.choose ? "remote" : "home"),
     theme: args.mode,
     // For this run, as --mode is; otherwise the a key's choice, kept in the store.
     still: args.still ? true : parseStill(environ[STILL]),

@@ -67,6 +67,17 @@ function create(client, house, changed) {
       line("Basic remote controls are available without signing in. Create the first administrator in Security (F3) for cameras, accounts, device pairing, locks and room schedules."); return y;
     }
     if (state.kind === "account") {
+      if (client.guestOnly) {
+        line("Guest · plain-HTTP Guest port", "strong");
+        line("Use the remotes in unlocked rooms. Locked rooms remain visible.");
+        const secure = client.secureSite?.();
+        if (secure) {
+          line("To sign in, lock rooms or manage the site, use the HTTPS gateway:");
+          line("thermite access login --url " + secure + " --user ADMIN");
+          line("thermite tui --url " + secure);
+        }
+        return y;
+      }
       const user = client.current(); line(user?.is_guest ? "Guest · no sign-in required" : user ? "Signed in as " + user.username : "Not signed in", "strong");
       if (user?.is_guest) {
         line("Use the remotes in unlocked rooms. Locked rooms remain visible.");
@@ -205,6 +216,6 @@ function create(client, house, changed) {
     }
     return false;
   }
-  return { native: !client || client.native, accountsExist: () => Boolean(client?.accountsExist()), has: (permission) => Boolean(client?.has(permission)), state, open, content, formContent, activate, key, cancel: () => { generation++; state.loading = false; if (state.form?.data) state.form.data.password = ""; state.form = null; }, canEdit };
+  return { native: !client || client.native, guestOnly: Boolean(client?.guestOnly), secureSite: () => client?.secureSite?.() || null, accountsExist: () => Boolean(client?.accountsExist()), has: (permission) => Boolean(client?.has(permission)), state, open, content, formContent, activate, key, cancel: () => { generation++; state.loading = false; if (state.form?.data) state.form.data.password = ""; state.form = null; }, canEdit };
 }
 module.exports = { create };

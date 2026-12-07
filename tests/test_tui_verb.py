@@ -106,12 +106,20 @@ class Normalize(unittest.TestCase):
             with self.subTest(given=given), self.assertRaises(ValueError):
                 tui.gateway(given)
 
+    def test_guest_http_origins_normalize_only_when_allowed(self):
+        self.assertEqual(tui.gateway("http://192.0.2.50:13600", allow_guest_http=True), "http://192.0.2.50:13600")
+        self.assertEqual(tui.gateway("http://Thermite.Example:13600/", allow_guest_http=True),
+                         "http://thermite.example:13600")
+        self.assertEqual(tui.gateway("http://[2001:db8::10]:13600", allow_guest_http=True),
+                         "http://[2001:db8::10]:13600")
+        self.assertEqual(tui.gateway("http://thermite.example:80", allow_guest_http=True), "http://thermite.example")
+
     def test_a_refused_url_is_a_usage_error(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as exit_:
-            tui.main(["--url", "http://192.0.2.50"])
+            tui.main(["--url", "ftp://192.0.2.50"])
         self.assertEqual(exit_.exception.code, 2)
-        self.assertIn("needs https", err.getvalue())
+        self.assertIn("a gateway is https", err.getvalue())
 
 
 class Scratch(unittest.TestCase):
@@ -249,6 +257,145 @@ class PlainPort(Scratch):
         self.assertIn("answers plain HTTP", raised.exception.lines[0])
 
 
+GUEST_CONFIG = (
+    'globalThis.THERMITE_ACCESS_CONFIG = Object.freeze('
+    '{"version":1,"mode":"guest","secure":"https://192.0.2.50:13601"});\n'
+).encode()
+
+
+class GuestHTTPServer(socketserver.BaseRequestHandler):
+    """Minimal loopback HTTP server mimicking Thermite's Guest listener."""
+
+    def handle(self):
+        raw = self.request.recv(4096)
+        first = raw.split(b"\r\n", 1)[0].decode("latin1")
+        if first.startswith("HEAD / "):
+            self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        elif first.startswith(f"GET {tui.ACCESS_CONFIG_PATH} "):
+            self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nContent-Length: "
+                                 + str(len(GUEST_CONFIG)).encode() + b"\r\nConnection: close\r\n\r\n" + GUEST_CONFIG)
+        elif first.startswith(f"GET {tui.MODEL_PATH} "):
+            self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nContent-Length: "
+                                 + str(len(CONTENT)).encode() + b"\r\nConnection: close\r\n\r\n" + CONTENT)
+        else:
+            self.request.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+
+@contextlib.contextmanager
+def guest_http_server():
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), GuestHTTPServer)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+class GuestHTTP(Scratch):
+    """Plain-HTTP Guest port works without a certificate or login, strictly Guest-only."""
+
+    def guest_answer(self, request):
+        if request.full_url.endswith(tui.ACCESS_CONFIG_PATH):
+            return Response(GUEST_CONFIG)
+        if request.full_url.endswith(tui.MODEL_PATH):
+            return Response(CONTENT)
+        return HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO())
+
+    def test_explicit_http_guest_port_launches_guest_mode_without_credentials(self):
+        # Even if a credential exists for the HTTPS origin, plain HTTP never loads it.
+        cred = client.credential_path(f"https://192.0.2.50:{PORT}")
+        cred.write_text("unused")
+        self.answer = self.guest_answer
+        status, _, err = self.run_main("--url", "http://192.0.2.50:13600")
+        self.assertEqual(status, 0, err)
+        self.assertEqual([u for u, _ in self.opened], [
+            f"http://192.0.2.50:13600{tui.ACCESS_CONFIG_PATH}",
+            f"http://192.0.2.50:13600{tui.MODEL_PATH}",
+        ])
+        _, prepare, _ = self.launch.call_args.args
+        command, environment = prepare("/usr/bin/node")
+        self.assertEqual(command[command.index("--url") + 1], "http://192.0.2.50:13600")
+        self.assertIn("--guest", command)
+        self.assertEqual(command[command.index("--secure") + 1], "https://192.0.2.50:13601")
+        self.assertNotIn("THERMITE_REMOTE_TOKEN_FILE", environment)
+        self.assertNotIn("NODE_EXTRA_CA_CERTS", environment)
+
+    def test_bare_host_port_on_guest_listener_falls_back_to_guest_http(self):
+        def answer(request):
+            if request.full_url.startswith("https://"):
+                return URLError(ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number"))
+            return self.guest_answer(request)
+
+        self.answer = answer
+        with mock.patch.object(tui, "plain_http", return_value=True):
+            status, _, err = self.run_main("--url", "192.0.2.50:13600")
+        self.assertEqual(status, 0, err)
+        _, prepare, _ = self.launch.call_args.args
+        command, environment = prepare("/usr/bin/node")
+        self.assertEqual(command[command.index("--url") + 1], "http://192.0.2.50:13600")
+        self.assertIn("--guest", command)
+        self.assertEqual(command[command.index("--secure") + 1], "https://192.0.2.50:13601")
+        self.assertNotIn("THERMITE_REMOTE_TOKEN_FILE", environment)
+        self.assertNotIn("NODE_EXTRA_CA_CERTS", environment)
+
+    def test_explicit_https_and_ca_file_never_downgrade_to_guest_http(self):
+        def answer(request):
+            if request.full_url.startswith("https://"):
+                return URLError(ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number"))
+            return self.guest_answer(request)
+
+        self.answer = answer
+        ca = str(self.authority())
+        with mock.patch.object(tui, "plain_http", return_value=True):
+            for argv in (("--url", "https://192.0.2.50:13600"), ("--url", "192.0.2.50:13600", "--ca-file", ca)):
+                with self.subTest(argv=argv):
+                    status, _, err = self.run_main(*argv)
+                    self.assertEqual(status, 2)
+                    self.assertIn("is not HTTPS", err)
+                    self.assertIn("http://192.0.2.50:13600", err)
+                    self.launch.assert_not_called()
+
+    def test_non_guest_http_off_loopback_is_refused(self):
+        self.answer = lambda request: HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO())
+        status, _, err = self.run_main("--url", "http://192.0.2.50:13602")
+        self.assertEqual(status, 2)
+        self.assertIn("is not a Thermite plain-HTTP Guest port", err)
+        self.launch.assert_not_called()
+
+    def test_invalid_host_on_guest_port_names_guest_http_settings(self):
+        self.answer = lambda request: HTTPError(
+            request.full_url, 400, "Bad Request", {}, io.BytesIO(b'{"error":"invalid_host"}'))
+        status, _, err = self.run_main("--url", "http://wrong.example:13600")
+        self.assertEqual(status, 2)
+        self.assertIn("refused host name wrong.example", err)
+        self.assertIn("guest_http.names", err)
+
+    def test_pair_and_ca_file_are_refused_on_guest_http(self):
+        self.answer = self.guest_answer
+        status, _, err = self.run_main("--url", "http://192.0.2.50:13600", "--pair")
+        self.assertEqual(status, 2)
+        self.assertIn("pairing is not available on the plain-HTTP Guest port", err)
+        ca = str(self.authority())
+        status, _, err = self.run_main("--url", "http://192.0.2.50:13600", "--ca-file", ca)
+        self.assertEqual(status, 2)
+        self.assertIn("--ca-file applies to HTTPS", err)
+
+    def test_real_loopback_guest_listener_works_with_bare_host_port(self):
+        with mock.patch.object(tui, "build_opener", side_effect=build_opener), guest_http_server() as port:
+            status, _, err = self.run_main("--url", f"127.0.0.1:{port}")
+        self.assertEqual(status, 0, err)
+        _, prepare, _ = self.launch.call_args.args
+        command, environment = prepare("/usr/bin/node")
+        self.assertEqual(command[command.index("--url") + 1], f"http://127.0.0.1:{port}")
+        self.assertIn("--guest", command)
+        self.assertEqual(command[command.index("--secure") + 1], "https://192.0.2.50:13601")
+        self.assertNotIn("THERMITE_REMOTE_TOKEN_FILE", environment)
+        self.assertNotIn("NODE_EXTRA_CA_CERTS", environment)
+
+
 class Delegation(Scratch):
     def prepared(self, *argv):
         status, _, err = self.run_main(*argv)
@@ -352,10 +499,10 @@ class NamedServer(Scratch):
         self.assertEqual(self.opened[0][0], f"https://192.0.2.50:{PORT}{tui.MODEL_PATH}")
 
     def test_a_wrong_one_is_named_by_where_it_came_from(self):
-        self.named("http://192.0.2.50")
+        self.named("ftp://192.0.2.50")
         status, _, err = self.run_main()
         self.assertEqual(status, 2)
-        self.assertIn("THERMITE_URL=http://192.0.2.50: plain http only reaches this computer", err)
+        self.assertIn("THERMITE_URL=ftp://192.0.2.50: a gateway is https", err)
         self.assertNotIn("--url None", err)
         self.assertEqual(self.opened, [])
 

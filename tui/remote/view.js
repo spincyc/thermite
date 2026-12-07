@@ -332,7 +332,7 @@ function paneHelp(ctx, frame) {
     if (help) return help;
   }
   switch (ctx.ui.pane) {
-    case "home": return ["Home", [["↑↓←→"], "choose"], [["Enter"], "open"], [["h"], "rooms through the day"], [["PgUp/PgDn"], "scroll"]];
+    case "home": return ["Home", [["↑↓←→"], "choose"], [["Enter"], "open"], ...(ctx.access?.guestOnly ? [] : [[["h"], "rooms through the day"]]), [["PgUp/PgDn"], "scroll"]];
     case "security": return ["Security", [["F1"], "Home"]];
     case "system": return ["System", [["↑↓"], "choose"], [["Enter"], "open"], [["PgUp/PgDn"], "scroll"]];
     case "cameras": return ["Cameras", [["↑↓"], "camera"], [["Enter"], "open web"], [["F1"], "Home"]];

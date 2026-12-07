@@ -31,7 +31,7 @@ function content(g, width, ctx, height) {
   const columns = width >= 72 ? 2 : 1, gap = 2;
   const cardWidth = Math.max(10, Math.floor((width - 4 - gap * (columns - 1)) / columns));
   const cardHeight = 2;
-  const modules = MODULES;
+  const modules = MODULES.filter(module => Navigation.allowed(module, ctx.access));
   modules.forEach((module, index) => {
     const x = 2 + (index % columns) * (cardWidth + gap), top = y + Math.floor(index / columns) * (cardHeight + 1);
     const key = "home:" + module.id;
@@ -52,6 +52,11 @@ function content(g, width, ctx, height) {
     const key = "home:" + screen;
     g.put(accessX, y, label, ctx.ui.focusVisible && ctx.ui.focus === key ? "row.focus" : "link", { kind: "screen", screen, key, focus: true, label }); accessX += label.length + 3;
   }); if (accessLinks.length) y += 2;
+  if (ctx.access?.guestOnly) {
+    const secure = ctx.access.secureSite?.();
+    line(secure ? "Guest access · sign in on " + secure + "/account/" : "Guest access · unlocked rooms only", "dim");
+    y += 1;
+  }
   const alertView = ctx.alerts && typeof ctx.alerts.view === "function" ? ctx.alerts.view() : null;
   const alertMarks = alertView && alertView.marks ? alertView.marks : {};
   if (alertView && alertView.state && !["reading", "clear"].includes(alertView.state)) {
@@ -101,10 +106,12 @@ function content(g, width, ctx, height) {
         + (severity ? ". " + (severity === "critical" ? "Critical" : "Warning") + " alert" : "")
         + (lock.locked ? ". " + lock.text : "") + ". Open Remotes" });
   });
-  y += 1;
-  const dayKey = "home:day";
-  g.put(2, y++, "Rooms through the day ›", ctx.ui.focusVisible && ctx.ui.focus === dayKey ? "row.focus" : "link",
-    { kind: "open", sheet: "day", key: dayKey, focus: true, label: "Rooms through the day (h): each room's source over the last 24 hours" });
+  if (!ctx.access?.guestOnly) {
+    y += 1;
+    const dayKey = "home:day";
+    g.put(2, y++, "Rooms through the day ›", ctx.ui.focusVisible && ctx.ui.focus === dayKey ? "row.focus" : "link",
+      { kind: "open", sheet: "day", key: dayKey, focus: true, label: "Rooms through the day (h): each room's source over the last 24 hours" });
+  }
   const used = y;
   // The existing compact mark belongs to Home's quiet hero space. Never
   // displace cards or the complete room summary to make room for it.

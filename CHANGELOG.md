@@ -7,6 +7,11 @@ file manifest identify an exact release. Private sites pin that release;
 `init`, explicit upgrades and retained releases preserve configuration and
 rollback. The unified deployment workflow uses a separate committed private site.
 
+- `thermite tui` now works against a site's opt-in plain-HTTP Guest port
+  (`--url http://HOST:13600` or bare `--url HOST:13600` without `--ca-file`)
+  with no certificate or login, matching the Guest web UI: Home and Remotes
+  only, same-origin `Origin` header on Node POSTs, and never sending a
+  credential or silently downgrading an explicit `https://` URL.
 - A room's `hdmi_switch` now accepts optional `off_input` to choose which
   switch input is parked on Off (overriding the default `receiver_input` or
   `matrix_input`), and post-receiver switches with multiple non-receiver inputs

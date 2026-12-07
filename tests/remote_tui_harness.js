@@ -1063,9 +1063,63 @@ async function regressions(proof) {
   fs.rmSync(storeDir, { recursive: true, force: true });
   const storeAtomicOk = debouncedBeforeFlush && flushedData.a === 1 && flushedData.b === 2 && leftoverTmps.length === 0;
 
+  // Plain-HTTP Guest mode (--guest --secure): Home and Remotes only, same-origin Origin on POST, no token reads.
+  const guestBase = "http://198.51.100.2:13600", guestSecure = "https://house.example.test:13601";
+  const guestCalls = [];
+  class FakeEventSource {
+    constructor(url) { this.url = url; this.readyState = 1; setTimeout(() => { if (this.onopen) this.onopen({ type: "open" }); }, 0); }
+    close() { this.readyState = 2; }
+  }
+  const guestResp = (body) => ({
+    ok: true, status: 200, headers: new Headers({ "Content-Type": "application/json" }),
+    json: async () => body, text: async () => JSON.stringify(body)
+  });
+  const guestParsed = Main.parse(["--url", guestBase, "--guest", "--secure", guestSecure]);
+  const pGuest = Main.assemble(guestParsed, {
+    shared: Shared.load(),
+    EventSource: FakeEventSource,
+    environ: { THERMITE_REMOTE_TOKEN_FILE: "/nonexistent/must-never-be-read.json" },
+    fetch: async (url, init) => {
+      const route = new URL(url).pathname;
+      const method = (init && init.method || "GET").toUpperCase();
+      guestCalls.push({ method, route, origin: init?.headers?.get("Origin"), auth: init?.headers?.get("Authorization"),
+        cookie: init?.headers?.get("Cookie"), csrf: init?.headers?.get("X-CSRFToken") });
+      if (route === "/api/v1/security") return guestResp({ enabled: true, bootstrap_required: false, setup_available: false, guest_text: true, guest_cameras: false });
+      if (route === "/api/v1/me") return guestResp({ id: 0, username: "Guest", admin: false, can_edit: false, is_guest: true, site: "house", permissions: ["site.read", "room.control"] });
+      if (route === "/api/v1/locks") return guestResp({ rooms: { [WEST]: { locked: false, manual: false, until: null, reason: "" } } });
+      if (route === "/api/v1/alerts") return guestResp({ version: 1, alerts: [], degraded: [] });
+      if (route === "/api/v1/rooms/" + WEST + "/policy") return guestResp({ room: WEST, revision: 0, can_lock: false, can_edit: false, effective: { allowed: true, locked: false } });
+      if (route === "/api/v1/rooms/" + WEST + "/commands") return guestResp({ ok: true });
+      if (route.startsWith("/api/v1/music")) return guestResp({ available: false, speakers: [] });
+      if (route.startsWith("/rest/items/")) return { ok: true, status: 200, headers: new Headers({ "Content-Type": "text/plain" }), text: async () => "off" };
+      throw new Error("Unexpected guest HTTP route: " + route);
+    }
+  });
+  await pGuest.controller.start();
+  const guestHome = text(pGuest);
+  const guestHeader = guestHome.split("\n")[0];
+  key(pGuest, null, { name: "f3" });
+  const guestBlockedF3 = pGuest.controller.ui.screen === "home" && Boolean(pGuest.controller.ui.toast?.body?.includes("plain-HTTP Guest"));
+  key(pGuest, "h");
+  const guestBlockedDay = pGuest.controller.ui.overlay === null && Boolean(pGuest.controller.ui.toast?.body?.includes("HTTPS gateway"));
+  await pGuest.access.command(WEST, "source", "off");
+  const guestCmd = guestCalls.find((call) => call.route === "/api/v1/rooms/" + WEST + "/commands");
+  const guestHttpOk = pGuest.access.guestOnly === true
+    && pGuest.access.secureSite() === guestSecure
+    && guestHeader.includes("F1") && guestHeader.includes("F2")
+    && !guestHeader.includes("F3") && !guestHeader.includes("F4") && !guestHeader.includes("F5")
+    && guestHome.includes("F2  Remotes")
+    && !guestHome.includes("F3  Security") && !guestHome.includes("F4  Cameras") && !guestHome.includes("F5  Site")
+    && !guestHome.includes("Rooms through the day")
+    && guestHome.includes("Guest access · sign in on " + guestSecure + "/account/")
+    && guestBlockedF3 && guestBlockedDay
+    && Boolean(guestCmd && guestCmd.origin === guestBase && guestCmd.auth === null && guestCmd.cookie === null && guestCmd.csrf === null)
+    && guestCalls.every((call) => call.route !== "/api/v1/session" && call.route !== "/api/v1/history/rooms");
+  pGuest.controller.stop();
+
   proof.regressions = { stillEnv, f6BeforeF10, disabledLockOk, infoTabFocus: [infoFocusBeforeTab, infoFocusAfterTab],
     securityStatusClean, formSwallowedQL, lockedRepeatBlocked, emptySettingsOk,
-    singleRenderPass, idleNoRedraw, clockRedraw, switchingBlinks, storeAtomicOk };
+    singleRenderPass, idleNoRedraw, clockRedraw, switchingBlinks, storeAtomicOk, guestHttpOk };
   size = [110, 50];
 }
 

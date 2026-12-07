@@ -2442,20 +2442,21 @@ the gateway serves the house&#x27;s rooms and controls. It needs Node.js; the
 first run installs the pinned blessed into ~/.cache/thermite/tui-remote
 ($XDG_CACHE_HOME) with npm ci.
 
---url names the gateway as https://HOST:PORT, or as HOST:PORT or HOST,
-which mean https (on port 13601 without one). Without --url it opens
-THERMITE_URL where that names a server: an https URL, or the HOST of an
-ssh://[USER@]HOST URL, which then means https on port 13601 as a bare
-HOST does. Without either it opens the selected site&#x27;s installed gateway,
-else https://thermite:13601: most homes run their Thermite server on a computer
-named thermite. With a private site selected (--config DIR), the HTTPS port
-its instance/host.yaml sets, gateway.port, replaces 13601 in all of
-these. Plain http reaches only this computer: localhost, 127.0.0.1 or
-[::1]. A site&#x27;s plain-HTTP Guest port serves browsers on its guest
-network, not this remote; pointed at one, it says so.
+--url names the gateway as https://HOST:PORT, http://HOST:PORT (for a site&#x27;s
+plain-HTTP Guest port), HOST:PORT or HOST (on port 13601 without one).
+Without --url it opens THERMITE_URL where that names a server: an https or
+Guest http URL, or the HOST of an ssh://[USER@]HOST URL, which then means https
+on port 13601 as a bare HOST does. Without either it opens the selected
+site&#x27;s installed gateway, else https://thermite:13601: most homes run their Thermite
+server on a computer named thermite. With a private site selected (--config DIR),
+the HTTPS port its instance/host.yaml sets, gateway.port, replaces 13601 in
+all of these. Pointed at a site&#x27;s plain-HTTP Guest port (http://HOST:PORT or a
+bare HOST:PORT without --ca-file), it opens Home and Remotes as a Guest with no
+certificate or login, and never sends a credential. Plain http to anything else
+reaches only this computer: localhost, 127.0.0.1 or [::1].
 
 Guests control unlocked rooms without a login. After thermite access login
-for the same address, that account&#x27;s personal credential is used.
+for the same HTTPS address, that account&#x27;s personal credential is used.
 
 options:
   -h, --help                 show this help message and exit
@@ -2502,7 +2503,9 @@ trust:
   install prints its path. On the server itself the installation&#x27;s copy is
   used. On another computer, copy that file once and pass it with
   --ca-file; it is then remembered for that address, as thermite access
-  login --ca-file remembers it. Certificates are always verified.
+  login --ca-file remembers it. Certificates are always verified. A site&#x27;s
+  opt-in plain-HTTP Guest port needs no certificate and only admits Guest
+  controls (Home and Remotes).
 
 keys:
   as on the page: arrows D-pad, Enter OK, Backspace or Esc Back, + and -
@@ -2519,11 +2522,13 @@ exit status:
   0  the remote was quit
   1  the remote stopped on an error (printed once the terminal is restored)
   2  a wrong switch, no Node.js, the gateway not found, not answering, not
-     serving a house or answering plain HTTP, or its certificate not trusted
+     serving a house or Guest port, or its certificate not trusted
 
 examples:
   thermite tui                      the house on https://thermite:13601, the server named thermite
   thermite tui --url 192.0.2.50     a server of another name: https://192.0.2.50:13601
+  thermite tui --url http://192.0.2.50:13600
+                                    Guest controls on a site&#x27;s plain-HTTP Guest port (no certificate)
   thermite tui --config ~/thermite-site --url 192.0.2.50
                                     the same, on the HTTPS port that site&#x27;s instance/host.yaml sets (gateway.port)
   thermite tui --url https://192.0.2.50:13601 --ca-file ~/thermite-ca.pem

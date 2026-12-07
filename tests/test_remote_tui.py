@@ -301,6 +301,7 @@ class RemoteTUI(unittest.TestCase):
         self.assertTrue(reg["clockRedraw"], "clock second change should trigger 1 redraw without blinking")
         self.assertTrue(reg["switchingBlinks"], "visible switching LED should toggle blink at 500ms")
         self.assertTrue(reg["storeAtomicOk"], "fileStore should debounce and atomically flush without leftover .tmp files")
+        self.assertTrue(reg["guestHttpOk"], "plain-HTTP --guest TUI should show Home/Remotes only and send Origin on POST")
 
     def test_not_heard_home_shows_no_source_and_listen_no_speaker_as_playing(self):
         failure = self.proof["failure"]

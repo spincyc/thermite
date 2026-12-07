@@ -9,7 +9,9 @@ thermite remote's launch path (oh_cli.remote.launch) runs tui/remote/main.js.
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import socket
 import ssl
 import sys
@@ -28,10 +30,16 @@ HOST = "thermite"
 #: The default without a site: the product's HTTPS application port. A
 #: selected site's instance/host.yaml can move it (gateway.port; default_url).
 DEFAULT_URL = f"https://{HOST}:{oh_ports.ACCESS_PORT}"
-#: The only hosts plain http may name, as web/remote/access.js allows them.
+#: The only hosts non-Guest plain http may name, as web/remote/access.js allows them.
 LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
 #: The gateway's copy of the house model; Guests may read it.
 MODEL_PATH = "/static/remote/house.js"
+#: The gateway's access-mode script; the plain-HTTP Guest listener marks itself here.
+ACCESS_CONFIG_PATH = "/static/remote/access-config.js"
+ACCESS_CONFIG_LIMIT = 4096
+ACCESS_CONFIG_PREFIX = "globalThis.THERMITE_ACCESS_CONFIG = Object.freeze("
+ACCESS_CONFIG_SUFFIX = ");"
+_HOST = re.compile(r"[a-z0-9.:-]+")
 #: The installed gateway's quadlet; its container's working directory is
 #: <gateway root>/releases/<release> (oh_install.access.Gateway), and
 #: <gateway root>/tls-cert.pem its authority.
@@ -53,20 +61,21 @@ the gateway serves the house's rooms and controls. It needs Node.js; the
 first run installs the pinned blessed into ~/.cache/thermite/tui-remote
 ($XDG_CACHE_HOME) with npm ci.
 
---url names the gateway as https://HOST:PORT, or as HOST:PORT or HOST,
-which mean https (on port {oh_ports.ACCESS_PORT} without one). Without --url it opens
-{oh_cli.URL_VARIABLE} where that names a server: an https URL, or the HOST of an
-ssh://[USER@]HOST URL, which then means https on port {oh_ports.ACCESS_PORT} as a bare
-HOST does. Without either it opens the selected site's installed gateway,
-else {DEFAULT_URL}: most homes run their Thermite server on a computer
-named {HOST}. With a private site selected (--config DIR), the HTTPS port
-its instance/host.yaml sets, gateway.port, replaces {oh_ports.ACCESS_PORT} in all of
-these. Plain http reaches only this computer: localhost, 127.0.0.1 or
-[::1]. A site's plain-HTTP Guest port serves browsers on its guest
-network, not this remote; pointed at one, it says so.
+--url names the gateway as https://HOST:PORT, http://HOST:PORT (for a site's
+plain-HTTP Guest port), HOST:PORT or HOST (on port {oh_ports.ACCESS_PORT} without one).
+Without --url it opens {oh_cli.URL_VARIABLE} where that names a server: an https or
+Guest http URL, or the HOST of an ssh://[USER@]HOST URL, which then means https
+on port {oh_ports.ACCESS_PORT} as a bare HOST does. Without either it opens the selected
+site's installed gateway, else {DEFAULT_URL}: most homes run their Thermite
+server on a computer named {HOST}. With a private site selected (--config DIR),
+the HTTPS port its instance/host.yaml sets, gateway.port, replaces {oh_ports.ACCESS_PORT} in
+all of these. Pointed at a site's plain-HTTP Guest port (http://HOST:PORT or a
+bare HOST:PORT without --ca-file), it opens Home and Remotes as a Guest with no
+certificate or login, and never sends a credential. Plain http to anything else
+reaches only this computer: localhost, 127.0.0.1 or [::1].
 
 Guests control unlocked rooms without a login. After thermite access login
-for the same address, that account's personal credential is used.
+for the same HTTPS address, that account's personal credential is used.
 """
 
 TRUST = f"""\
@@ -77,7 +86,9 @@ trust:
   install prints its path. On the server itself the installation's copy is
   used. On another computer, copy that file once and pass it with
   --ca-file; it is then remembered for that address, as thermite access
-  login --ca-file remembers it. Certificates are always verified.
+  login --ca-file remembers it. Certificates are always verified. A site's
+  opt-in plain-HTTP Guest port needs no certificate and only admits Guest
+  controls (Home and Remotes).
 """
 
 EXIT = """\
@@ -85,12 +96,13 @@ exit status:
   0  the remote was quit
   1  the remote stopped on an error (printed once the terminal is restored)
   2  a wrong switch, no Node.js, the gateway not found, not answering, not
-     serving a house or answering plain HTTP, or its certificate not trusted
+     serving a house or Guest port, or its certificate not trusted
 """
 
 EXAMPLES = (
     ("thermite tui", f"the house on {DEFAULT_URL}, the server named {HOST}"),
     ("thermite tui --url 192.0.2.50", f"a server of another name: https://192.0.2.50:{oh_ports.ACCESS_PORT}"),
+    ("thermite tui --url http://192.0.2.50:13600", "Guest controls on a site's plain-HTTP Guest port (no certificate)"),
     ("thermite tui --config ~/thermite-site --url 192.0.2.50",
      "the same, on the HTTPS port that site's instance/host.yaml sets (gateway.port)"),
     (f"thermite tui --url https://192.0.2.50:{oh_ports.ACCESS_PORT} --ca-file ~/thermite-ca.pem",
@@ -107,6 +119,10 @@ class Problem(Exception):
     def __init__(self, *lines: str):
         super().__init__(lines[0])
         self.lines = lines
+
+
+class PlainHTTP(Problem):
+    """A TLS handshake failed because the port answered plain HTTP."""
 
 
 def _home(variable: str, default: str) -> Path:
@@ -174,16 +190,17 @@ def chosen(value: str | None) -> tuple[str | None, str | None]:
     return None, None
 
 
-def resolve(value: str | None) -> str:
+def resolve(value: str | None, *, allow_guest_http: bool = False) -> str:
     """The gateway's origin from --url, or the default chosen() finds;
     raises ValueError naming where a wrong one came from."""
-    return gateway(*chosen(value))
+    return gateway(*chosen(value), allow_guest_http=allow_guest_http)
 
 
-def gateway(value: str | None, source: str | None = None) -> str:
+def gateway(value: str | None, source: str | None = None, *, allow_guest_http: bool = False) -> str:
     """The gateway's origin from --url (or from source, where the value came
     from instead): a bare HOST or HOST:PORT is https, on default_port() when
-    it names none; raises ValueError."""
+    it names none; raises ValueError. Non-loopback plain http is only accepted
+    when allow_guest_http is true (for thermite tui against a Guest port)."""
     text = (value or default_url()).strip()
     given = source or (f"--url {value}" if value else f"the default {text}")
     bare = "://" not in text
@@ -200,10 +217,17 @@ def gateway(value: str | None, source: str | None = None) -> str:
         raise wrong
     scheme = parsed.scheme.lower()
     if scheme == "http":
-        if host not in LOOPBACK:
+        if host not in LOOPBACK and not allow_guest_http:
             raise ValueError(f"{given}: plain http only reaches this computer (localhost, 127.0.0.1 "
                              f"or [::1]); a gateway on {host} needs https")
-        return f"http://{'[' + host + ']' if ':' in host else host}" + (f":{port}" if port not in (None, 80) else "")
+        try:
+            normalized = host.encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            raise wrong from None
+        if not _HOST.fullmatch(normalized) or ".." in normalized or normalized.endswith("."):
+            raise wrong
+        shown = f"[{normalized}]" if ":" in normalized else normalized
+        return f"http://{shown}" + (f":{port}" if port not in (None, 80) else "")
     if scheme != "https":
         raise ValueError(f"{given}: a gateway is https, not {scheme}")
     if bare and port is None:
@@ -340,12 +364,14 @@ def fetch(url: str, ca: str | None, source: str) -> bytes:
             raise Problem(f"cannot find {host}", "check the name, or pass the server's address with --url") from None
         if isinstance(reason, ssl.SSLError):
             port = urlsplit(url).port or 443
-            if plain_http(host, port):
+            if host and plain_http(host, port):
                 shown = f"[{host}]" if ":" in host else host
-                raise Problem(f"{url} is not HTTPS: {shown}:{port} answers plain HTTP",
-                              "that is not the gateway's HTTPS port; a plain-HTTP Guest port serves browsers on a "
-                              f"guest network only. Name the HTTPS port: thermite tui --url {shown}:PORT "
-                              "(thermite status on the server shows it)") from None
+                raise PlainHTTP(
+                    f"{url} is not HTTPS: {shown}:{port} answers plain HTTP",
+                    f"that is not the gateway's HTTPS port. Pass the HTTPS port (thermite tui --url {shown}:PORT), "
+                    f"or use http://{shown}:{port} for Guest access on the plain-HTTP Guest port "
+                    "(thermite status on the server shows both)",
+                ) from None
             raise Problem(f"cannot make a secure connection to {url}",
                           f"is it a Thermite gateway's HTTPS port? ({oh_ports.ACCESS_PORT} unless the site's "
                           "instance/host.yaml sets gateway.port)") from None
@@ -357,6 +383,98 @@ def fetch(url: str, ca: str | None, source: str) -> bytes:
                           "check the address and the network, or pass another --url") from None
         raise Problem(f"cannot reach {url}: {getattr(reason, 'strerror', None) or reason}",
                       "check the address and the network, or pass another --url") from None
+
+
+def parse_guest_config(content: bytes) -> dict[str, str | None] | None:
+    """Parse /static/remote/access-config.js from a plain-HTTP Guest listener.
+
+    Returns {"secure": <canonical https origin or None>} only when the payload
+    explicitly declares version 1, mode "guest"; otherwise None.
+    """
+    try:
+        text = content.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return None
+    if not (text.startswith(ACCESS_CONFIG_PREFIX) and text.endswith(ACCESS_CONFIG_SUFFIX)):
+        return None
+    try:
+        data = json.loads(text[len(ACCESS_CONFIG_PREFIX):-len(ACCESS_CONFIG_SUFFIX)])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("version") != 1 or data.get("mode") != "guest":
+        return None
+    secure: str | None = None
+    raw_secure = data.get("secure")
+    if isinstance(raw_secure, str) and raw_secure:
+        from oh_access import AccessError, client
+
+        try:
+            secure = client.origin(raw_secure)
+        except AccessError:
+            secure = None
+    return {"secure": secure}
+
+
+def _http_error_code(exc: HTTPError) -> str | None:
+    try:
+        raw = exc.read(4096)
+        data = json.loads(raw.decode("utf-8"))
+        return data.get("error") if isinstance(data, dict) and isinstance(data.get("error"), str) else None
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
+def fetch_guest_config(url: str, *, probe: bool = False) -> dict[str, str | None] | None:
+    """Ask a plain-HTTP origin whether it is a Thermite Guest listener.
+
+    Returns {"secure": ...} when /static/remote/access-config.js reports mode
+    "guest", None when the server answers something else (or when probe=True
+    and the network probe fails), and raises Problem on unreachable origins or
+    a Guest listener's invalid_host refusal.
+    """
+    from oh_access.client import NoRedirect
+
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    oh_trace.http("GET", url + ACCESS_CONFIG_PATH)
+    host = urlsplit(url).hostname or ""
+    try:
+        with opener.open(Request(url + ACCESS_CONFIG_PATH), timeout=TIMEOUT) as response:
+            raw = response.read(ACCESS_CONFIG_LIMIT + 1)
+            if len(raw) > ACCESS_CONFIG_LIMIT:
+                return None
+            return parse_guest_config(raw)
+    except HTTPError as exc:
+        code = _http_error_code(exc) if exc.code == 400 else None
+        exc.close()
+        if code == "invalid_host":
+            raise Problem(
+                f"{url} refused host name {host} on the plain-HTTP Guest port",
+                "use an address or name listed under guest_http.listen / guest_http.names "
+                "(thermite status on the server shows them)",
+            ) from None
+        return None
+    except (URLError, OSError) as exc:
+        if probe:
+            return None
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(reason, socket.gaierror):
+            raise Problem(f"cannot find {host}", "check the name, or pass the server's address with --url") from None
+        if isinstance(reason, ConnectionRefusedError):
+            raise Problem(f"nothing answers at {url}",
+                          "check that the server is up (thermite status on it), or pass another --url") from None
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            raise Problem(f"no answer from {url} within {TIMEOUT} seconds",
+                          "check the address and the network, or pass another --url") from None
+        raise Problem(f"cannot reach {url}: {getattr(reason, 'strerror', None) or reason}",
+                      "check the address and the network, or pass another --url") from None
+
+
+def _guest_http_origin(url: str) -> str:
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    port = parsed.port or 443
+    shown = f"[{host}]" if ":" in host else host
+    return f"http://{shown}" + (f":{port}" if port != 80 else "")
 
 
 def plain_http(host: str, port: int) -> bool:
@@ -413,18 +531,52 @@ def main(argv: list[str] | None = None) -> int:
     arguments = options.parse_args(argv)
     if oh_cli.switches.quiet:
         options.error("--quiet would hide the remote itself")
+    raw_value, raw_source = chosen(arguments.url)
+    bare = bool(raw_value and "://" not in raw_value.strip()
+                and not (raw_source or "").startswith(f"{oh_cli.URL_VARIABLE}=ssh://"))
     try:
-        url = resolve(arguments.url)
+        url = gateway(raw_value, raw_source, allow_guest_http=True)
     except ValueError as exc:
         options.error(str(exc))
     import oh_brand as brand
 
-    chosen = remote.colors("tui", lambda: brand.load(arguments.theme))
-    if chosen is None:
+    chosen_theme = remote.colors("tui", lambda: brand.load(arguments.theme))
+    if chosen_theme is None:
         return 2
+    guest_mode: dict[str, str | None] | None = None
     try:
-        ca, source = trust(url, arguments.ca_file)
-        content = fetch(url, ca, source)
+        if url.startswith("http:"):
+            if arguments.ca_file is not None:
+                raise Problem("--ca-file applies to HTTPS gateways, not plain http")
+            host = urlsplit(url).hostname or ""
+            guest_mode = fetch_guest_config(url)
+            if guest_mode is None and host not in LOOPBACK:
+                shown = f"[{host}]" if ":" in host else host
+                raise Problem(
+                    f"{url} is not a Thermite plain-HTTP Guest port",
+                    f"plain http off this computer is only for a site's Guest port (guest_http); "
+                    f"for an HTTPS gateway, use https://{shown}:PORT",
+                )
+            ca, source = None, "plain http"
+            content = fetch(url, None, source)
+        else:
+            ca, source = trust(url, arguments.ca_file)
+            try:
+                content = fetch(url, ca, source)
+            except PlainHTTP:
+                if not bare or arguments.ca_file is not None:
+                    raise
+                http_url = _guest_http_origin(url)
+                guest_mode = fetch_guest_config(http_url, probe=True)
+                if guest_mode is None:
+                    raise
+                url = http_url
+                ca, source = None, "plain http"
+                content = fetch(url, None, source)
+        if guest_mode is not None and arguments.pair:
+            secure_hint = f" ({guest_mode['secure']})" if guest_mode.get("secure") else ""
+            raise Problem("pairing is not available on the plain-HTTP Guest port",
+                          f"use the gateway's HTTPS port{secure_hint}")
         try:
             model = remote.cached_model(content, cache() / "models")
         except (ValueError, OSError):
@@ -442,9 +594,18 @@ def main(argv: list[str] | None = None) -> int:
     def prepare(node: str) -> tuple[list[str], dict]:
         from oh_access import client
 
-        environment = {**os.environ, remote.LOOK: remote.look(chosen), "THERMITE_REMOTE_HOUSE_FILE": str(model)}
-        credential = client.credential_path(url) if url.startswith("https:") else None
-        return (remote.main_js(node, where, state, ["--url", url], arguments),
-                remote.gateway_environment(environment, credential, ca))
+        environment = {**os.environ, remote.LOOK: remote.look(chosen_theme), "THERMITE_REMOTE_HOUSE_FILE": str(model)}
+        backend = ["--url", url]
+        if guest_mode is not None:
+            backend.append("--guest")
+            if guest_mode.get("secure"):
+                backend.extend(["--secure", str(guest_mode["secure"])])
+            credential = None
+            node_ca = None
+        else:
+            credential = client.credential_path(url) if url.startswith("https:") else None
+            node_ca = ca
+        return (remote.main_js(node, where, state, backend, arguments),
+                remote.gateway_environment(environment, credential, node_ca))
 
     return remote.launch("tui", prepare, where)

@@ -257,13 +257,18 @@ async function browser(page, client) {
 
   // The plain-HTTP Guest listener: Guest only, no session or CSRF, sign-in on the HTTPS site.
   const plain = "http://198.51.100.2:13600", secure = "https://house.example.test:13601", plainCalls = [];
-  const listener = Access.create({ base: plain, guest: true, secure, fetch: async (url, init) => {
+  let tokenReadOnGuest = false;
+  const listener = Access.create({ base: plain, guest: true, secure, token: personal,
+    getToken: () => { tokenReadOnGuest = true; return personal; },
+    fetch: async (url, init) => {
     const route = new URL(url).pathname; plainCalls.push(route);
     if (route === "/api/v1/security") { const { csrf, ...status } = mode(true); return response(status); }
     if (route === "/api/v1/me") return response(guest);
     if (route === "/api/v1/rooms/den/policy") return response({ room: "den", revision: 0, can_lock: false, effective: { allowed: true, locked: false } });
     if (route === "/api/v1/rooms/den/commands") {
       assert.equal(init.headers.get("Content-Type"), "application/json");
+      assert.equal(init.headers.get("Origin"), plain);
+      assert.equal(init.headers.get("Referer"), null);
       assert.equal(init.headers.get("X-CSRFToken"), null); assert.equal(init.headers.get("Cookie"), null);
       assert.equal(init.headers.get("Authorization"), null);
       return response({ ok: true });
@@ -271,9 +276,12 @@ async function browser(page, client) {
     throw Error("Unexpected route on the Guest listener: " + route);
   } });
   assert.equal((await listener.ready()).is_guest, true); assert.equal(listener.guestOnly, true);
+  assert.equal(tokenReadOnGuest, false);
   assert.equal(listener.secureSite(), secure);
+  assert.equal(await listener.historyRooms(), null);
   await listener.loadPolicy("den"); await listener.command("den", "source", "off");
   await assert.rejects(listener.login("owner", "unused"), error => error.code === "secure_connection_required");
+  await assert.rejects(listener.logout(), error => error.code === "secure_connection_required");
   assert.deepEqual(plainCalls, ["/api/v1/security", "/api/v1/me", "/api/v1/rooms/den/policy", "/api/v1/rooms/den/commands"]);
   assert.deepEqual(Navigation.pages.filter(page => Navigation.allowed(page, listener)).map(page => page.id), ["home", "remotes"]);
   assert.equal(Access.create({ base: plain, guest: true, secure: "http://house.example.test:13601", fetch: async () => response(guest) }).secureSite(), null);

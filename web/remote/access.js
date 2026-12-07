@@ -139,7 +139,7 @@
     const legacy = config.native === true, mock = config.mock === true;
     // The plain-HTTP Guest listener: a Guest only, signing in on the HTTPS site.
     const guestOnly = !legacy && !mock && config.guest === true, secure = guestOnly ? secureOrigin(config.secure) : null;
-    let token = config.token || null;  // lint: allow — credential supplied by the caller
+    let token = guestOnly ? null : config.token || null;  // lint: allow — credential supplied by the caller
     const listeners = [], policies = Object.create(null), policyReads = Object.create(null), policyWrites = new Set(), policyFailures = new Set();
     const policyAt = Object.create(null), POLICY_EVERY = config.policyInterval || 5000, POLICY_GRACE = config.policyGrace || 15000;
     // What a room's lock display depends on; evaluated_at changes on every read.
@@ -347,13 +347,19 @@
       headers.set("X-Thermite-Client", clientOverride || label);
       if (token && !publicRequest) headers.set("Authorization", "Bearer " + token);
       const bearerRequest = token && !publicRequest;
-      if (!bearerRequest && !["GET", "HEAD"].includes((request.method || "GET").toUpperCase()) && csrf) headers.set("X-CSRFToken", csrf);
+      const unsafeMethod = !["GET", "HEAD"].includes((request.method || "GET").toUpperCase());
+      if (!bearerRequest && !guestOnly && unsafeMethod && csrf) headers.set("X-CSRFToken", csrf);
       // Node fetch has no cookie jar. Retain only the gateway's CSRF cookie,
       // in memory, for anonymous same-origin controls; never browser sessions.
+      // On the plain-HTTP Guest listener, browsers send Origin in place of a
+      // CSRF cookie; Node sets the same same-origin Origin header.
       if (!global.location) {
         headers.delete("Cookie");
-        if (!bearerRequest && csrfCookie) headers.set("Cookie", csrfCookie);
-        if (!bearerRequest && !["GET", "HEAD"].includes((request.method || "GET").toUpperCase())) headers.set("Referer", origin + "/");
+        if (!bearerRequest && !guestOnly && csrfCookie) headers.set("Cookie", csrfCookie);
+        if (!bearerRequest && unsafeMethod) {
+          if (guestOnly) headers.set("Origin", origin);
+          else headers.set("Referer", origin + "/");
+        }
       }
       request.headers = headers;
       let response;
@@ -429,7 +435,7 @@
       if (user) return user;
       if (!loading) loading = (async () => {
         const mode = security || await loadSecurity(), revision = authRevision;
-        if (mode.enabled && !token && config.getToken) token = config.getToken();
+        if (mode.enabled && !token && !guestOnly && config.getToken) token = config.getToken();
         let me;
         if (mode.enabled && !token && !guestOnly) {
           const [sessionAnswer, meAnswer] = await Promise.all([firstRead("/api/v1/session"), firstRead("/api/v1/me", true)]);
@@ -700,7 +706,7 @@
       // The house's firing alerts, as this viewer is given them (oh_identity.alerts); it gives up as every read does.
       async alerts() { await ready(); return bounded("/api/v1/alerts", "GET", undefined, config.readTimeout || 8000, "client_timeout"); },
       async historyRooms() {
-        if (legacy || mock) return null;
+        if (legacy || mock || guestOnly) return null;
         try {
           await ready();
           return await bounded("/api/v1/history/rooms", "GET", undefined, config.readTimeout || 8000, "client_timeout");
@@ -750,6 +756,7 @@
         stale(revision); user = principal(answer.user); csrf = answer.csrf; notify("change"); return user;
       },
       async logout() {
+        if (guestOnly) throw problem("secure_connection_required");
         try {
           if (legacy) throw problem("access_not_configured", 404);
           if (mock) return await fake().request("/api/v1/logout");

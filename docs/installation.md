@@ -691,8 +691,10 @@ settings and System are not found there, and no answer sets a cookie. A
 request carrying the site's session cookie or an `Authorization` header is
 refused, so a credential sent over plain HTTP is never used. The page offers
 **Sign in on the secure site**, which opens the Account page at the gateway's
-first HTTPS address, on its configured port. The terminal remote uses HTTPS
-only, and says so when pointed at the Guest port.
+first HTTPS address, on its configured port. `thermite tui --url http://HOST:PORT`
+(or bare `HOST:PORT` without `--ca-file`) also connects to the Guest port as a
+Guest—serving Home and Remotes with no certificate or login, never sending a
+credential—while `thermite access` and explicit `https://` URLs stay HTTPS only.
 
 Weigh the trade-offs before enabling it:
 

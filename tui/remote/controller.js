@@ -666,6 +666,9 @@ function create(options) {
     music.typed = null;
     if (kind === "cameras") return setScreen("cameras");
     if (kind === "topology") return setScreen("topology");
+    if (kind === "day" && access.guestOnly) {
+      return toast("Rooms through the day", "Available on the HTTPS gateway" + (access.secureSite() ? " (" + access.secureSite() + ")" : "") + ".");
+    }
     if (kind === "signal" && ui.screen === "remote" && View.signalInline(size.width, size.height, ui.logVisible !== false)) {
       ui.overlay = null;
       ui.pane = "signal";
@@ -773,6 +776,9 @@ function create(options) {
     access.cancel();
     if (stopped) return;
     const page = Navigation.pages.find(page => page.screen === name);
+    if (access.guestOnly && page && !Navigation.allowed(page, access)) {
+      return toast(page.label, "Not available on the plain-HTTP Guest port" + (access.secureSite() ? " (use " + access.secureSite() + ")" : "") + ".");
+    }
     if (page?.system && !Navigation.allowed(page, access)) return toast("System", "Only administrators can view System.");
     if (ui.screen === name && !ui.overlay) return;
     stopRepeat();
