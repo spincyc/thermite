@@ -2142,9 +2142,10 @@ examples:
 </section>
 <section class="verb" id="climate"><h3><code>thermite climate</code></h3><p>Run the NuHeat climate helper, commission thermostats or read status.</p><pre class="help">usage: thermite climate [-h] [--config DIR] ACTION ...
 
-Manage the localhost NuHeat climate helper (lib/oh_climate/daemon.py): serve
-its loopback HTTP API, commission per-device NuHeat contracts privately into
-0600 service state, or query thermostat status and freshness.
+Manage the localhost multi-provider climate helper (lib/oh_climate/daemon.py):
+serve its loopback HTTP API and Prometheus /metrics endpoint, commission private
+NuHeat and Tekmar 486 contracts into 0600 service state, store Tekmar 486 Cloud
+credentials, or query thermostat and plant status.
 
 `serve` runs the localhost climate helper daemon on 127.0.0.1:13629 until
 SIGTERM or Ctrl-C, refusing non-loopback addresses without --allow-remote.
@@ -2155,33 +2156,51 @@ readback mode codes) via nuheat_api.DeviceContract and writes it atomically
 with mode 0600 inside --secrets DIR. Serial numbers stay private and are never
 stored in devices.yaml or printed back.
 
-`status` queries the localhost climate helper daemon and reports thermostat
-readings, cloud-receipt freshness, commissioning state, and last write state.
+`tekmar-auth` writes Tekmar 486 Cloud credentials into private 0600 state
+(`&lt;secrets&gt;/tekmar_486.json`). Supply credentials via `--from-env`
+(`TEKMAR_EMAIL` / `TEKMAR_PASSWORD`), `--email` + `--password-file`,
+`--password-stdin`, or an interactive prompt. Credentials are never printed.
+
+`tekmar-commission` validates a Tekmar 486 building contract (private building
+UUID, write enablement gate, optional writable scenes, and per-zone address and
+hard temperature limits) via tekmar_api.TekmarBuildingContract and writes it
+atomically with mode 0600 inside `&lt;secrets&gt;/tekmar_buildings/&lt;BUILDING&gt;.json`.
+Building UUIDs are never stored in devices.yaml or printed back.
+
+`status` queries the localhost climate helper daemon and reports NuHeat and
+Tekmar 486 readings, plant summaries, cloud-receipt freshness, commissioning
+state, and last write state.
 
 options:
-  -h, --help     show this help message and exit
-  --config DIR   use this private configuration directory
+  -h, --help           show this help message and exit
+  --config DIR         use this private configuration directory
 
 actions:
   ACTION
-    serve        run the localhost climate helper daemon
-    commission   validate and store a private 0600 device contract
-    status       query thermostat status from the localhost climate helper
+    serve              run the localhost climate helper daemon
+    commission         validate and store a private 0600 NuHeat device contract
+    tekmar-auth        store Tekmar 486 Cloud credentials privately (0600)
+    tekmar-commission  validate and store a private 0600 Tekmar building contract
+    status             query thermostat status from the localhost climate helper
 
 switches every verb takes:
-  -q, --quiet    print only errors
-  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
-  --no-color     no color in what it prints (as NO_COLOR=1 does)
+  -q, --quiet          print only errors
+  -v, --verbose        also print, on stderr, the commands and HTTP requests it runs
+  --no-color           no color in what it prints (as NO_COLOR=1 does)
 
 private state:
-  Commissioning contracts and OAuth tokens are stored under --secrets DIR
-  (default var/secrets/climate; directory 0700, files 0600) and are never
-  written to devices.yaml, Git, logs, or HTTP responses.
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
+  and are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate serve            run the localhost helper on 127.0.0.1:13629
   thermite climate commission bath_floor --serial SN1 --encoding celsius_x100 --min-raw 500 --max-raw 3500 --modes Auto,Hold,Manual --mode-code Auto=1 --mode-code Hold=2 --mode-code Manual=3
-                                    write a private 0600 commissioning contract
+                                    write a private 0600 NuHeat commissioning contract
+  thermite climate tekmar-auth --from-env
+                                    store Tekmar 486 Cloud credentials from env into 0600 state
+  thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto
+                                    write a private 0600 Tekmar building contract
   thermite climate status bath_floor --json
                                     query one thermostat&#x27;s status as JSON
 </pre>
@@ -2205,9 +2224,9 @@ switches every verb takes:
   --no-color          no color in what it prints (as NO_COLOR=1 does)
 
 private state:
-  Commissioning contracts and OAuth tokens are stored under --secrets DIR
-  (default var/secrets/climate; directory 0700, files 0600) and are never
-  written to devices.yaml, Git, logs, or HTTP responses.
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
+  and are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate serve            serve on 127.0.0.1:13629 until Ctrl-C
@@ -2219,7 +2238,7 @@ examples:
                                    [--secrets DIR] [--json]
                                    DEVICE
 
-Validate and store a private 0600 device contract.
+Validate and store a private 0600 NuHeat device contract.
 
 `commission` validates a per-device NuHeat contract (serial number, verified
 raw temperature encoding, raw min/max bounds, writable modes, and optional
@@ -2248,20 +2267,107 @@ switches every verb takes:
   --no-color            no color in what it prints (as NO_COLOR=1 does)
 
 private state:
-  Commissioning contracts and OAuth tokens are stored under --secrets DIR
-  (default var/secrets/climate; directory 0700, files 0600) and are never
-  written to devices.yaml, Git, logs, or HTTP responses.
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
+  and are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate commission bath_floor --serial SN1 --encoding celsius_x100 --min-raw 500 --max-raw 3500
                                     commission a thermostat with verified celsius_x100 limits
 </pre></details>
+<details id="climate-tekmar-auth"><summary><code>thermite climate tekmar-auth</code></summary><pre class="help">usage: thermite climate tekmar-auth [-h] [--email EMAIL] [--password-file PATH]
+                                    [--password-stdin] [--access-token-file PATH]
+                                    [--from-env] [--secrets DIR] [--json]
+
+Store Tekmar 486 Cloud credentials privately (0600).
+
+`tekmar-auth` writes Tekmar 486 Cloud credentials into private 0600 state
+(`&lt;secrets&gt;/tekmar_486.json`). Supply credentials via `--from-env`
+(`TEKMAR_EMAIL` / `TEKMAR_PASSWORD`), `--email` + `--password-file`,
+`--password-stdin`, or an interactive prompt. Credentials are never printed.
+
+options:
+  -h, --help                show this help message and exit
+  --email EMAIL             Tekmar 486 Cloud account email
+  --password-file PATH      file containing the Tekmar account password (trailing
+                            newline stripped)
+  --password-stdin          read the Tekmar account password from one line of stdin
+  --access-token-file PATH  optional file containing a bootstrap Bearer access value
+  --from-env                read TEKMAR_EMAIL and TEKMAR_PASSWORD (and optional
+                            TEKMAR_ACCESS_TOKEN) from environment
+  --secrets DIR             private secrets directory (default var/secrets/climate)
+  --json                    print the report as JSON
+
+switches every verb takes:
+  -q, --quiet               print only errors
+  -v, --verbose             also print, on stderr, the commands and HTTP requests it
+                            runs
+  --no-color                no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
+  and are never written to devices.yaml, Git, logs, or HTTP responses.
+
+examples:
+  thermite climate tekmar-auth --from-env
+                                    store Tekmar credentials from TEKMAR_EMAIL and TEKMAR_PASSWORD
+  thermite climate tekmar-auth --email user@example.invalid --password-file /run/cred/tekmar
+                                    store Tekmar credentials from a file without echoing secrets
+</pre></details>
+<details id="climate-tekmar-commission"><summary><code>thermite climate tekmar-commission</code></summary><pre class="help">usage: thermite climate tekmar-commission [-h] --uuid UUID [--writes-enabled]
+                                          [--writable-scenes SCENES] [--zone SPEC]
+                                          [--zones-file PATH] [--secrets DIR] [--json]
+                                          BUILDING
+
+Validate and store a private 0600 Tekmar building contract.
+
+`tekmar-commission` validates a Tekmar 486 building contract (private building
+UUID, write enablement gate, optional writable scenes, and per-zone address and
+hard temperature limits) via tekmar_api.TekmarBuildingContract and writes it
+atomically with mode 0600 inside `&lt;secrets&gt;/tekmar_buildings/&lt;BUILDING&gt;.json`.
+Building UUIDs are never stored in devices.yaml or printed back.
+
+positional arguments:
+  BUILDING                  building id (snake_case, e.g. main_house)
+
+options:
+  -h, --help                show this help message and exit
+  --uuid UUID               Tekmar building UUID (stored privately in 0600 state only)
+  --writes-enabled          allow commands/scene writes for this building (default:
+                            read-only)
+  --writable-scenes SCENES  comma-separated allowed scene names (e.g. Home,Away)
+  --zone SPEC               zone mapping spec (repeatable: id=...,addr=...,hard_min=...,
+                            hard_max=...,hard_floor_max=...,modes=Off|Heat|Cool|Auto or
+                            JSON)
+  --zones-file PATH         JSON file containing a list of zone contract objects
+  --secrets DIR             private secrets directory (default var/secrets/climate)
+  --json                    print the report as JSON
+
+switches every verb takes:
+  -q, --quiet               print only errors
+  -v, --verbose             also print, on stderr, the commands and HTTP requests it
+                            runs
+  --no-color                no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
+  and are never written to devices.yaml, Git, logs, or HTTP responses.
+
+examples:
+  thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto
+                                    commission a read-only Tekmar building with one zone
+  thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --writes-enabled --writable-scenes Home,Away --zones-file zones.json
+                                    commission a write-enabled Tekmar building from a JSON zone list
+</pre></details>
 <details id="climate-status"><summary><code>thermite climate status</code></summary><pre class="help">usage: thermite climate status [-h] [--url URL] [--secrets DIR] [--json] [DEVICE]
 
 Query thermostat status from the localhost climate helper.
 
-`status` queries the localhost climate helper daemon and reports thermostat
-readings, cloud-receipt freshness, commissioning state, and last write state.
+`status` queries the localhost climate helper daemon and reports NuHeat and
+Tekmar 486 readings, plant summaries, cloud-receipt freshness, commissioning
+state, and last write state.
 
 positional arguments:
   DEVICE         optional thermostat device id
@@ -2278,7 +2384,7 @@ switches every verb takes:
   --no-color     no color in what it prints (as NO_COLOR=1 does)
 
 examples:
-  thermite climate status           query health and every commissioned thermostat
+  thermite climate status           query health and every commissioned NuHeat and Tekmar thermostat
   thermite climate status bath_floor --json
                                     print one thermostat&#x27;s status as JSON
 </pre></details>

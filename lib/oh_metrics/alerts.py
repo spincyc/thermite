@@ -58,6 +58,7 @@ import re
 
 import oh_units
 
+from . import climate as climate_metrics
 from .exporter import HOUSE_ROOM
 from .yoke import JOB as YOKE_JOB
 
@@ -156,12 +157,13 @@ CATALOG = {
     "YokeUsbDevicesOmitted": ("USB devices omitted on a Yoke hub", "A Yoke hub reported omitted USB devices because its device or directional endpoint budget was exceeded. Core home control is unaffected. Check the Yoke dashboard for USB registered devices, endpoint saturation and omitted devices."),
     "YokeUsbResourcesSaturated": ("Yoke USB endpoint or device limit reached", "A Yoke hub reached its maximum registered USB devices or directional IN/OUT endpoint limit for two minutes, so additional USB devices cannot be enumerated. Core home control is unaffected. Check the Yoke dashboard under USB resources."),
     "YokeUsbErrors": ("Yoke USB resource errors reported", "A Yoke hub has an active USB resource error or reported new USB resource error transitions in the last five minutes. Core home control is unaffected. Check Active USB resource errors and USB resource error rate on the Yoke dashboard."),
+    **climate_metrics.ALERT_CATALOG,
 }
 #: The alerts of severity critical; every other is a warning.
 CRITICAL = frozenset({"ThermiteCheckFailing", "ThermiteRuntimeUnavailable", "ThermiteGatewayDown", "ThermiteGatewayFeedDown",
                       "ThermiteRemoteStarved", "ThermiteServiceFailed", "ThermiteServiceDown", "ThermiteRoutingQuarantined",
                       "ThermitePolicyWorkerStalled", "ThermitePolicyUnenforced", "ThermiteHandlerPoolSaturated",
-                      "ThermiteThingStuck"})
+                      "ThermiteThingStuck"}) | climate_metrics.ALERT_CRITICAL
 #: The labels by which an alert names what it is about, for the alerts whose
 #: series carry them; every other alert is about the house as a whole. The
 #: gateway's feed (oh_identity.alerts) reads these labels and no others.
@@ -380,7 +382,7 @@ def stale_textfiles() -> str:
     return f'{stale} and on (name) (node_systemd_unit_state{{job="node",state="active"}} == 1)'
 
 
-def rules(mapping: dict, *, yoke_enabled: bool = False) -> dict:
+def rules(mapping: dict, *, yoke_enabled: bool = False, climate_enabled: bool | None = None) -> dict:
     def alert(name: str, expr: str, duration: str, *, labels: dict[str, str] | None = None) -> dict:
         title, detail = CATALOG[name]
         return {"alert": name, "expr": expr, "for": duration,
@@ -452,4 +454,6 @@ def rules(mapping: dict, *, yoke_enabled: bool = False) -> dict:
                 "1m",
             ),
         ]})
+    if _needs_climate(mapping) if climate_enabled is None else climate_enabled:
+        groups.extend(climate_metrics.rule_groups())
     return {"groups": groups}

@@ -164,8 +164,16 @@ function assemble(args, env) {
   const alerts = alertsFeed ? shared.Alerts.create(Object.assign({
     read: alertsFeed, house, confirmMs: args.mock ? 0 : undefined
   }, later, clock)) : null;
+  const climateBackend = shared.ClimateBackend && !args.native
+    ? shared.ClimateBackend.create(Object.assign(args.mock
+        ? { backend: "mock", latency: args.latency != null ? Number(args.latency) : undefined, guest }
+        : { backend: "gateway", access, base: args.url, fetch: request, EventSource: Events, active: false }, later))
+    : null;
+  const climateSession = climateBackend && shared.ClimateSession
+    ? shared.ClimateSession.create(Object.assign({ backend: climateBackend, access, store }, later, clock))
+    : null;
   const controller = Controller.create(Object.assign({
-    session: session, Session: shared.Session, Pairing: shared.Pairing, Remote: shared.Remote, access, alerts,
+    session: session, Session: shared.Session, Pairing: shared.Pairing, Remote: shared.Remote, access, alerts, climateSession,
     layouts: shared.layouts, house: shared.house, store: store, backend: backend, createPairing,
     createCameras: () => Cameras.create({ base: args.url || "", mock: args.mock, fetch: request, ...timers }),
     createTopology: () => Topology.create({ base: args.url || "", mock: args.mock, fetch: request,
@@ -199,7 +207,7 @@ function assemble(args, env) {
     onChange: options.onChange,
     onQuit: options.onQuit
   }, timers));
-  return { access, shared: shared, store: store, backend: backend, session: session, audio, music, listen, controller: controller };
+  return { access, shared: shared, store: store, backend: backend, session: session, audio, music, listen, climateBackend, climateSession, controller: controller };
 }
 
 function main(argv) {

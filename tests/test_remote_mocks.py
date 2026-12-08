@@ -21,7 +21,8 @@ from oh_features import remote  # noqa: E402
 
 WEB = AREA / "web/remote"
 #: The script that makes a mock when asked for one -> the file that holds it.
-MOCKS = {"backend.js": "backend-mock.js", "music-backend.js": "music-backend-mock.js", "alerts.js": "alerts-mock.js",
+MOCKS = {"backend.js": "backend-mock.js", "climate-backend.js": "climate-backend-mock.js",
+         "music-backend.js": "music-backend-mock.js", "alerts.js": "alerts-mock.js",
          "pair.js": "pair-mock.js", "access.js": "access-mock.js"}
 PAGES = sorted(name for name in remote.FILES if name.endswith(".html"))
 
@@ -61,6 +62,7 @@ async function asked(names, mock, ask) {
     foreign: written("https://house.example/remotes/?backend=mock", true, ["https://elsewhere.example/backend-mock.js", "javascript:alert(1)", '"><script>'].concat(served.slice(0, 1))),
     missing: {
       "backend.js": await asked(["navigation.js", "backend.js"], "backend-mock.js", "RemoteBackend.create(" + house + ", { backend: 'mock' })"),
+      "climate-backend.js": await asked(["navigation.js", "climate-backend.js"], "climate-backend-mock.js", "ClimateBackend.create({ backend: 'mock' })"),
       "music-backend.js": await asked(["navigation.js", "music-backend.js"], "music-backend-mock.js", "MusicBackend.create({ backend: 'mock' })"),
       "alerts.js": await asked(["alerts.js"], "alerts-mock.js", "RemoteAlerts.sample(" + house + ", 'firing')"),
       "pair.js": await asked(["navigation.js", "pair.js"], "pair-mock.js", "PairingBackend.create({ backend: 'mock', location: null })"),

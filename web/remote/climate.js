@@ -119,7 +119,9 @@
       return;
     }
     const connected = !session || typeof session.connected !== "function" || session.connected();
-    const sig = signature(list, connected);
+    const access = global.ThermiteAccess && global.ThermiteAccess.client;
+    const readOnly = Boolean(access && !access.native && (access.guestOnly || (typeof access.has === "function" && access.current && access.current() && !access.has("climate.control"))));
+    const sig = signature(list, connected) + ":" + (readOnly ? "ro" : "rw");
     container.hidden = false;
     if (memos.get(container) === sig) return;
     memos.set(container, sig);
@@ -132,7 +134,7 @@
 
     container.textContent = "";
     list.forEach((state) => {
-      const disabled = connected === false || state.status === "uncommissioned" || state.status === "unavailable";
+      const disabled = readOnly || connected === false || state.status === "uncommissioned" || state.status === "unavailable";
       const hasSetpoint = isKnown(state.setpoint) && Number.isFinite(Number(state.setpoint));
       const heating = state.heating === "ON";
       const holdText = state.mode === "Hold" ? formatHoldUntil(state.holdUntil) : "";
@@ -153,6 +155,9 @@
       ]);
 
       const notices = banners(state, connected);
+      if (readOnly) {
+        notices.unshift({ kind: "readonly", tone: "warn", text: "Read-only \u00b7 Sign in on HTTPS to adjust climate." });
+      }
       const bannerList = notices.length
         ? make(doc, "div", { class: "climate-banners", role: "status" }, notices.map((entry) =>
             make(doc, "p", {

@@ -2,15 +2,16 @@
 and three settings, each independent of the others.
 
 A client without a credential is the Guest. It reads the site (rooms, what
-they play, their locks, the alerts about a room or a device) and controls
-every room that is not locked. An account adds to that: a Member also sees
-the cameras, and an Admin also administers the site (accounts, pairing,
-these settings, room locks and schedules, the System page and the alerts
-about the house as a whole). Accounts exist or they do not. With none,
-every client is a Guest and nothing is administered until the owner creates
-the first Admin: with a one-use setup code issued on the host (arm_setup,
-first_admin) or there directly (services.bootstrap). Nothing turns
-accounts off again.
+they play, their locks, climate readings, the alerts about a room or a device)
+and controls every room that is not locked; climate writes require an account.
+An account adds to that: a Member also sees the cameras and controls climate
+zones and presets, and an Admin also administers the site (accounts, pairing,
+these settings, room locks and schedules, climate presets/schedules/policies,
+the System page and the alerts about the house as a whole). Accounts exist or
+they do not. With none, every client is a Guest and nothing is administered
+until the owner creates the first Admin: with a one-use setup code issued on
+the host (arm_setup, first_admin) or there directly (services.bootstrap).
+Nothing turns accounts off again.
 
 The settings, each an Admin's to change and none changing another:
 
@@ -39,18 +40,19 @@ from django.utils import timezone
 from .models import SecurityState, User
 from .services import Problem, admin_actor, audit
 
-GUEST = ("site.read", "room.control")
-MEMBER = (*GUEST, "camera.view")
-ADMIN = (*MEMBER, "settings.manage", "users.manage", "pairing.manage")
+GUEST = ("site.read", "room.control", "climate.read")
+MEMBER = (*GUEST, "camera.view", "climate.control")
+ADMIN = (*MEMBER, "settings.manage", "users.manage", "pairing.manage", "climate.manage")
 #: The settings an Admin changes on the Security page.
 GUEST_SETTINGS = ("guest_text", "guest_cameras")
 
 
 def permissions(user):
     """The canonical permission list for /api/v1/me and every check. A Guest
-    carries the cameras setting it was admitted under (auth.Guest)."""
+    carries the cameras setting it was admitted under (auth.Guest); turning
+    guest_cameras on grants only camera.view, never climate.control."""
     if getattr(user, "is_guest", False):
-        return set(MEMBER if user.cameras else GUEST)
+        return set((*GUEST, "camera.view") if user.cameras else GUEST)
     if not user.is_active:
         return set()
     return set(ADMIN if user.admin else MEMBER)

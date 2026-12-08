@@ -103,7 +103,7 @@ class AccessModel(Site, TestCase):
         me = self.call("get", "/api/v1/me").json()
         self.assertEqual({key: me[key] for key in ("id", "admin", "username", "can_edit", "is_guest", "permissions")},
                          {"id": 0, "admin": False, "username": "Guest", "can_edit": False, "is_guest": True,
-                          "permissions": ["room.control", "site.read"]})
+                          "permissions": ["climate.read", "room.control", "site.read"]})
         self.assertEqual(self.call("get", "/rest/items/loc_den_source/state").content, b"player")
         self.assertEqual(self.call("post", "/api/v1/rooms/den/commands", {"action": "source", "value": "off"}).status_code, 202)
         self.assertEqual(self.call("get", "/rest/items/unrelated_secret/state").status_code, 404)
@@ -113,8 +113,8 @@ class AccessModel(Site, TestCase):
     def test_each_principal_is_given_its_part_and_no_setting_gives_a_guest_more_than_the_cameras(self):
         clients = self.principals()
         self.assertEqual((GUEST, MEMBER[len(GUEST):], ADMIN[len(MEMBER):]),
-                         (("site.read", "room.control"), ("camera.view",),
-                          ("settings.manage", "users.manage", "pairing.manage")))
+                         (("site.read", "room.control", "climate.read"), ("camera.view", "climate.control"),
+                          ("settings.manage", "users.manage", "pairing.manage", "climate.manage")))
         # What each is refused, as (cameras, accounts, tokens, pairing, guest settings).
         expected = {"guest": (401, 401, 401, 401, 401), "member": (200, 403, 200, 403, 403),
                     "admin": (200, 200, 200, 202, 200)}
@@ -123,7 +123,12 @@ class AccessModel(Site, TestCase):
             for name, client in clients.items():
                 with self.subTest(principal=name, guest_cameras=cameras):
                     me = self.call("get", "/api/v1/me", client=client).json()
-                    part = MEMBER if name == "member" or name == "guest" and cameras else ADMIN if name == "admin" else GUEST
+                    part = (
+                        (*GUEST, "camera.view") if name == "guest" and cameras
+                        else GUEST if name == "guest"
+                        else ADMIN if name == "admin"
+                        else MEMBER
+                    )
                     self.assertEqual(me["permissions"], sorted(part))
                     self.assertEqual((me["is_guest"], me["admin"], me["can_edit"]),
                                      (name == "guest", name == "admin", name == "admin"))
@@ -407,7 +412,8 @@ class Migrations(TransactionTestCase):
 
     def tearDown(self):
         from django.db.migrations.executor import MigrationExecutor
-        MigrationExecutor(connection).migrate([("oh_identity", self.LEAF)])
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes("oh_identity"))
 
     def upgraded(self, *, enabled, accounts, guest_text, policies=()):
         """The site an upgrade leaves from this stored state of the release
@@ -470,7 +476,7 @@ class Migrations(TransactionTestCase):
                 guest = Client()
                 self.assertEqual(guest.get(SNAPSHOT, secure=True).status_code, 401)
                 me = guest.get("/api/v1/me", secure=True).json()
-                self.assertEqual(me["permissions"], ["room.control", "site.read"])
+                self.assertEqual(me["permissions"], ["climate.read", "room.control", "site.read"])
                 # A room locked under the switch stays locked; one the switch
                 # being off left open stays open.
                 locked = guest.get("/api/v1/locks", secure=True).json()["rooms"]["den"]["locked"]

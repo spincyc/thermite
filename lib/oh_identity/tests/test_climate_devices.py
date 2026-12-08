@@ -164,14 +164,30 @@ class ClimateDispatch(Requests, TestCase):
         ro = self.device_command(FLOOR, f"{FLOOR}_temperature", 2100)
         self.assertEqual(ro.status_code, 404)
 
-    def test_guest_and_read_projection_for_climate_items(self):
-        # Guest can command climate devices directly.
-        self.adapter.dispatch_device(Guest(False), BATH_FLOOR, "climate_mode", "Hold")
-        self.assertEqual(self.commands, [(f"{BATH_FLOOR}_climate_mode", "Hold")])
+    def test_guest_is_read_only_and_member_commands_climate_items(self):
+        from oh_identity.models import User
 
-        # Reading climate items projects each typed value cleanly.
+        # LAN Guests are read-only for climate writes (401 login_required) even with guest_cameras=True.
+        for cameras in (False, True):
+            with self.assertRaises(Problem) as caught:
+                self.adapter.dispatch_device(Guest(cameras), BATH_FLOOR, "climate_mode", "Hold")
+            self.assertEqual((caught.exception.code, caught.exception.status), ("login_required", 401))
+        self.assertEqual(self.commands, [])
+
+        # An HTTP Guest POST to /api/v1/devices/<climate>/commands returns 401 login_required.
+        refused = self.device_command(BATH_FLOOR, "climate_mode", "Hold")
+        self.assertEqual((refused.status_code, refused.json()["error"]), (401, "login_required"))
+        self.assertEqual(self.commands, [])
+
+        # Reading climate items still projects each typed value cleanly for Guests.
         self.assertEqual(self.adapter.read(f"{FLOOR}_temperature"), "70.5")
         self.assertEqual(self.adapter.read(f"{FLOOR}_write_state"), "indeterminate")
         self.assertEqual(self.adapter.read(f"{FLOOR}_heating_call"), "ON")
-        with self.assertRaises(Problem):
-            self.adapter.dispatch_device(Guest(False), FLOOR, "climate_mode", "Bogus")
+
+        # An authenticated Member has climate.control and can command climate devices.
+        member = User.objects.create_user("member", password=PASSPHRASE)
+        self.adapter.dispatch_device(member, BATH_FLOOR, "climate_mode", "Hold")
+        self.assertEqual(self.commands, [(f"{BATH_FLOOR}_climate_mode", "Hold")])
+        with self.assertRaises(Problem) as bad:
+            self.adapter.dispatch_device(member, FLOOR, "climate_mode", "Bogus")
+        self.assertEqual(bad.exception.code, "invalid_command")

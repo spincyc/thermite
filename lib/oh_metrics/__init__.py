@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING
 import oh_ports
 import oh_units
 
-from . import alerts, dashboards
+from . import alerts, climate as climate_metrics, dashboards
 from .exporter import EXPORTER_PORT, MAP_VERSION, THING_STATUSES
 from .yoke import JOB as YOKE_JOB, scrape_job as yoke_scrape_job, targets as yoke_targets
 
@@ -955,6 +955,7 @@ def prometheus_yml(house: House, host: dict, conf=None) -> str:
 
     port = ports(host)
     yoke_job = yoke_scrape_job(host)
+    climate_job = climate_metrics.scrape_job(house)
     found, _ = probes(house, conf)
     unread = unobserved(house, conf)
     helpers = oh_integrations.helper_services(house)
@@ -995,6 +996,7 @@ def prometheus_yml(house: House, host: dict, conf=None) -> str:
                                          "labels": {"__param_module": HTTPS_GATEWAY, "service": "gateway"}}],
                           port["blackbox"]),
             *([yoke_job] if yoke_job is not None else []),
+            *([climate_job] if climate_job is not None else []),
         ],
     }
     header = [RENDERED, "",
@@ -1122,10 +1124,11 @@ def render(house: House, host: dict, versions: dict | None = None, *, conf=None)
     found, _ = probes(house, conf)
     prometheus = prometheus_yml(house, host, conf)
     yoke_on = bool(yoke_targets(host))
+    climate_on = climate_metrics.has_climate(house)
     files = {
         PROMETHEUS_YML: prometheus,
         BLACKBOX_YML: blackbox_yml(),
-        "prometheus/alerts.yml": _yaml([RENDERED], alerts.rules(mapping, yoke_enabled=yoke_on)),
+        "prometheus/alerts.yml": _yaml([RENDERED], alerts.rules(mapping, yoke_enabled=yoke_on, climate_enabled=climate_on)),
         GRAFANA_INI: grafana_ini(host),
         GRAFANA_DATASOURCE: grafana_datasource(host, versions),
         GRAFANA_PROVIDER: grafana_provider(),
@@ -1133,6 +1136,8 @@ def render(house: House, host: dict, versions: dict | None = None, *, conf=None)
     }
     for name, board in dashboards.render(mapping, [dataclasses.asdict(p) for p in found],
                                          yoke_enabled=yoke_on,
+                                         climate_enabled=climate_on,
+                                         climate_house=house,
                                          targets=scrape_targets(prometheus)).items():
         files[f"{GRAFANA_DASHBOARDS}/{name}.json"] = _json(board)
     return dict(sorted(files.items()))

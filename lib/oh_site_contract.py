@@ -121,6 +121,61 @@ def music(house: House, guards: dict, host: dict) -> dict:
     return {"port": host["port"], "libraries": sorted(host["libraries"]), "speakers": speakers}
 
 
+def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict | None:
+    """The compiled climate contract (oh_identity.climate_api): loopback helper
+    port, buildings, climate zones (from the climate() integration hook) and
+    Prometheus port for climate history. None when the house has no climate devices."""
+    import oh_ports
+
+    buildings: dict[str, dict] = {}
+    zones: dict[str, dict] = {}
+    units = "F"
+    for device in house.devices:
+        desc = remote_model.climate_device(device)
+        if not desc and device.get("kind") not in ("climate_gateway", "boiler", "climate_plant"):
+            continue
+        room_id = device["room"]
+        b_id = house.building_of(room_id) or "house"
+        b_label = house.room_label(b_id) if b_id in house.rooms else "House"
+        provider = (desc or {}).get("provider") or next(
+            (name for phase in ("control", "observe") for name in ((device.get("controls") or {}).get(phase) or ())),
+            "climate",
+        )
+        buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
+        if not desc:
+            continue
+        scale = str(desc.get("scale") or "F").upper()
+        if scale in ("F", "C"):
+            units = scale
+        zones[device["id"]] = {
+            "id": device["id"],
+            "building": b_id,
+            "room": room_id,
+            "room_label": house.room_label(room_id),
+            "label": str(device.get("name") or house.room_label(room_id) or device["id"]),
+            "provider": provider,
+            "model": str(device.get("model") or ""),
+            "scale": scale,
+            "step": desc.get("step") or (1 if scale == "F" else 0.5),
+            "emitter": str(desc.get("emitter") or "radiant_floor"),
+            "flooring": str(desc.get("flooring") or "wood"),
+            "modes": list(desc.get("modes") or ()),
+            "hard_min": desc.get("hard_min", 45.0 if scale == "F" else 7.0),
+            "hard_max": desc.get("hard_max", 85.0 if scale == "F" else 29.5),
+            "hard_floor_max": desc.get("hard_floor_max", 85.0 if scale == "F" else 29.5),
+            "items": dict(desc.get("items") or {}),
+        }
+    if not zones and not buildings:
+        return None
+    return {
+        "port": oh_ports.CLIMATE_PORT,
+        "units": units,
+        "buildings": buildings,
+        "zones": zones,
+        "history": {"port": oh_ports.checked("prometheus", metrics_port or oh_ports.DEFAULTS["prometheus"])},
+    }
+
+
 def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics_port: int | None = None,
             music_host: dict | None = None) -> dict:
     """Serializable RuntimeContract kwargs, derived only from server-side facts.
@@ -318,6 +373,18 @@ def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics
             actions["climate_setpoint"] = {"kind": "number", "min": CLIMATE_SETPOINT_MIN,
                                            "max": CLIMATE_SETPOINT_MAX, "step": 1,
                                            "item": setpoint_item, "resources": ["device:" + ident]}
+        for sp_key, action_name in (
+            ("heat_setpoint", "climate_heat_setpoint"),
+            ("cool_setpoint", "climate_cool_setpoint"),
+            ("floor_setpoint", "climate_floor_setpoint"),
+        ):
+            sp_item = items_map.get(sp_key)
+            if sp_item and commandable(sp_item) and readable(sp_item):
+                states[sp_item] = {"kind": "number", "min": CLIMATE_SETPOINT_MIN,
+                                   "max": CLIMATE_SETPOINT_MAX, "commands": True}
+                actions[action_name] = {"kind": "number", "min": CLIMATE_SETPOINT_MIN,
+                                        "max": CLIMATE_SETPOINT_MAX, "step": 0.5,
+                                        "item": sp_item, "resources": ["device:" + ident]}
         if actions:
             existing_rooms = dict((contract_devices.get(ident) or {}).get("rooms") or {})
             contract_devices[ident] = {"actions": actions, "rooms": existing_rooms}
@@ -364,11 +431,13 @@ def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics
     assets = {name: {"private": name == "house.js" or name.endswith(".json")
                     or name.endswith(".html") and name != "access.html",
                     **({"admin": True} if name in remote_system.ADMIN_ASSETS else {})} for name in remote.FILES}
+    compiled_climate = climate(house, conf, metrics_port)
     return {"rooms": rooms, "devices": contract_devices, "states": states, "routing": table,
             "house": copy.deepcopy(house.data), "assets": assets, "build": build,
             "asset_root": str(Path(asset_root).resolve()) if asset_root else None, "pairings": pairings, "groups": groups, "media": media,
             "views": views(house, rooms, activity, pairings), "history": history(house, conf, rooms, metrics_port),
-            **({"music": music(house, guards, music_host)} if music_host is not None else {})}
+            **({"music": music(house, guards, music_host)} if music_host is not None else {}),
+            **({"climate": compiled_climate} if compiled_climate is not None else {})}
 
 
 def views(house: House, rooms: dict, activity: dict, pairings: dict) -> dict:

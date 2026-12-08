@@ -86,6 +86,9 @@ KINDS = {
     "camera": "Camera",
     "doorbell": "Doorbell",
     "thermostat": "Thermostat",
+    "boiler": "Boiler",
+    "climate_plant": "HVAC",
+    "climate_sensor": "TemperatureSensor",
     "climate_gateway": "ControlDevice",
     "climate_endpoint": "HVAC",
 }

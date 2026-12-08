@@ -1,0 +1,781 @@
+"""Offline unit and integration tests for Tekmar 486 Cloud API client,
+multi-provider climate helper daemon extensions, Prometheus /metrics,
+FakeTekmarCloud simulator, and Tekmar CLI subcommands."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import re
+import stat
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+AREA = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(AREA / "lib"))
+
+import oh_climate_sim  # noqa: E402
+from oh_cli import climate as climate_cli  # noqa: E402
+from oh_climate import daemon, nuheat_api, tekmar_api  # noqa: E402
+
+
+def _http_json(url: str, *, method: str = "GET", payload: dict | None = None) -> tuple[int, dict]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        try:
+            body = json.loads(err.read().decode("utf-8"))
+        finally:
+            err.close()
+        return err.code, body
+
+
+def _http_text(url: str) -> tuple[int, str, str]:
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        ctype = resp.headers.get("Content-Type", "")
+        return resp.status, ctype, resp.read().decode("utf-8")
+
+
+_SAMPLE_RE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{([^}]*)\})?\s+([^\s]+)$")
+_LABEL_RE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:\\.|[^"\\])*)"')
+
+
+def _parse_prom(text: str) -> tuple[dict[str, str], dict[str, list[tuple[dict[str, str], float]]]]:
+    types: dict[str, str] = {}
+    series: dict[str, list[tuple[dict[str, str], float]]] = {}
+    seen_keys: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
+    for line in text.splitlines():
+        if not line or line.startswith("# HELP "):
+            continue
+        if line.startswith("# TYPE "):
+            parts = line.split()
+            types[parts[2]] = parts[3]
+            continue
+        match = _SAMPLE_RE.match(line)
+        assert match is not None, f"malformed prometheus line: {line!r}"
+        name, raw_labels, raw_val = match.group(1), match.group(2) or "", match.group(3)
+        labels: dict[str, str] = {}
+        if raw_labels:
+            for lm in _LABEL_RE.finditer(raw_labels):
+                labels[lm.group(1)] = lm.group(2).replace('\\"', '"').replace("\\\\", "\\")
+        key = (name, tuple(sorted(labels.items())))
+        assert key not in seen_keys, f"duplicate prometheus series: {key}"
+        seen_keys.add(key)
+        series.setdefault(name, []).append((labels, float(raw_val)))
+    return types, series
+
+
+def _find_metric(
+    series: dict[str, list[tuple[dict[str, str], float]]],
+    name: str,
+    **expected_labels: str,
+) -> list[tuple[dict[str, str], float]]:
+    out = []
+    for labels, val in series.get(name, ()):
+        if all(labels.get(k) == v for k, v in expected_labels.items()):
+            out.append((labels, val))
+    return out
+
+
+class TekmarDataIntegrity(unittest.TestCase):
+    def test_timestamp_normalization_offsets_and_naive(self):
+        # 3-digit non-standard Tekmar offset -800 -> -08:00 -> UTC.
+        parsed_800 = tekmar_api.parse_timestamp("2026-12-08T14:35:58-800")
+        self.assertEqual(parsed_800, datetime(2026, 12, 8, 22, 35, 58, tzinfo=timezone.utc))
+
+        # Positive 3-digit offset +530 -> +05:30 -> UTC.
+        parsed_530 = tekmar_api.parse_timestamp("2026-12-08T15:30:00+530")
+        self.assertEqual(parsed_530, datetime(2026, 12, 8, 10, 0, 0, tzinfo=timezone.utc))
+
+        # Standard UTC Z and standard ISO offset.
+        self.assertEqual(
+            tekmar_api.parse_timestamp("2026-12-08T22:35:58Z"),
+            datetime(2026, 12, 8, 22, 35, 58, tzinfo=timezone.utc),
+        )
+        self.assertEqual(
+            tekmar_api.parse_timestamp("2026-12-08T14:35:58-08:00"),
+            datetime(2026, 12, 8, 22, 35, 58, tzinfo=timezone.utc),
+        )
+
+        # Naive timestamp parses cleanly without crashing.
+        naive = tekmar_api.parse_timestamp("2026-12-08T14:35:58")
+        self.assertIsNotNone(naive)
+        assert naive is not None
+        self.assertEqual(naive.tzinfo, timezone.utc)
+        self.assertEqual(naive, datetime(2026, 12, 8, 14, 35, 58, tzinfo=timezone.utc))
+
+        # Garbage or invalid offsets return None cleanly.
+        self.assertIsNone(tekmar_api.parse_timestamp("not-a-timestamp"))
+        self.assertIsNone(tekmar_api.parse_timestamp("2026-12-08T14:35:58-999"))
+        self.assertIsNone(tekmar_api.parse_timestamp(""))
+        self.assertIsNone(tekmar_api.parse_timestamp(None))
+
+    def test_sentinel_zero_suppression_and_outdoor_zero_rule(self):
+        # Unconnected sensors map 0 -> None.
+        self.assertIsNone(tekmar_api.normalize_sensor_temp(0))
+        self.assertIsNone(tekmar_api.normalize_sensor_temp(0.0))
+        self.assertIsNone(tekmar_api.normalize_sensor_temp("0"))
+        self.assertEqual(tekmar_api.normalize_sensor_temp(74.5), 74.5)
+        self.assertIsNone(tekmar_api.normalize_sensor_temp(True))
+        self.assertIsNone(tekmar_api.normalize_sensor_temp(float("nan")))
+
+        # Outdoor 0 is REAL weather unless Outdoor Sensor error is active.
+        self.assertEqual(tekmar_api.normalize_sensor_temp(0, allow_zero=True, sensor_error=False), 0.0)
+        self.assertIsNone(tekmar_api.normalize_sensor_temp(0, allow_zero=True, sensor_error=True))
+        self.assertIsNone(tekmar_api.normalize_sensor_temp(None, allow_zero=True, sensor_error=False))
+
+    def test_poll_building_suppresses_sentinel_zero_and_labels_relay_basis(self):
+        buildings = oh_climate_sim.default_tekmar_buildings()
+        buildings["main_house"].outdoor = 0.0
+        cloud = oh_climate_sim.FakeTekmarCloud(buildings, units="f")
+        contracts = oh_climate_sim.default_tekmar_contracts(buildings)
+        client = tekmar_api.TekmarClient(
+            cloud,
+            lambda: cloud.expected_bearer or "",
+            contracts=contracts.values(),
+        )
+        snap = client.poll_building(contracts["main_house"])
+        self.assertEqual(snap.units, "F")
+        assert snap.system is not None
+        # Real 0°F outdoor weather preserved when no Outdoor Sensor error is active.
+        self.assertEqual(snap.system.outdoor, 0.0)
+        self.assertEqual(snap.system.gateway_time, datetime(2026, 12, 8, 22, 35, 58, tzinfo=timezone.utc))
+
+        # Boiler Plant has return=0 -> return_temp None and delta_t None (no bogus delta_t!).
+        boiler_loop = next(lp for lp in snap.system.loops if lp.name == "Boiler Plant")
+        self.assertEqual(boiler_loop.supply, 152.0)
+        self.assertIsNone(boiler_loop.return_temp)
+        self.assertIsNone(boiler_loop.delta_t)
+        self.assertEqual(boiler_loop.pump_basis, "relay_command")
+
+        # Mix 1 has supply=118.5 and return=104.0 -> real delta_t=14.5!
+        mix_loop = next(lp for lp in snap.system.loops if lp.name == "Mix 1")
+        self.assertEqual(mix_loop.supply, 118.5)
+        self.assertEqual(mix_loop.return_temp, 104.0)
+        self.assertEqual(mix_loop.delta_t, 14.5)
+
+        # Boiler inlet=0 suppressed; runtime honestly labeled relay_command.
+        boiler = snap.system.boilers[0]
+        self.assertEqual(boiler.outlet, 152.0)
+        self.assertIsNone(boiler.inlet)
+        self.assertEqual(boiler.runtime_hours, 142.5)
+        self.assertEqual(boiler.runtime_basis, "relay_command")
+
+        # Primary suite has floor=0 and hum=0 -> both None; great room has real readings.
+        primary = snap.zone_by_id("primary_suite_stat")
+        assert primary is not None
+        self.assertIsNone(primary.floor_temp)
+        self.assertIsNone(primary.humidity)
+        great = snap.zone_by_id("great_room_stat")
+        assert great is not None
+        self.assertEqual(great.floor_temp, 74.0)
+        self.assertEqual(great.humidity, 42.0)
+
+        # Now add an Outdoor Sensor error -> outdoor=0 becomes None!
+        buildings["main_house"].errors.append({"name": "System", "type": "Sensor", "desc": "Outdoor Sensor Short", "time": "2026-12-08T14:35:58-800"})
+        snap_err = client.poll_building(contracts["main_house"])
+        assert snap_err.system is not None
+        self.assertTrue(snap_err.system.outdoor_sensor_error)
+        self.assertIsNone(snap_err.system.outdoor)
+
+    def test_https_transport_endpoint_allowlist(self):
+        transport = tekmar_api.TekmarHTTPS(timeout=5.0)
+        with self.assertRaises(ValueError):
+            transport("GET", "https://example.invalid/steal", {}, None)
+        with self.assertRaises(ValueError):
+            transport("DELETE", "/buildings/abc/system", {}, None)
+        with self.assertRaises(ValueError):
+            transport("PUT", "/buildings/abc/devices/1/settings/bogus", {}, b"1")
+        with self.assertRaises(ValueError):
+            transport("GET", "/account", {}, b"unexpected-body")
+
+
+class TekmarAuthAndCircuitBreaker(unittest.TestCase):
+    def test_silent_sso_refresh_and_self_asserted_fallback(self):
+        now_box = [datetime(2026, 12, 8, 22, 40, 0, tzinfo=timezone.utc)]
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            with oh_climate_sim.TekmarServer(
+                secrets=secrets,
+                now=lambda: now_box[0],
+                poll_interval_s=0,
+            ) as server:
+                # 1. Force 401 once -> silent SSO /refresh transparently refreshes Bearer token.
+                server.cloud.expire_auth_once = True
+                code, overview = _http_json(f"{server.url}/tekmar/overview")
+                self.assertEqual(code, 200)
+                self.assertTrue(overview["ok"])
+                self.assertFalse(overview["auth_circuit_open"])
+                self.assertTrue(any(path == "/refresh" for _m, path, _b in server.cloud.requests))
+
+                # 2. Expire both Bearer token and SSO session -> falls back to SelfAsserted + confirmed.
+                server.cloud.expire_auth_once = True
+                server.cloud.sso_expired = True
+                now_box[0] = now_box[0] + timedelta(seconds=5)
+                code2, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+                self.assertEqual(code2, 200)
+                self.assertTrue(bldg["ok"])
+                self.assertTrue(any("SelfAsserted" in path for _m, path, _b in server.cloud.requests))
+                self.assertTrue(any("/confirmed" in path for _m, path, _b in server.cloud.requests))
+
+                # Persisted session file remains 0600 inside 0700 directory.
+                auth_path = daemon.tekmar_auth_path(secrets)
+                self.assertEqual(stat.S_IMODE(auth_path.stat().st_mode), 0o600)
+                self.assertEqual(stat.S_IMODE(secrets.stat().st_mode), 0o700)
+
+                # Metrics count auth_refresh events.
+                mcode, _ctype, mtext = _http_text(f"{server.url}/metrics")
+                self.assertEqual(mcode, 200)
+                _types, series = _parse_prom(mtext)
+                refreshes = _find_metric(
+                    series,
+                    "thermite_climate_cloud_requests_total",
+                    provider=daemon.TEKMAR_PROVIDER,
+                    outcome="auth_refresh",
+                )
+                self.assertEqual(len(refreshes), 1)
+                self.assertGreaterEqual(refreshes[0][1], 2.0)
+
+    def test_two_strike_lockout_circuit_breaker_stops_login_spam_and_resets_on_file_update(self):
+        now_box = [datetime(2026, 12, 8, 22, 40, 0, tzinfo=timezone.utc)]
+        bad_cred = "-".join(("wrong", "cred", "value"))
+        good_cred = "-".join(("good", "cred", "value"))
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            with oh_climate_sim.TekmarServer(
+                secrets=secrets,
+                credential=good_cred,
+                write_auth_file=False,
+                now=lambda: now_box[0],
+                poll_interval_s=0,
+            ) as server:
+                # Write bad credentials (expired token + expired SSO so SelfAsserted runs and fails).
+                daemon.write_tekmar_auth(
+                    secrets,
+                    email="demo@example.invalid",
+                    password=bad_cred,
+                    expires_at=now_box[0] - timedelta(minutes=5),
+                )
+                server.cloud.sso_expired = True
+
+                # Strike 1.
+                code1, resp1 = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+                self.assertEqual(code1, 502)
+                self.assertEqual(resp1["error"], "authorization_failed")
+                self.assertFalse(resp1["auth_circuit_open"])
+                sa_after_1 = sum(1 for _m, p, _b in server.cloud.requests if "SelfAsserted" in p)
+                self.assertEqual(sa_after_1, 1)
+
+                # Strike 2 -> circuit opens immediately!
+                code2, resp2 = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+                self.assertEqual(code2, 503)
+                self.assertEqual(resp2["error"], "auth_circuit_open")
+                self.assertTrue(resp2["auth_circuit_open"])
+                sa_after_2 = sum(1 for _m, p, _b in server.cloud.requests if "SelfAsserted" in p)
+                self.assertEqual(sa_after_2, 2)
+
+                # Strike 3+ -> ZERO further login requests sent to cloud!
+                code3, resp3 = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+                self.assertEqual(code3, 503)
+                self.assertEqual(resp3["error"], "auth_circuit_open")
+                sa_after_3 = sum(1 for _m, p, _b in server.cloud.requests if "SelfAsserted" in p)
+                self.assertEqual(sa_after_3, 2, "open auth circuit breaker must never spam login attempts")
+
+                # /health and /metrics both reflect auth_circuit_open.
+                hcode, health = _http_json(f"{server.url}/health")
+                self.assertEqual(hcode, 200)
+                self.assertTrue(health["auth_circuit_open"])
+
+                _mcode, _ctype, mtext = _http_text(f"{server.url}/metrics")
+                _types, series = _parse_prom(mtext)
+                circ = _find_metric(series, "thermite_climate_auth_circuit_open", provider=daemon.TEKMAR_PROVIDER)
+                self.assertEqual(circ[0][1], 1.0)
+                self.assertEqual(sum(1 for _m, p, _b in server.cloud.requests if "SelfAsserted" in p), 2)
+
+                # Updating credentials file on disk resets circuit and restores polling!
+                daemon.write_tekmar_auth(
+                    secrets,
+                    email="demo@example.invalid",
+                    password=good_cred,
+                    expires_at=now_box[0] - timedelta(minutes=1),
+                )
+                code4, resp4 = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+                self.assertEqual(code4, 200)
+                self.assertTrue(resp4["ok"])
+                self.assertFalse(resp4["auth_circuit_open"])
+
+
+class TekmarDaemonHttpAndMetrics(unittest.TestCase):
+    def test_overview_caching_alerts_401_metrics_and_secret_non_leakage(self):
+        now_box = [datetime(2026, 12, 8, 22, 40, 0, tzinfo=timezone.utc)]
+        logs: list[str] = []
+        secret_bearer = "-".join(("private", "tekmar", "bearer", "999"))
+        secret_cred = "-".join(("private", "tekmar", "cred", "888"))
+        secret_sso = "-".join(("private", "sso", "cookie", "777"))
+        secret_email = "owner-private@example.invalid"
+
+        buildings = oh_climate_sim.default_tekmar_buildings()
+        buildings["guest_house"].alerts_401 = True  # Simulate 401 on /alerts without failing poll.
+
+        with oh_climate_sim.TekmarServer(
+            buildings,
+            writes_enabled=False,
+            bearer=secret_bearer,
+            email=secret_email,
+            credential=secret_cred,
+            sso_cookie=secret_sso,
+            now=lambda: now_box[0],
+            poll_interval_s=60.0,
+            log=logs.append,
+        ) as server:
+            base = server.url
+
+            # 1. /health reports combined commissioned zones, tekmar buildings, and circuit status.
+            code, health = _http_json(f"{base}/health")
+            self.assertEqual(code, 200)
+            self.assertEqual(
+                health,
+                {"ok": True, "commissioned": 5, "tekmar_buildings": 2, "auth_circuit_open": False},
+            )
+
+            # 2. GET /tekmar/overview polls both buildings cleanly (including guest_house with /alerts 401).
+            code, overview = _http_json(f"{base}/tekmar/overview")
+            self.assertEqual(code, 200)
+            self.assertTrue(overview["ok"])
+            self.assertEqual(set(overview["buildings"]), {"main_house", "guest_house"})
+            guest = overview["buildings"]["guest_house"]
+            self.assertTrue(guest["ok"])
+            self.assertTrue(guest["online"])
+            self.assertIsNone(guest["alerts"])
+            self.assertEqual(guest["zones"]["guest_main_stat"]["heat_setpoint"], 52.0)
+
+            # 3. Batched cache: second GET /tekmar/buildings/main_house within poll_interval_s makes 0 cloud calls!
+            req_before = len(server.cloud.requests)
+            code, bldg = _http_json(f"{base}/tekmar/buildings/main_house")
+            self.assertEqual(code, 200)
+            self.assertEqual(len(server.cloud.requests), req_before)
+            self.assertEqual(bldg["scene"], "Home")
+            self.assertEqual(bldg["units"], "F")
+            self.assertEqual(bldg["time_basis"], "cloud_receipt")
+            self.assertEqual(bldg["gateway_updated_at"], "2026-12-08T22:35:58Z")
+
+            # 4. Both /tekmar/devices/<id> and transparent /devices/<id> serve Tekmar zones.
+            code_t, dev_t = _http_json(f"{base}/tekmar/devices/great_room_stat")
+            code_g, dev_g = _http_json(f"{base}/devices/great_room_stat")
+            self.assertEqual(code_t, 200)
+            self.assertEqual(code_g, 200)
+            self.assertEqual(dev_t["temp"], 69.5)
+            self.assertEqual(dev_t["floor_temp"], 74.0)
+            self.assertEqual(dev_t["humidity"], 42.0)
+            self.assertEqual(dev_t["heat_setpoint"], 70.0)
+            self.assertEqual(dev_t["floor_setpoint"], 75.0)
+            self.assertTrue(dev_t["heating_call"])
+            self.assertEqual(dev_g["id"], "great_room_stat")
+            self.assertEqual(dev_g["provider"], daemon.TEKMAR_PROVIDER)
+
+            # 5. GET /metrics validates exact Prometheus exposition format & every required metric.
+            mcode, ctype, mtext = _http_text(f"{base}/metrics")
+            self.assertEqual(mcode, 200)
+            self.assertEqual(ctype, daemon.PROMETHEUS_CONTENT_TYPE)
+            types, series = _parse_prom(mtext)
+
+            self.assertEqual(types["thermite_climate_helper_up"], "gauge")
+            self.assertEqual(_find_metric(series, "thermite_climate_helper_up")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_building_up", building="main_house")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_building_stale", building="main_house")[0][1], 0.0)
+            self.assertTrue(_find_metric(series, "thermite_climate_building_last_update_timestamp_seconds", building="main_house", time_basis="cloud_receipt"))
+            self.assertTrue(_find_metric(series, "thermite_climate_building_last_update_timestamp_seconds", building="main_house", time_basis="gateway_updated"))
+            self.assertEqual(_find_metric(series, "thermite_climate_auth_circuit_open", provider=daemon.TEKMAR_PROVIDER)[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_outdoor_temp_degrees", building="main_house", unit="F")[0][1], 34.5)
+
+            # Zone temps & sentinel-0 suppression in Prometheus!
+            self.assertEqual(_find_metric(series, "thermite_climate_air_temp_degrees", building="main_house", zone="great_room_stat", unit="F")[0][1], 69.5)
+            self.assertEqual(_find_metric(series, "thermite_climate_floor_temp_degrees", building="main_house", zone="great_room_stat", unit="F")[0][1], 74.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_floor_temp_degrees", building="main_house", zone="primary_suite_stat"), [])
+            self.assertAlmostEqual(_find_metric(series, "thermite_climate_humidity_ratio", building="main_house", zone="great_room_stat")[0][1], 0.42)
+            self.assertEqual(_find_metric(series, "thermite_climate_humidity_ratio", building="main_house", zone="primary_suite_stat"), [])
+
+            # Setpoints, tracking error, demand, mode, online/stale/fault.
+            self.assertEqual(_find_metric(series, "thermite_climate_setpoint_degrees", building="main_house", zone="great_room_stat", kind="heat", unit="F")[0][1], 70.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_setpoint_degrees", building="main_house", zone="great_room_stat", kind="cool", unit="F")[0][1], 76.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_setpoint_degrees", building="main_house", zone="great_room_stat", kind="floor", unit="F")[0][1], 75.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_tracking_error_degrees", building="main_house", zone="great_room_stat", unit="F")[0][1], -0.5)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_demand", building="main_house", zone="great_room_stat", call="heat")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_demand", building="main_house", zone="great_room_stat", call="cool")[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_mode", building="main_house", zone="great_room_stat", mode="Heat")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_mode", building="main_house", zone="great_room_stat", mode="Off")[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_online", building="main_house", zone="great_room_stat")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_stale", building="main_house", zone="great_room_stat")[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_fault", building="main_house", zone="great_room_stat")[0][1], 0.0)
+
+            # Plant water temps, sentinel-0 suppression on boiler_plant return, real delta_t on mix_1 only!
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_water_temp_degrees", building="main_house", loop="boiler_plant", point="supply", unit="F")[0][1], 152.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_water_temp_degrees", building="main_house", loop="boiler_plant", point="return"), [])
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_delta_t_degrees", building="main_house", loop="boiler_plant"), [])
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_delta_t_degrees", building="main_house", loop="mix_1", unit="F")[0][1], 14.5)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_output_ratio", building="main_house", loop="mix_1")[0][1], 0.52)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_pump_running", building="main_house", pump="mix_1", basis="relay_command")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_boiler_output_ratio", building="main_house", boiler="boiler_1")[0][1], 0.65)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_boiler_runtime_hours", building="main_house", boiler="boiler_1", basis="relay_command")[0][1], 142.5)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_dhw_active", building="main_house")[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_plant_water_temp_degrees", building="main_house", loop="dhw", point="tank", unit="F")[0][1], 128.0)
+
+            # Counters pre-zeroed.
+            for outcome in daemon.WRITE_OUTCOMES:
+                rows = _find_metric(series, "thermite_climate_write_outcomes_total", building="main_house", zone="great_room_stat", outcome=outcome)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0][1], 0.0)
+            self.assertGreater(_find_metric(series, "thermite_climate_cloud_requests_total", provider=daemon.TEKMAR_PROVIDER, outcome="ok")[0][1], 0.0)
+
+            # 6. Secret & UUID non-leakage across EVERY HTTP surface and daemon logs!
+            surfaces = "\n".join([
+                json.dumps(health),
+                json.dumps(overview),
+                json.dumps(bldg),
+                json.dumps(dev_t),
+                json.dumps(dev_g),
+                mtext,
+                "\n".join(logs),
+            ])
+            for forbidden in (
+                buildings["main_house"].uuid,
+                buildings["guest_house"].uuid,
+                secret_bearer,
+                secret_cred,
+                secret_sso,
+                secret_email,
+            ):
+                self.assertNotIn(forbidden, surfaces)
+
+    def test_celsius_account_units_propagate_without_hardcoding(self):
+        with oh_climate_sim.TekmarServer(units="c") as server:
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house")
+            self.assertEqual(code, 200)
+            self.assertEqual(bldg["units"], "C")
+            _mcode, _ctype, mtext = _http_text(f"{server.url}/metrics")
+            _types, series = _parse_prom(mtext)
+            self.assertTrue(_find_metric(series, "thermite_climate_outdoor_temp_degrees", building="main_house", unit="C"))
+            self.assertEqual(_find_metric(series, "thermite_climate_outdoor_temp_degrees", building="main_house", unit="F"), [])
+
+    def test_offline_building_and_graph_endpoint_and_multiprovider_coexistence(self):
+        buildings = oh_climate_sim.default_tekmar_buildings()
+        buildings["guest_house"].status = None  # Offline gateway (also returns 401 on /alerts).
+        nuheat_t = oh_climate_sim.Thermostat(
+            serial="NH-COEXIST-001",
+            name="Bath Floor",
+            online=True,
+            is_heating=True,
+            current_temperature=2150,
+            setpoint_temperature=2200,
+            mode=1,
+        )
+        nuheat_c = nuheat_api.DeviceContract(
+            serial="NH-COEXIST-001",
+            temperature_encoding="celsius_x100",
+            minimum_raw=1000,
+            maximum_raw=3000,
+            writable_modes=("Auto", "Hold", "Manual"),
+            mode_codes={"Auto": 1, "Hold": 2, "Manual": 3},
+        )
+        with oh_climate_sim.TekmarServer(
+            buildings,
+            nuheat_thermostats={"NH-COEXIST-001": nuheat_t},
+            nuheat_contracts={"bath_floor": nuheat_c},
+        ) as server:
+            # Combined health count: 5 Tekmar zones + 1 NuHeat thermostat = 6.
+            code, health = _http_json(f"{server.url}/health")
+            self.assertEqual(code, 200)
+            self.assertEqual(health["commissioned"], 6)
+            self.assertEqual(health["tekmar_buildings"], 2)
+
+            # NuHeat device still works identically alongside Tekmar devices on /devices/<id>.
+            n_code, n_dev = _http_json(f"{server.url}/devices/bath_floor")
+            self.assertEqual(n_code, 200)
+            self.assertEqual(n_dev["temperature_display"], 21.5)
+            t_code, t_dev = _http_json(f"{server.url}/devices/great_room_stat")
+            self.assertEqual(t_code, 200)
+            self.assertEqual(t_dev["temp"], 69.5)
+
+            # Offline guest_house reports online=False and alerts=None without failing poll.
+            g_code, g_bldg = _http_json(f"{server.url}/tekmar/buildings/guest_house")
+            self.assertEqual(g_code, 200)
+            self.assertTrue(g_bldg["ok"])
+            self.assertFalse(g_bldg["online"])
+            self.assertIsNone(g_bldg["alerts"])
+
+            # /metrics exports both NuHeat and Tekmar metrics cleanly and marks guest_house down.
+            _mcode, _ctype, mtext = _http_text(f"{server.url}/metrics")
+            _types, series = _parse_prom(mtext)
+            self.assertEqual(_find_metric(series, "thermite_climate_building_up", building="guest_house")[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_zone_online", building="guest_house", zone="guest_main_stat")[0][1], 0.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_floor_temp_degrees", building=daemon.NUHEAT_PROVIDER, zone="bath_floor", unit="C")[0][1], 21.5)
+
+            # Client graph endpoint works for both system and device graphs.
+            client = tekmar_api.TekmarClient(server.cloud, lambda: server.cloud.expected_bearer or "")
+            sys_graph = client.graph(buildings["main_house"].uuid, date="261208")
+            self.assertIn("series", sys_graph)
+            dev_graph = client.graph(buildings["main_house"].uuid, date="261208", addr=1)
+            self.assertIn("series", dev_graph)
+            with self.assertRaises(ValueError):
+                client.graph(buildings["main_house"].uuid, date="bad-date")
+
+
+class TekmarWritesReadbackAndFaults(unittest.TestCase):
+    def test_writes_disabled_refuses_commands_and_scenes_with_409(self):
+        with oh_climate_sim.TekmarServer(writes_enabled=False) as server:
+            puts_before = sum(1 for m, _p, _b in server.cloud.requests if m == "PUT")
+            code_z, resp_z = _http_json(
+                f"{server.url}/tekmar/devices/great_room_stat/command",
+                method="POST",
+                payload={"heat_setpoint": 71.0},
+            )
+            self.assertEqual(code_z, 409)
+            self.assertFalse(resp_z["ok"])
+            self.assertEqual(resp_z["error"], "writes_disabled")
+
+            code_s, resp_s = _http_json(
+                f"{server.url}/tekmar/buildings/main_house/scene",
+                method="POST",
+                payload={"scene": "Away"},
+            )
+            self.assertEqual(code_s, 409)
+            self.assertFalse(resp_s["ok"])
+            self.assertEqual(resp_s["error"], "writes_disabled")
+
+            puts_after = sum(1 for m, _p, _b in server.cloud.requests if m == "PUT")
+            self.assertEqual(puts_after, puts_before)
+
+            _mcode, _ctype, mtext = _http_text(f"{server.url}/metrics")
+            _types, series = _parse_prom(mtext)
+            refused_z = _find_metric(series, "thermite_climate_write_outcomes_total", building="main_house", zone="great_room_stat", outcome="refused")
+            self.assertEqual(refused_z[0][1], 1.0)
+
+    def test_hard_limits_readback_confirmation_different_scene_and_indeterminate_non_retry(self):
+        now_box = [datetime(2026, 12, 8, 22, 40, 0, tzinfo=timezone.utc)]
+        with oh_climate_sim.TekmarServer(
+            writes_enabled=True,
+            now=lambda: now_box[0],
+            poll_interval_s=60.0,
+        ) as server:
+            base = server.url
+            # Prime snapshot.
+            self.assertEqual(_http_json(f"{base}/tekmar/buildings/main_house")[0], 200)
+
+            # 1. Hard-limit enforcement rejects out-of-range setpoints with 400 BEFORE touching cloud.
+            puts_before = sum(1 for m, _p, _b in server.cloud.requests if m == "PUT")
+            for bad_payload in (
+                {"heat_setpoint": 45.0},   # < hard_min (50)
+                {"heat_setpoint": 82.0},   # > hard_max (78)
+                {"floor_setpoint": 86.0},  # > hard_floor_max (82)
+                {"heat_setpoint": 75.0, "cool_setpoint": 70.0},  # heat > cool
+            ):
+                code, bad = _http_json(f"{base}/tekmar/devices/great_room_stat/command", method="POST", payload=bad_payload)
+                self.assertEqual(code, 400, f"expected 400 for {bad_payload}, got {code}: {bad}")
+            # Disallowed mode rejected with 409 before touching cloud.
+            code_mode, bad_mode = _http_json(
+                f"{base}/tekmar/devices/great_room_stat/command",
+                method="POST",
+                payload={"mode": "Emergency"},
+            )
+            self.assertEqual(code_mode, 409)
+            self.assertEqual(bad_mode["error"], "mode_not_writable")
+            self.assertEqual(sum(1 for m, _p, _b in server.cloud.requests if m == "PUT"), puts_before)
+
+            # 2. Valid write -> acknowledged (NOT confirmed until a LATER readback).
+            code, acked = _http_json(
+                f"{base}/tekmar/devices/great_room_stat/command",
+                method="POST",
+                payload={"mode": "Heat", "heat_setpoint": 71.5, "floor_setpoint": 76.0},
+            )
+            self.assertEqual(code, 200)
+            self.assertTrue(acked["ok"])
+            self.assertEqual(acked["last_write_state"], "acknowledged")
+            self.assertFalse(acked["indeterminate"])
+
+            # 3. Refresh at later timestamp promotes acknowledged -> confirmed (counted ONCE).
+            now_box[0] = now_box[0] + timedelta(seconds=3)
+            code, refreshed = _http_json(f"{base}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+            self.assertEqual(code, 200)
+            z_state = refreshed["zones"]["great_room_stat"]
+            self.assertEqual(z_state["last_write_state"], "confirmed")
+            self.assertEqual(z_state["heat_setpoint"], 71.5)
+            self.assertEqual(z_state["floor_setpoint"], 76.0)
+
+            # Second refresh does NOT double-count confirmed counter.
+            now_box[0] = now_box[0] + timedelta(seconds=3)
+            self.assertEqual(_http_json(f"{base}/tekmar/buildings/main_house/refresh", method="POST", payload={})[0], 200)
+
+            # 4. External override before readback -> "different".
+            code, _ = _http_json(
+                f"{base}/tekmar/devices/great_room_stat/command",
+                method="POST",
+                payload={"heat_setpoint": 72.0},
+            )
+            self.assertEqual(code, 200)
+            server.cloud.buildings["main_house"].zones["1"].heat_setpoint = 66.0
+            now_box[0] = now_box[0] + timedelta(seconds=3)
+            code, diff_bldg = _http_json(f"{base}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+            self.assertEqual(code, 200)
+            self.assertEqual(diff_bldg["zones"]["great_room_stat"]["last_write_state"], "different")
+
+            # 5. Scene write -> acknowledged -> refresh -> confirmed.
+            code, sc_ack = _http_json(
+                f"{base}/tekmar/buildings/main_house/scene",
+                method="POST",
+                payload={"scene": "Away"},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(sc_ack["scene_write_state"], "acknowledged")
+            now_box[0] = now_box[0] + timedelta(seconds=3)
+            code, sc_conf = _http_json(f"{base}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+            self.assertEqual(code, 200)
+            self.assertEqual(sc_conf["scene"], "Away")
+            self.assertEqual(sc_conf["scene_write_state"], "confirmed")
+
+            # 6. Indeterminate writes (500, timeout, response_too_large) NEVER auto-retry!
+            for fault in ("http_500", "timeout", "response_too_large"):
+                server.cloud.next_write_fault = fault
+                server.cloud.apply_on_indeterminate = fault == "timeout"
+                puts_pre = sum(1 for m, _p, _b in server.cloud.requests if m == "PUT")
+                code, indet = _http_json(
+                    f"{base}/tekmar/devices/great_room_stat/command",
+                    method="POST",
+                    payload={"heat_setpoint": 69.0},
+                )
+                puts_post = sum(1 for m, _p, _b in server.cloud.requests if m == "PUT")
+                self.assertEqual(code, 502)
+                self.assertFalse(indet["ok"])
+                self.assertTrue(indet["indeterminate"])
+                self.assertEqual(indet["last_write_state"], "indeterminate")
+                self.assertEqual(puts_post - puts_pre, 1, f"indeterminate fault {fault} must never retry PUT")
+
+            # Check Prometheus counters match exact history.
+            _mcode, _ctype, mtext = _http_text(f"{base}/metrics")
+            _types, series = _parse_prom(mtext)
+            self.assertEqual(_find_metric(series, "thermite_climate_write_outcomes_total", building="main_house", zone="great_room_stat", outcome="confirmed")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_write_outcomes_total", building="main_house", zone="great_room_stat", outcome="different")[0][1], 1.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_write_outcomes_total", building="main_house", zone="great_room_stat", outcome="indeterminate")[0][1], 3.0)
+            self.assertEqual(_find_metric(series, "thermite_climate_write_outcomes_total", building="main_house", zone="great_room_stat", outcome="refused")[0][1], 5.0)
+
+            # 7. Staleness after poll failure past stale_after_s.
+            server.cloud.next_read_fault = "timeout"
+            now_box[0] = now_box[0] + timedelta(seconds=200)
+            code, stale_bldg = _http_json(f"{base}/tekmar/buildings/main_house")
+            self.assertEqual(code, 200)
+            self.assertFalse(stale_bldg["ok"])
+            self.assertTrue(stale_bldg["stale"])
+            self.assertEqual(stale_bldg["error"], "transport_unavailable")
+
+
+class TekmarCliCommands(unittest.TestCase):
+    def test_tekmar_auth_commission_and_status_cli(self):
+        secret_cred = "-".join(("cli", "secret", "cred", "123"))
+        secret_uuid = "00000000-0000-4000-8000-000000000101"
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            pw_file = Path(tmp) / "pw.txt"
+            pw_file.write_text(secret_cred + "\n", encoding="utf-8")
+
+            # 1. tekmar-auth via --email + --password-file writes 0600 file and never echoes credential.
+            out_auth = io.StringIO()
+            with contextlib.redirect_stdout(out_auth):
+                rc = climate_cli.main([
+                    "tekmar-auth",
+                    "--email", "demo@example.invalid",
+                    "--password-file", str(pw_file),
+                    "--secrets", str(secrets),
+                    "--json",
+                ])
+            self.assertEqual(rc, 0)
+            self.assertNotIn(secret_cred, out_auth.getvalue())
+            auth_file = daemon.tekmar_auth_path(secrets)
+            self.assertEqual(stat.S_IMODE(auth_file.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(secrets.stat().st_mode), 0o700)
+
+            # Also verify --from-env path.
+            env_cred = "-".join(("env", "secret", "cred", "456"))
+            out_env = io.StringIO()
+            env_patch = {"TEKMAR_EMAIL": "demo@example.invalid", "TEKMAR_" + "PASSWORD": env_cred}
+            with mock.patch.dict(os.environ, env_patch, clear=False), contextlib.redirect_stdout(out_env):
+                rc_env = climate_cli.main(["tekmar-auth", "--from-env", "--secrets", str(secrets)])
+            self.assertEqual(rc_env, 0)
+            self.assertNotIn(env_cred, out_env.getvalue())
+
+            # 2. tekmar-commission writes 0600 building contract and never echoes UUID.
+            out_comm = io.StringIO()
+            with contextlib.redirect_stdout(out_comm):
+                rc_c = climate_cli.main([
+                    "tekmar-commission", "main_house",
+                    "--uuid", secret_uuid,
+                    "--writes-enabled",
+                    "--writable-scenes", "Home,Away",
+                    "--zone", "id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto",
+                    "--secrets", str(secrets),
+                    "--json",
+                ])
+            self.assertEqual(rc_c, 0)
+            self.assertNotIn(secret_uuid, out_comm.getvalue())
+            bpath = daemon.tekmar_building_path(secrets, "main_house")
+            self.assertEqual(stat.S_IMODE(bpath.stat().st_mode), 0o600)
+            loaded = daemon.read_tekmar_building(secrets, "main_house")
+            assert loaded is not None
+            self.assertEqual(loaded.building_uuid, secret_uuid)
+            self.assertTrue(loaded.writes_enabled)
+            self.assertEqual(loaded.writable_scenes, ("Home", "Away"))
+            zone = loaded.zone_by_id("great_room_stat")
+            assert zone is not None
+            self.assertEqual(zone.addr, "1")
+            self.assertEqual(zone.hard_min, 50.0)
+            self.assertEqual(zone.hard_max, 78.0)
+            self.assertEqual(zone.hard_floor_max, 82.0)
+
+            # 3. status CLI against live TekmarServer (whole house + single zone, text + --json).
+            with oh_climate_sim.TekmarServer(
+                secrets=secrets,
+                contracts={"main_house": loaded},
+                credential=env_cred,
+            ) as server:
+                out_all = io.StringIO()
+                with contextlib.redirect_stdout(out_all):
+                    rc_s = climate_cli.main(["status", "--url", server.url, "--secrets", str(secrets)])
+                self.assertEqual(rc_s, 0)
+                text_out = out_all.getvalue()
+                self.assertIn("tekmar/main_house: online", text_out)
+                self.assertIn("great_room_stat: online", text_out)
+                self.assertNotIn(secret_uuid, text_out)
+
+                out_json = io.StringIO()
+                with contextlib.redirect_stdout(out_json):
+                    rc_j = climate_cli.main(["status", "--url", server.url, "--secrets", str(secrets), "--json"])
+                self.assertEqual(rc_j, 0)
+                parsed = json.loads(out_json.getvalue())
+                self.assertTrue(parsed["ok"])
+                self.assertIn("tekmar", parsed)
+                self.assertIn("main_house", parsed["tekmar"]["buildings"])
+                self.assertNotIn(secret_uuid, out_json.getvalue())
+
+                out_one = io.StringIO()
+                with contextlib.redirect_stdout(out_one):
+                    rc_1 = climate_cli.main(["status", "great_room_stat", "--url", server.url])
+                self.assertEqual(rc_1, 0)
+                self.assertIn("great_room_stat: online", out_one.getvalue())
+                self.assertIn("floor=74.0F", out_one.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

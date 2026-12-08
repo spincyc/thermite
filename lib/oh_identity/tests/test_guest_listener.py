@@ -49,7 +49,7 @@ REFUSED_FILES = ("security.html", "access.html", "access-ui.js", "access.css", "
                  "cameras.js", "cameras.css", "cameras.json", "topology.html", "topology.js", "topology.css",
                  "topology.json", "README.md", "../secrets")
 #: The pages the listener serves, and the files their markup loads.
-PAGES = ("home.html", "index.html")
+PAGES = ("home.html", "index.html", "climate.html")
 LOADS = r'<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^"#]+)"'
 
 
@@ -117,12 +117,12 @@ class Listening(TestCase):
         return Client(enforce_csrf_checks=True)
 
     def test_home_remotes_and_their_files_load_and_nothing_else_is_found(self):
-        for path in ("/", "/remotes/", "/static/remote/", *("/static/remote/" + name for name in guest.ASSETS)):
+        for path in ("/", "/remotes/", "/climate/", "/static/remote/", *("/static/remote/" + name for name in guest.ASSETS)):
             with self.subTest(path=path):
                 response = call("get", path)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(call("head", path).status_code, 200)
-        for path, target in (("/remotes", "/remotes/"), ("/overview", "/"), ("/overview/", "/")):
+        for path, target in (("/remotes", "/remotes/"), ("/climate", "/climate/"), ("/overview", "/"), ("/overview/", "/")):
             with self.subTest(path=path):
                 self.assertEqual(call("get", path)["Location"], target)
         # Audio and Music were pages of their own before Remotes listened.
@@ -135,11 +135,14 @@ class Listening(TestCase):
                 self.assertEqual((response.status_code, body(response)["error"]), (404, "not_found"))
                 self.assertEqual(response["Cache-Control"], "no-store")
         for path in ("/api/v1/session", "/api/v1/token-login", "/api/v1/logout", "/api/v1/tokens", "/api/v1/users",
+                     "/api/v1/climate/zones/living/command", "/api/v1/climate/presets/apply",
                      "/rest/items/tv_pairing", "/unifi/media/x"):
             with self.subTest(path=path):
                 self.assertEqual(call("post", path, {"username": "owner", "password": PASSPHRASE}).status_code, 404)
         # Known routes refuse other methods with the methods guests may use.
         for method, path, allow in (("put", "/api/v1/rooms/den/policy", "GET"), ("post", "/api/v1/security", "GET"),
+                                    ("post", "/api/v1/climate/presets", "GET"), ("put", "/api/v1/climate/schedules/main", "GET"),
+                                    ("post", "/api/v1/climate/events", "GET"),
                                     ("put", "/api/v1/rooms/den/lock", None), ("delete", "/api/v1/tokens/1", None),
                                     ("post", "/rest/items/loc_den_source/state", "GET")):
             with self.subTest(method=method, path=path):
@@ -377,7 +380,7 @@ class Allowlist(SimpleTestCase):
         for page in PAGES:
             marked |= set(re.findall(LOADS, (WEB / page).read_text()))
         loaded = set(marked)
-        for sheet in ("theme.css", "shell.css", "remote.css", "home.css", "listen.css"):
+        for sheet in ("theme.css", "shell.css", "remote.css", "home.css", "listen.css", "climate-page.css"):
             loaded |= set(re.findall(r'url\("([^"#]+)"\)', (WEB / sheet).read_text()))
         # Scripts fetch these themselves.
         loaded |= {"activity.json", "diagnostics.json", "mark.svg"}

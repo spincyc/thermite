@@ -12,13 +12,15 @@
       detail: "Camera status and viewing", note: "Open a camera when you need it", compact: "Status & viewing" },
     { id: "site", screen: "topology", key: "F5", label: "Site", href: "topology.html", top: true, module: true,
       detail: "Configured video and USB connections", note: "Explore without switching a source", compact: "Configured connections" },
+    { id: "climate", screen: "climate", key: "F11", label: "Climate", href: "climate.html", top: true, module: true, guest: true,
+      detail: "Zones, schedules and hydronic plant", note: "Named presets, time-of-day schedules and boiler plant", compact: "Zones, presets & plant" },
     { id: "system", screen: "system", key: "F10", label: "System", href: "system.html", top: true, system: true },
     { id: "settings", screen: "settings", key: "F7", label: "Room settings", href: "settings.html", account: true, auth: true },
     { id: "users", screen: "users", key: "F8", label: "Users", href: "users.html", parent: "system", admin: true, account: true },
     { id: "access", screen: "account", key: "F9", label: "Account", href: "access.html", account: true }
   ].map(entry => Object.freeze({ ...entry, path: {
     home: "/", remotes: "/remotes/", pairing: "/pairing/", security: "/security/",
-    cameras: "/cameras/", site: "/site/", system: "/system/", settings: "/room-settings/",
+    cameras: "/cameras/", site: "/site/", climate: "/climate/", system: "/system/", settings: "/room-settings/",
     users: "/users/", access: "/account/"
   }[entry.id] }));
   // Generated pages carry this marker. Source previews keep relative links.

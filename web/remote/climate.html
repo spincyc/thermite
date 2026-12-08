@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#120e0c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="thermite">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Climate · thermite</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="climate-page.css">
+  <link rel="thermite-mock" href="access-mock.js"><link rel="thermite-mock" href="climate-backend-mock.js"><script src="navigation.js"></script><script src="appearance.js"></script><script src="access-config.js"></script><script src="access.js"></script>
+  <script defer src="dom.js"></script>
+  <script defer src="sse.js"></script>
+  <script defer src="hold.js"></script>
+  <script defer src="climate-backend.js"></script>
+  <script defer src="climate-session.js"></script>
+  <script defer src="shell.js"></script>
+  <script defer src="climate-page.js"></script>
+</head>
+<body data-thermite-page="climate">
+  <svg class="climate-sprite" aria-hidden="true" focusable="false">
+    <symbol id="ic-flame" viewBox="0 0 24 24"><path d="M12.3 3.2c.6 3.2-1.8 4.9-1.8 7.3 0 1.4 1 2.5 2.4 2.5 1.8 0 2.9-1.6 2.6-3.7 2.2 1.7 3.5 4.2 3.5 6.8a7 7 0 1 1-14 0c0-3.8 2.4-7.4 7.3-12.9z"/></symbol>
+    <symbol id="ic-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 5.5 12 7l2.5-1.5M9.5 18.5 12 17l2.5 1.5"/></symbol>
+    <symbol id="ic-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="ic-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></symbol>
+    <symbol id="ic-plant" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h8"/><circle cx="16.5" cy="13" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="ic-chart" viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 15.5l4-4 3.5 2.5 5.5-7"/></symbol>
+    <symbol id="ic-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></symbol>
+    <symbol id="ic-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.3v.2"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15"/></symbol>
+  </svg>
+
+  <main class="climate-page" data-climate-app>
+    <header class="climate-header" data-thermite-bar-host>
+      <div class="climate-header__lead">
+        <span class="climate-bar-title" data-thermite-bar="title" data-climate-bar-title>Climate</span>
+        <h1>Climate</h1>
+        <p class="climate-estate-strip" data-climate-estate role="status">Reading estate climate…</p>
+      </div>
+      <div class="climate-header__actions">
+        <button type="button" class="climate-btn climate-btn--ghost" data-climate-refresh aria-label="Refresh climate">
+          <svg class="climate-icon" aria-hidden="true" focusable="false"><use href="#ic-refresh"></use></svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </header>
+
+    <p class="climate-notice climate-notice--readonly" data-climate-readonly role="status" hidden>Read-only · Sign in on HTTPS to adjust climate</p>
+    <p class="climate-notice climate-notice--alert" data-climate-alert role="status" hidden></p>
+
+    <section class="climate-controls-bar" aria-label="Buildings and views">
+      <div class="climate-strip-wrap" data-scroll-cue data-climate-buildings-wrap>
+        <div class="climate-pills" role="group" aria-label="Building filter" data-climate-buildings></div>
+      </div>
+      <div class="climate-strip-wrap" data-scroll-cue data-climate-presets-wrap>
+        <div class="climate-quick-presets" role="group" aria-label="Quick presets" data-climate-quick-presets></div>
+      </div>
+      <div class="climate-strip-wrap" data-scroll-cue data-climate-tabs-wrap>
+        <nav class="climate-tabs" role="tablist" aria-label="Climate sections" data-climate-tabs>
+          <button type="button" role="tab" class="climate-tab" id="tab-zones" aria-controls="panel-zones" aria-selected="true" data-climate-view="zones">Zones</button>
+          <button type="button" role="tab" class="climate-tab" id="tab-schedule" aria-controls="panel-schedule" aria-selected="false" data-climate-view="schedule">Presets &amp; Schedule</button>
+          <button type="button" role="tab" class="climate-tab" id="tab-plant" aria-controls="panel-plant" aria-selected="false" data-climate-view="plant">Plant</button>
+          <button type="button" role="tab" class="climate-tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-climate-view="history">History</button>
+        </nav>
+      </div>
+    </section>
+
+    <section id="panel-zones" class="climate-panel" role="tabpanel" aria-labelledby="tab-zones" data-climate-panel="zones">
+      <div class="climate-zones-layout">
+        <div class="climate-zone-list" data-climate-zones aria-label="Climate zones"></div>
+        <aside class="climate-detail-pane" data-climate-detail aria-label="Selected zone details"></aside>
+      </div>
+    </section>
+
+    <section id="panel-schedule" class="climate-panel" role="tabpanel" aria-labelledby="tab-schedule" data-climate-panel="schedule" hidden></section>
+    <section id="panel-plant" class="climate-panel" role="tabpanel" aria-labelledby="tab-plant" data-climate-panel="plant" hidden></section>
+    <section id="panel-history" class="climate-panel" role="tabpanel" aria-labelledby="tab-history" data-climate-panel="history" hidden></section>
+
+    <dialog id="climate-zone-sheet" class="climate-dialog" aria-labelledby="climate-sheet-title" data-climate-zone-sheet>
+      <header class="climate-dialog__head">
+        <h2 id="climate-sheet-title" data-climate-sheet-title>Zone details</h2>
+        <button type="button" class="climate-icon-btn" data-dialog-close aria-label="Close zone details">
+          <svg class="climate-icon" aria-hidden="true" focusable="false"><use href="#ic-close"></use></svg>
+        </button>
+      </header>
+      <div class="climate-dialog__body" data-climate-sheet-body></div>
+    </dialog>
+
+    <dialog id="climate-preset-dialog" class="climate-dialog" aria-labelledby="climate-preset-dialog-title" data-climate-preset-dialog>
+      <header class="climate-dialog__head">
+        <h2 id="climate-preset-dialog-title" data-climate-preset-dialog-title>Preset</h2>
+        <button type="button" class="climate-icon-btn" data-dialog-close aria-label="Close dialog">
+          <svg class="climate-icon" aria-hidden="true" focusable="false"><use href="#ic-close"></use></svg>
+        </button>
+      </header>
+      <div class="climate-dialog__body" data-climate-preset-dialog-body></div>
+    </dialog>
+
+    <div class="climate-toast" data-climate-toast role="status" aria-live="polite" hidden></div>
+    <p class="climate-sr" data-climate-announce aria-live="polite"></p>
+  </main>
+  <noscript><p>The climate view needs JavaScript.</p></noscript>
+</body>
+</html>

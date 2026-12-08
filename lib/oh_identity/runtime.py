@@ -147,6 +147,35 @@ def valid_music(music, rooms):
     return music
 
 
+def valid_climate(climate):
+    """The compiled climate contract: climate helper loopback port, known
+    buildings, known climate zones and optional Prometheus climate history."""
+    def text(value, limit=200):
+        return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+
+    try:
+        port = climate["port"]
+        buildings = climate["buildings"]
+        zones = climate["zones"]
+        history = climate.get("history")
+        ok = (set(climate) <= {"port", "buildings", "zones", "history", "units"}
+              and type(port) is int and 1024 <= port <= 65535
+              and isinstance(buildings, dict) and isinstance(zones, dict)
+              and all(NAME.fullmatch(ident) and isinstance(spec, dict) and text(spec.get("label"))
+                      for ident, spec in buildings.items())
+              and all(NAME.fullmatch(ident) and isinstance(spec, dict) and text(spec.get("label"))
+                      and isinstance(spec.get("room"), str) and ROOM_ID.fullmatch(spec["room"])
+                      for ident, spec in zones.items())
+              and (history is None or (isinstance(history, dict)
+                                       and type(history.get("port")) is int
+                                       and 1024 <= history["port"] <= 65535)))
+    except (KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise ValueError("Invalid runtime climate contract")
+    return climate
+
+
 class RuntimeContract:
     """Compiled server-side facts, independent of browser-provided manifests.
 
@@ -168,7 +197,8 @@ class RuntimeContract:
     """
 
     def __init__(self, rooms, states=None, routing=None, house=None, assets=None, asset_root=None,
-                 pairings=None, groups=None, media=None, views=None, history=None, devices=None, music=None, build=None):
+                 pairings=None, groups=None, media=None, views=None, history=None, devices=None, music=None,
+                 climate=None, build=None):
         data = copy.deepcopy(dict(rooms))
         reads = copy.deepcopy(states or {})
         for ident, room in data.items():
@@ -206,6 +236,7 @@ class RuntimeContract:
         self.views = frozen(views)
         self.history = frozen(valid_history(copy.deepcopy(history), data)) if history is not None else None
         self.music = frozen(valid_music(copy.deepcopy(music), data)) if music is not None else None
+        self.climate = frozen(valid_climate(copy.deepcopy(climate))) if climate is not None else None
         # Pre-compute plain views once at contract construction instead of
         # recursively deep-copying the whole house on every command or poll.
         self._plain_routing = plain(self.routing)
@@ -410,12 +441,13 @@ class RuntimeAdapter:
         return {"accepted": True, "room": room_id, "action": action}
 
     def dispatch_device(self, user, device_id, action, value, *, origin=None):
-        """A command on a device's audio page; every principal sends it, as a
-        room's commands. Each routed room that owns the device, locked,
-        refuses it, as that room's remote would; a room that shares it (a
-        source it shows, a stage, a larger room's soundbar) refuses only
-        what would disturb its held route. Either refusal is device_locked:
-        the page is no room's."""
+        """A command on a device's audio page or climate control. Audio pages
+        follow each routed room's lock; climate commands require climate.control
+        (an authenticated Member or Admin, never a LAN Guest)."""
+        if isinstance(action, str) and action.startswith("climate_"):
+            from .security import permissions
+            if "climate.control" not in permissions(user):
+                raise Problem("login_required", 401) if getattr(user, "is_guest", False) else Problem("climate_forbidden", 403)
         item, command, rooms = self.contract.device_command(device_id, action, value)
         spec = self.contract.devices[device_id]["actions"][action]
         resources = tuple(spec.get("resources", (item,)))

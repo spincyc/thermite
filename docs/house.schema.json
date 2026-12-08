@@ -352,6 +352,74 @@
                 },
                 "additionalProperties": false
               },
+              "tekmar_cloud": {
+                "description": "tekmar_cloud integration settings",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "tekmarNet bus address of a thermostat (e.g. 'b01')",
+                    "type": "string"
+                  },
+                  "scale": {
+                    "description": "display temperature unit for UI and safety bounds",
+                    "type": "string",
+                    "enum": [
+                      "F",
+                      "C"
+                    ]
+                  },
+                  "step": {
+                    "description": "setpoint step size in display degrees for UI +/- buttons (0.5 or 1; default 1)",
+                    "type": "number"
+                  },
+                  "emitter": {
+                    "description": "hydronic or HVAC emitter thermal class",
+                    "type": "string",
+                    "enum": [
+                      "heavy_slab",
+                      "light_radiant",
+                      "baseboard",
+                      "fan_coil"
+                    ]
+                  },
+                  "flooring": {
+                    "description": "finished floor surface over a radiant emitter",
+                    "type": "string",
+                    "enum": [
+                      "hardwood",
+                      "tile",
+                      "carpet",
+                      "none"
+                    ]
+                  },
+                  "schedule_owner": {
+                    "description": "which system owns setpoint schedules",
+                    "type": "string",
+                    "enum": [
+                      "observe_only",
+                      "native",
+                      "thermite"
+                    ]
+                  },
+                  "hard_min": {
+                    "description": "freeze protection floor setpoint clamp in display degrees",
+                    "type": "number"
+                  },
+                  "hard_max": {
+                    "description": "upper setpoint clamp in display degrees",
+                    "type": "number"
+                  },
+                  "hard_floor_max": {
+                    "description": "maximum floor surface temperature clamp in display degrees (e.g. 80 for hardwood)",
+                    "type": "number"
+                  },
+                  "building": {
+                    "description": "optional building key override; normally derived from the room's Building ancestor or gateway id",
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
               "yoke_ywp": {
                 "description": "yoke_ywp integration settings",
                 "type": "object",
@@ -860,6 +928,74 @@
                   "step": {
                     "description": "setpoint step size in raw units for UI +/- buttons",
                     "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "tekmar_cloud": {
+                "description": "tekmar_cloud integration settings",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "tekmarNet bus address of a thermostat (e.g. 'b01')",
+                    "type": "string"
+                  },
+                  "scale": {
+                    "description": "display temperature unit for UI and safety bounds",
+                    "type": "string",
+                    "enum": [
+                      "F",
+                      "C"
+                    ]
+                  },
+                  "step": {
+                    "description": "setpoint step size in display degrees for UI +/- buttons (0.5 or 1; default 1)",
+                    "type": "number"
+                  },
+                  "emitter": {
+                    "description": "hydronic or HVAC emitter thermal class",
+                    "type": "string",
+                    "enum": [
+                      "heavy_slab",
+                      "light_radiant",
+                      "baseboard",
+                      "fan_coil"
+                    ]
+                  },
+                  "flooring": {
+                    "description": "finished floor surface over a radiant emitter",
+                    "type": "string",
+                    "enum": [
+                      "hardwood",
+                      "tile",
+                      "carpet",
+                      "none"
+                    ]
+                  },
+                  "schedule_owner": {
+                    "description": "which system owns setpoint schedules",
+                    "type": "string",
+                    "enum": [
+                      "observe_only",
+                      "native",
+                      "thermite"
+                    ]
+                  },
+                  "hard_min": {
+                    "description": "freeze protection floor setpoint clamp in display degrees",
+                    "type": "number"
+                  },
+                  "hard_max": {
+                    "description": "upper setpoint clamp in display degrees",
+                    "type": "number"
+                  },
+                  "hard_floor_max": {
+                    "description": "maximum floor surface temperature clamp in display degrees (e.g. 80 for hardwood)",
+                    "type": "number"
+                  },
+                  "building": {
+                    "description": "optional building key override; normally derived from the room's Building ancestor or gateway id",
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false

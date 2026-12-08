@@ -431,6 +431,21 @@ class House:
     def room_label(self, room: str) -> str:
         return inventory.room_label(self.data, room)
 
+    def building_of(self, room: str) -> str | None:
+        """The enclosing Building/House room id for `room` via `rooms.<id>.in`, or None."""
+        seen: set[str] = set()
+        current: str | None = room
+        while isinstance(current, str) and current not in seen:
+            seen.add(current)
+            entry = self.rooms.get(current)
+            if not isinstance(entry, dict):
+                return None
+            if entry.get("tag") in ("Building", "House"):
+                return current
+            parent = entry.get("in")
+            current = parent if isinstance(parent, str) else None
+        return None
+
 
 def uses(device: dict, phase: str, name: str) -> bool:
     """Whether the device lists integration `name` under controls.<phase>."""

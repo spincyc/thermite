@@ -201,6 +201,19 @@ class NuheatConfig(TypedDict, total=False):
     step: int
 
 
+class TekmarCloudConfig(TypedDict, total=False):
+    address: str
+    scale: Literal["F", "C"]
+    step: int | float
+    emitter: Literal["heavy_slab", "light_radiant", "baseboard", "fan_coil"]
+    flooring: Literal["hardwood", "tile", "carpet", "none"]
+    schedule_owner: Literal["observe_only", "native", "thermite"]
+    hard_min: int | float
+    hard_max: int | float
+    hard_floor_max: int | float
+    building: str
+
+
 class VrroomConfig(TypedDict, total=False):
     mode: Literal["splitter", "matrix"]
 
@@ -235,6 +248,7 @@ class DeviceConfig(TypedDict, total=False):
     ir: Infrared
     bk808_cec: Cec
     nuheat_http: NuheatConfig
+    tekmar_cloud: TekmarCloudConfig
     yoke_ywp: YokeYwpConfig
 
 

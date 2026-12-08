@@ -19,6 +19,7 @@
 const View = require("./view");
 const Topology = require("./topology");
 const Access = require("./administration");
+const ClimateScreen = require("./climate-screen");
 const Navigation = require("../../web/remote/navigation");
 
 const TOAST_MS = 1900;
@@ -132,6 +133,23 @@ function create(options) {
     if (alerts && typeof alerts.setActive === "function") alerts.setActive(!stopped && ui.ready && ui.screen === "home");
   }
 
+  // Dedicated Climate screen session: active only while Climate is shown.
+  const climateSession = options.climateSession || null;
+  const climateState = { presetIdx: 0, holdIdx: 0, schedBuilding: null };
+  let climateRunning = false;
+  function syncClimate() {
+    if (!climateSession) return;
+    const wanted = !stopped && ui.ready && ui.screen === "climate";
+    if (wanted === climateRunning) return;
+    climateRunning = wanted;
+    if (wanted) {
+      climateSession.setActive(true);
+      climateSession.start().then(changed).catch(() => {});
+    } else {
+      climateSession.setActive(false);
+    }
+  }
+
   // Listen's sessions read the speakers, and Music Assistant's stream is
   // held, only while a room list can show what they play.
   function syncListen() {
@@ -166,7 +184,7 @@ function create(options) {
   function context() {
     return {
       session: session, Session: Session, Remote: options.Remote, layouts: options.layouts, house: options.house,
-      Pairing: Pairing, hints: hints, ui: ui, access, alerts, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
+      Pairing: Pairing, hints: hints, ui: ui, access, alerts, climateSession, climateState, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
       now: now(), still: ui.still, animate: undefined
     };
   }
@@ -196,6 +214,14 @@ function create(options) {
     session.subscribe(onSession);
     if (listen) listen.subscribe(onListen);
     if (alerts && typeof alerts.subscribe === "function") alerts.subscribe(changed);
+    if (climateSession && typeof climateSession.subscribe === "function") {
+      climateSession.subscribe((event) => {
+        if (!event) return;
+        if (event.type === "toast") return toast(event.title, event.body, event.tone);
+        if (event.type === "announce") ui.announce = event.message;
+        changed();
+      });
+    }
     timers.tick = (options.setInterval || setInterval)(() => {
       const nextClock = clock();
       let dirty = false;
@@ -222,6 +248,7 @@ function create(options) {
         syncLocks();
         syncListen();
         syncAlerts();
+        syncClimate();
         if (ui.screen === "cameras") openCameras();
         if (ui.screen === "topology") openTopology();
         if (ui.screen === "system") system.backend?.open().then(changed);
@@ -248,6 +275,8 @@ function create(options) {
     if (topology.backend) topology.backend.stop();
     if (day.backend) day.backend.stop();
     if (alerts && typeof alerts.setActive === "function") alerts.setActive(false);
+    if (climateSession) climateSession.stop();
+    climateRunning = false;
     syncListen();
     if (listen) listen.stop();
     system.backend?.close();
@@ -306,6 +335,8 @@ function create(options) {
       if (cameras.backend) cameras.backend.stop();
       if (day.backend) day.backend.stop();
       if (alerts && typeof alerts.setActive === "function") alerts.setActive(false);
+      if (climateSession) climateSession.setActive(false);
+      climateRunning = false;
       music.typed = null;
       system.backend?.close(); system.expanded = false; system.link = null;
       access.cancel(); access.state.users = []; access.state.policy = null;
@@ -807,6 +838,7 @@ function create(options) {
     syncLocks();
     syncListen();
     syncAlerts();
+    syncClimate();
     if (name === "pairing") openPairing();
     if (name === "cameras") openCameras();
     if (name === "topology") openTopology();
@@ -850,6 +882,15 @@ function create(options) {
   // ---- the controls ----------------------------------------------------
 
   function activate(hit) {
+    if ((ui.screen === "climate" || ui.overlay?.kind?.startsWith("climate-")) && hit.kind && hit.kind.startsWith("climate-")) {
+      const res = ClimateScreen.handleHit(hit, context());
+      if (res && res.handled) {
+        if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
+        else if (res.closeSheet) closeSheet();
+        else if (res.changed) changed();
+      }
+      return;
+    }
     // A page switch can outrun a terminal redraw. Old control hit boxes must
     // not operate a device once its page has been left.
     if (["bubble", "key", "volume-mode", "control", "input", "all-off", "room-lock", "lock-menu", "simulate-matrix", "simulate-external", "scroll-bubbles", "climate-step", "climate-mode"].includes(hit.kind)
@@ -1364,6 +1405,20 @@ function create(options) {
       return;
     }
     if (["music-library", "music-group"].includes(ui.overlay.kind) || ui.overlay.kind === "info" && listening()) return listenSheetKey(ch, key);
+    if (ui.overlay.kind.startsWith("climate-")) {
+      if (name === "escape") return closeSheet();
+      if (name === "pageup" || name === "pagedown") return pageScroll(name === "pageup" ? -1 : 1);
+      const token = ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name;
+      const res = ClimateScreen.handleKey(token, context());
+      if (res && res.handled) {
+        if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
+        else if (res.closeSheet) closeSheet();
+        else if (res.changed) changed();
+        return;
+      }
+      if (name === "up" || name === "down") scroll("sheet:" + ui.overlay.kind, name === "up" ? -1 : 1);
+      return;
+    }
     if (name === "escape") {
       closeSheet();
       return;
@@ -1600,7 +1655,28 @@ function create(options) {
     if (ch === "?") return openSheet("help");
     if (ui.screen === "pairing") return pairingKey(ch, keyEvent);
     if (ui.screen === "remote") return remoteKey(ch, keyEvent);
+    if (ui.screen === "climate") return climateKey(ch, keyEvent);
     return pageKey(ch, keyEvent);
+  }
+
+  function climateKey(ch, event) {
+    const name = event.name;
+    if (name === "escape") return setScreen("home");
+    if (name === "pageup" || name === "pagedown") return pageScroll(name === "pageup" ? -1 : 1);
+    if (ch === "t" || ch === "T") return toggleTheme();
+    if (ch === "a" || ch === "A") return toggleStill();
+    const token = ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name;
+    const res = ClimateScreen.handleKey(token, context());
+    if (res && res.handled) {
+      if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
+      else if (res.closeSheet) closeSheet();
+      else if (res.changed) changed();
+      return;
+    }
+    if (name === "enter" || name === "space") {
+      const hit = focusedHit();
+      if (hit) activate(hit);
+    }
   }
 
   // Typing into the library's search field while it has the focus: a
@@ -1644,6 +1720,7 @@ function create(options) {
       if (["up", "down", "left", "right"].includes(name)) return moveControl(name === "up" || name === "left" ? -1 : 1);
       if (name === "enter" || name === "space") { const hit = focusedHit(); if (hit) activate(hit); }
       if (ch === "h" || ch === "H") return openSheet("day");
+      if (ch === "c" || ch === "C") return setScreen("climate");
       if (ch === "y" || ch === "Y") return session.toggleMode();
     } else if (ui.screen === "cameras") {
       if (["up", "down", "left", "right"].includes(name)) return stepCamera(name === "up" || name === "left" ? -1 : 1);

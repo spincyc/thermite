@@ -46,7 +46,19 @@
     invalid_command: "thermite did not accept that command.", music_failed: "Music Assistant could not do that. Try again in a moment.",
     music_unavailable: "Music Assistant is not answering yet. It may be starting.",
     music_unclaimed: "Music Assistant belongs to someone else: reset it so thermite can claim it.",
-    tidal_not_started: "No TIDAL sign-in is under way."
+    tidal_not_started: "No TIDAL sign-in is under way.",
+    climate_forbidden: "Sign in with an account that can control climate.",
+    climate_unavailable: "Climate control is unavailable right now. Try again in a moment.",
+    climate_not_configured: "This thermite host has no climate devices.",
+    climate_limit_clamped: "That temperature is outside this zone’s safety limits.",
+    invalid_preset: "Check the preset name, scope and zone targets.",
+    invalid_schedule: "Check the schedule days, times and presets.",
+    invalid_event: "Check the event dates, preset and pre-heat hours.",
+    zone_locked: "This zone is locked and cannot be changed right now.",
+    unknown_zone: "thermite does not know that climate zone.",
+    unknown_building: "thermite does not know that building.",
+    unknown_preset: "thermite does not know that climate preset.",
+    unknown_event: "thermite does not know that climate event."
   };
   // The gateway sends a stream frame at least this often: a heartbeat,
   // {"type":"heartbeat"}, while it has nothing else (oh_identity.streams.HEARTBEAT).
@@ -100,8 +112,13 @@
     const theme = target.searchParams.get("theme"); if (["dark", "light"].includes(theme)) safe.set("theme", theme);
     return path + (safe.size ? "?" + safe.toString() : "");
   }
-  // Everyone controls unlocked rooms; accounts add camera media; administrators manage the site.
-  const PERMISSIONS = ["site.read", "room.control", "camera.view", "settings.manage", "users.manage", "pairing.manage"];
+  // Everyone reads the site and controls unlocked rooms; climate is read-only for LAN Guests;
+  // accounts add camera media and climate control; administrators manage the site.
+  const PERMISSIONS = [
+    "site.read", "room.control", "climate.read",
+    "camera.view", "climate.control",
+    "settings.manage", "users.manage", "pairing.manage", "climate.manage"
+  ];
   // An https: origin and nothing more, or null.
   function secureOrigin(value) {
     let url; try { url = new URL(value); } catch (_) { return null; }

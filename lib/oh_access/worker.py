@@ -15,6 +15,7 @@ LOG = logging.getLogger(__name__)
 # At most one reconnect warning per interval; suppressed ones are counted.
 WARN_EVERY = 300
 PRUNE_EVERY = 24 * 60 * 60
+CLIMATE_EVERY = 15
 #: Seconds from a stop request within which the worker has joined its
 #: threads: inside the access units' TimeoutStopSec (30), with room for the
 #: rest of its shutdown.
@@ -422,11 +423,14 @@ def run(config_path, *, stop=None, interval=5, wall_clock=None):
         for room in rooms_by_item.get(item, ()):
             worker.notify(room)
     cache.on_change = changed
+    from oh_climate.scheduler import ClimateSchedulerWorker
+    climate_scheduler = ClimateSchedulerWorker(adapter, tz_name=config["timezone"], wall_clock=wall_clock)
     supervise(worker, adapter, config, locks=locks, store=store, telemetry=telemetry, cache=cache, stop=stop,
-              interval=interval)
+              interval=interval, climate_scheduler=climate_scheduler)
 
 
-def supervise(worker, adapter, config, *, locks, store, telemetry, cache, stop=None, interval=5):
+def supervise(worker, adapter, config, *, locks, store, telemetry, cache, stop=None, interval=5,
+              climate_scheduler=None):
     """Run a built worker until it is asked to stop: under the worker lease,
     with the native feed observed into cache and the music thread
     (music_running), each stopped and joined within STOP_SECONDS of the
@@ -475,11 +479,16 @@ def supervise(worker, adapter, config, *, locks, store, telemetry, cache, stop=N
                                left=shutdown.left):
                 textfile = metrics.start(metrics.WORKER, metrics.WORKER_FILE)
                 pruned = None
+                climate_at = None
                 while not shutdown.requested and not stop.is_set():
                     if pruned is None or time.monotonic() - pruned >= PRUNE_EVERY:
                         pruned = time.monotonic()
                         maintain(store)
                     telemetry.stepped(worker.step())
+                    if climate_scheduler is not None and (
+                            climate_at is None or time.monotonic() - climate_at >= CLIMATE_EVERY):
+                        climate_at = time.monotonic()
+                        step_climate(climate_scheduler)
                     if not shutdown.requested and not stop.is_set():
                         worker.wait(min(5, interval))
                 # The step has ended: the observer stops while the music thread is joined.
@@ -540,10 +549,23 @@ def music_running(state, music, stop, *, start=True, left=lambda: MUSIC_STOP):
 def maintain(store):
     """Daily housekeeping never stops enforcement."""
     try:
-        store.prune(datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        store.prune(now)
+        from datetime import timedelta
+        from oh_identity.models import ClimateBoundaryReceipt
+        ClimateBoundaryReceipt.objects.filter(updated_at__lt=now - timedelta(days=7)).delete()
     except Exception as error:
         LOG.warning("Identity housekeeping failed (%s); retrying tomorrow.", type(error).__name__)
         metrics.policy_error("housekeeping")
+
+
+def step_climate(climate_scheduler):
+    """Run one bounded climate scheduler pass; failures never stop room policy."""
+    try:
+        climate_scheduler.step()
+    except Exception as error:
+        LOG.warning("Climate scheduler pass failed (%s); retrying.", type(error).__name__)
+        metrics.policy_error("step")
 
 
 def cache_items(fields):

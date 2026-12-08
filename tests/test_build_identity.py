@@ -43,7 +43,7 @@ class Build(unittest.TestCase):
 
     def test_every_generated_page_carries_the_one_build(self):
         pages = [name for name in remote.FILES if name.endswith(".html")]
-        self.assertEqual(len(pages), 10)
+        self.assertEqual(len(pages), 11)
         self.assertRegex(self.build, r"\A[0-9a-f]{16}\Z")
         for name in pages:
             page = self.files[path(name)].decode()

@@ -450,11 +450,11 @@ const session = ctx.RemoteSession.create({ backend, house, store: ctx.RemoteSess
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(Number(session.climateOf("example_west_floor").setpoint), before + 100);
 
-  // AV-only room in TUI draws NO Climate heading or climate hits.
+  // AV-only room in TUI draws NO Climate heading or climate hits in the remote body.
   session.selectRoom("example_east");
   const eastFrame = ctrl.frame(120, 40);
-  const eastText = eastFrame.grid.rows.map((r) => r.map((c) => c.ch).join("")).join("\n");
-  assert.ok(!eastText.includes("Climate"), "AV-only room has no Climate section in TUI");
+  const eastBodyText = eastFrame.grid.rows.slice(1).map((r) => r.map((c) => c.ch).join("")).join("\n");
+  assert.ok(!eastBodyText.includes("Climate"), "AV-only room has no Climate section in TUI");
   assert.ok(!eastFrame.focusables.some((h) => String(h.key).startsWith("climate-")));
   ctrl.stop();
   process.stdout.write(JSON.stringify({ ok: true }));

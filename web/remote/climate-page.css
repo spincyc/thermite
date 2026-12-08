@@ -1,0 +1,1323 @@
+/*
+ * Dedicated Climate page visual system: calm metalworking-bowl surfaces,
+ * burnished copper heat accents, pure --th-* custom properties + color-mix()
+ * for full dark, light, WCAG AAA contrast, and custom palette parity.
+ */
+
+:root {
+  --cl-surface: color-mix(in srgb, var(--th-surface) 84%, var(--th-bg));
+  --cl-card: var(--th-surface);
+  --cl-raised: var(--th-raised);
+  --cl-well: color-mix(in srgb, var(--th-surface) 60%, var(--th-bg));
+  --cl-heat-soft: color-mix(in srgb, var(--th-flame) 14%, var(--th-surface));
+  --cl-cool-soft: color-mix(in srgb, var(--th-info) 14%, var(--th-surface));
+  --cl-ok-soft: color-mix(in srgb, var(--th-ok) 14%, var(--th-surface));
+  --cl-warn-soft: color-mix(in srgb, var(--th-busy) 14%, var(--th-surface));
+  --cl-bad-soft: color-mix(in srgb, var(--th-bad) 14%, var(--th-surface));
+  --cl-accent-soft: color-mix(in srgb, var(--th-accent) 16%, var(--th-surface));
+  --cl-radius: 12px;
+  --cl-radius-sm: 9px;
+  --cl-radius-pill: 999px;
+  --cl-tap: 44px;
+}
+
+.climate-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.climate-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.climate-page {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  min-width: 0;
+  color: var(--th-text);
+}
+
+.climate-page *,
+.climate-page *::before,
+.climate-page *::after {
+  box-sizing: border-box;
+}
+
+.climate-page [hidden] {
+  display: none !important;
+}
+
+.climate-page h1,
+.climate-page h2,
+.climate-page h3,
+.climate-page p {
+  margin: 0;
+}
+
+.climate-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* ---- Header & Bar Lending ------------------------------------------------ */
+
+.climate-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.climate-header__lead {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.climate-header .climate-bar-title {
+  display: none;
+}
+
+.thermite-title .climate-bar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--th-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.climate-header h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.climate-estate-strip {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--th-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* ---- Notices ------------------------------------------------------------- */
+
+.climate-notice {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+  color: var(--th-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.climate-notice--readonly {
+  border-color: color-mix(in srgb, var(--th-info) 45%, var(--th-line));
+  background: var(--cl-cool-soft);
+  color: var(--th-text);
+}
+
+.climate-notice--alert {
+  border-color: var(--th-bad);
+  background: var(--cl-bad-soft);
+  color: var(--th-bad);
+}
+
+/* ---- Buttons & Form Controls --------------------------------------------- */
+
+.climate-btn,
+.climate-pill-btn,
+.climate-tab,
+.climate-step-btn,
+.climate-hold-btn,
+.climate-mode-btn,
+.climate-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--cl-tap);
+  min-height: var(--cl-tap);
+  padding: 8px 14px;
+  border: 1px solid var(--th-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-raised);
+  color: var(--th-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.climate-btn:hover:not(:disabled),
+.climate-pill-btn:hover:not(:disabled),
+.climate-tab:hover:not(:disabled),
+.climate-step-btn:hover:not(:disabled),
+.climate-hold-btn:hover:not(:disabled),
+.climate-mode-btn:hover:not(:disabled),
+.climate-icon-btn:hover:not(:disabled) {
+  border-color: var(--th-accent);
+}
+
+.climate-btn:disabled,
+.climate-pill-btn:disabled,
+.climate-step-btn:disabled,
+.climate-hold-btn:disabled,
+.climate-mode-btn:disabled,
+.climate-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.climate-btn--primary {
+  background: var(--th-accent);
+  color: var(--th-accent-ink);
+  border-color: var(--th-accent);
+}
+
+.climate-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--th-accent) 88%, var(--th-core));
+}
+
+.climate-btn--danger {
+  border-color: color-mix(in srgb, var(--th-bad) 60%, var(--th-line));
+  color: var(--th-bad);
+  background: var(--cl-bad-soft);
+}
+
+.climate-btn--ghost {
+  background: var(--cl-card);
+}
+
+.climate-icon-btn {
+  width: var(--cl-tap);
+  height: var(--cl-tap);
+  padding: 0;
+  border-radius: var(--cl-radius-pill);
+  background: transparent;
+}
+
+.climate-page select,
+.climate-page input[type="text"],
+.climate-page input[type="number"],
+.climate-page input[type="time"],
+.climate-page input[type="datetime-local"] {
+  min-height: var(--cl-tap);
+  min-width: var(--cl-tap);
+  padding: 8px 10px;
+  border: 1px solid var(--th-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--th-bg);
+  color: var(--th-text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+}
+
+.climate-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: var(--cl-tap);
+  min-height: var(--cl-tap);
+  padding: 4px 10px;
+  border: 1px solid var(--th-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-well);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ---- Top Filter / Preset / Tab Strips with data-more Cues ---------------- */
+
+.climate-controls-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.climate-strip-wrap {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  scrollbar-width: thin;
+  scrollbar-color: var(--th-line) transparent;
+}
+
+.climate-strip-wrap[data-more="right"],
+.climate-strip-wrap[data-more="both"] {
+  box-shadow: inset -18px 0 14px -14px var(--th-accent);
+}
+
+.climate-strip-wrap[data-more="left"],
+.climate-strip-wrap[data-more="both"] {
+  box-shadow: inset 18px 0 14px -14px var(--th-accent);
+}
+
+.climate-strip-wrap[data-more="both"] {
+  box-shadow: inset 18px 0 14px -14px var(--th-accent), inset -18px 0 14px -14px var(--th-accent);
+}
+
+.climate-pills,
+.climate-quick-presets,
+.climate-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: max-content;
+  padding: 2px 0;
+}
+
+.climate-pill-btn {
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-card);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-pill-btn[aria-pressed="true"] {
+  background: var(--cl-accent-soft);
+  border-color: var(--th-accent);
+  color: var(--th-text);
+}
+
+.climate-pill-btn__meta {
+  color: var(--th-muted);
+  font-weight: 450;
+}
+
+.climate-pill-btn--preset {
+  background: var(--cl-well);
+  font-size: 12px;
+}
+
+.climate-pill-btn--preset.is-active {
+  border-color: var(--th-accent);
+  background: var(--cl-accent-soft);
+}
+
+.climate-tabs {
+  border-bottom: 1px solid var(--th-line);
+  width: 100%;
+  gap: 4px;
+}
+
+.climate-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--cl-radius-sm) var(--cl-radius-sm) 0 0;
+  background: transparent;
+  color: var(--th-muted);
+  white-space: nowrap;
+}
+
+.climate-tab[aria-selected="true"] {
+  color: var(--th-accent);
+  border-bottom-color: var(--th-accent);
+  background: color-mix(in srgb, var(--th-accent) 8%, transparent);
+}
+
+/* ---- Zones View (2-column desktop, 1-column + dialog phone) -------------- */
+
+.climate-zones-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.climate-zone-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.climate-detail-pane {
+  display: none;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .climate-zones-layout {
+    grid-template-columns: minmax(320px, 1.35fr) minmax(360px, 1fr);
+  }
+
+  .climate-detail-pane {
+    display: block;
+    position: sticky;
+    top: 16px;
+    padding: 18px;
+    border-radius: var(--cl-radius);
+    border: 1px solid var(--th-line);
+    background: var(--cl-card);
+  }
+}
+
+.climate-building-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px 2px;
+  border-bottom: 1px solid var(--th-line);
+}
+
+.climate-building-heading h2 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--th-muted);
+}
+
+.climate-building-heading__meta {
+  font-size: 12px;
+  color: var(--th-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Zone Card ----------------------------------------------------------- */
+
+.climate-zone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+  min-width: 0;
+}
+
+.climate-zone-card.is-selected {
+  border-color: var(--th-accent);
+  background: color-mix(in srgb, var(--th-accent) 6%, var(--cl-card));
+}
+
+.climate-zone-card[data-tone="heat"] {
+  border-color: color-mix(in srgb, var(--th-flame) 55%, var(--th-line));
+}
+
+.climate-zone-card[data-tone="bad"] {
+  border-color: var(--th-bad);
+}
+
+.climate-zone-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.climate-zone-card__title-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: var(--cl-tap);
+  min-height: var(--cl-tap);
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border: 0;
+  border-radius: var(--cl-radius-sm);
+  background: transparent;
+  color: var(--th-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.climate-zone-card__title-btn:hover {
+  color: var(--th-accent);
+}
+
+.climate-zone-card__name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.climate-zone-card__sub {
+  font-size: 11px;
+  color: var(--th-muted);
+}
+
+.climate-why-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--cl-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--th-line);
+  background: var(--cl-well);
+  color: var(--th-muted);
+  white-space: nowrap;
+}
+
+.climate-why-pill[data-tone="heat"] {
+  background: var(--cl-heat-soft);
+  border-color: var(--th-flame);
+  color: var(--th-accent);
+}
+
+.climate-why-pill[data-tone="cool"] {
+  background: var(--cl-cool-soft);
+  border-color: var(--th-info);
+  color: var(--th-info);
+}
+
+.climate-why-pill[data-tone="ok"] {
+  background: var(--cl-ok-soft);
+  border-color: color-mix(in srgb, var(--th-ok) 55%, var(--th-line));
+  color: var(--th-ok);
+}
+
+.climate-why-pill[data-tone="warn"] {
+  background: var(--cl-warn-soft);
+  border-color: var(--th-busy);
+  color: var(--th-busy);
+}
+
+.climate-why-pill[data-tone="bad"] {
+  background: var(--cl-bad-soft);
+  border-color: var(--th-bad);
+  color: var(--th-bad);
+}
+
+.climate-card-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.climate-card-banner {
+  padding: 7px 10px;
+  border-radius: var(--cl-radius-sm);
+  font-size: 12px;
+  line-height: 1.4;
+  border: 1px solid var(--th-line);
+}
+
+.climate-card-banner--warn {
+  background: var(--cl-warn-soft);
+  border-color: var(--th-busy);
+  color: var(--th-busy);
+}
+
+.climate-card-banner--bad {
+  background: var(--cl-bad-soft);
+  border-color: var(--th-bad);
+  color: var(--th-bad);
+}
+
+.climate-zone-card__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.climate-temps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 112px;
+}
+
+.climate-temps__air {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-temps__meta {
+  font-size: 12px;
+  color: var(--th-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.climate-step-btn {
+  width: var(--cl-tap);
+  height: var(--cl-tap);
+  padding: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.climate-stepper__val {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 62px;
+}
+
+.climate-stepper__label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--th-muted);
+}
+
+.climate-stepper__num {
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-sparkline-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.climate-sparkline-svg {
+  width: 100%;
+  height: 30px;
+  display: block;
+}
+
+.climate-hold-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--th-line) 70%, transparent);
+}
+
+.climate-hold-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+  background: var(--cl-well);
+}
+
+.climate-hold-btn.is-active {
+  border-color: var(--th-busy);
+  background: var(--cl-warn-soft);
+  color: var(--th-busy);
+}
+
+.climate-hold-btn--resume {
+  border-color: var(--th-accent);
+  color: var(--th-accent);
+}
+
+/* ---- Detail View (Sticky Pane & Phone Dialog) ---------------------------- */
+
+.climate-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.climate-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.climate-detail__head h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.climate-detail__sub {
+  font-size: 12px;
+  color: var(--th-muted);
+  margin-top: 2px;
+}
+
+.climate-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--th-line);
+}
+
+.climate-detail-section h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--th-muted);
+}
+
+.climate-modes-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.climate-mode-btn {
+  flex: 1 1 72px;
+  text-transform: capitalize;
+}
+
+.climate-mode-btn.is-active {
+  background: var(--th-accent);
+  color: var(--th-accent-ink);
+  border-color: var(--th-accent);
+}
+
+.climate-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.climate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--th-muted);
+  min-width: 0;
+}
+
+.climate-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-facts dt {
+  color: var(--th-muted);
+  font-size: 11px;
+}
+
+.climate-facts dd {
+  margin: 2px 0 0;
+  font-weight: 550;
+}
+
+/* ---- Pure-SVG Charts ----------------------------------------------------- */
+
+.climate-chart-card {
+  padding: 12px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-well);
+}
+
+.climate-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--th-muted);
+}
+
+.climate-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.climate-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.climate-swatch--air { background: var(--th-accent); }
+.climate-swatch--floor { background: var(--th-busy); }
+.climate-swatch--target { background: var(--th-text); }
+.climate-swatch--outdoor { background: var(--th-info); }
+.climate-swatch--call { background: var(--th-flame); height: 8px; }
+.climate-swatch--z0 { background: var(--th-accent); }
+.climate-swatch--z1 { background: var(--th-ok); }
+.climate-swatch--z2 { background: var(--th-info); }
+.climate-swatch--z3 { background: var(--th-busy); }
+.climate-swatch--z4 { background: var(--th-hue-5); }
+.climate-swatch--z5 { background: var(--th-glow); }
+.climate-swatch--z6 { background: var(--th-hue-3); }
+
+.climate-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.climate-svg__grid {
+  stroke: var(--th-line);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.climate-svg__axis {
+  stroke: var(--th-line);
+  stroke-width: 1;
+}
+
+.climate-svg__label {
+  fill: var(--th-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-svg__air {
+  fill: none;
+  stroke: var(--th-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.climate-svg__floor {
+  fill: none;
+  stroke: var(--th-busy);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 2;
+  stroke-linecap: round;
+}
+
+.climate-svg__target {
+  fill: none;
+  stroke: var(--th-text);
+  stroke-width: 1.4;
+  stroke-dasharray: 2 2;
+  opacity: 0.72;
+}
+
+.climate-svg__outdoor {
+  fill: none;
+  stroke: var(--th-info);
+  stroke-width: 1.5;
+  opacity: 0.78;
+}
+
+.climate-svg__call {
+  fill: color-mix(in srgb, var(--th-flame) 28%, transparent);
+}
+
+.climate-svg__spark-dot {
+  fill: var(--th-accent);
+}
+
+.climate-svg__series-0 { fill: none; stroke: var(--th-accent); stroke-width: 2; }
+.climate-svg__series-1 { fill: none; stroke: var(--th-ok); stroke-width: 2; }
+.climate-svg__series-2 { fill: none; stroke: var(--th-info); stroke-width: 2; }
+.climate-svg__series-3 { fill: none; stroke: var(--th-busy); stroke-width: 2; }
+.climate-svg__series-4 { fill: none; stroke: var(--th-hue-5); stroke-width: 2; }
+.climate-svg__series-5 { fill: none; stroke: var(--th-glow); stroke-width: 2; }
+.climate-svg__series-6 { fill: none; stroke: var(--th-hue-3); stroke-width: 2; }
+
+.climate-svg__curve {
+  fill: none;
+  stroke: var(--th-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.climate-svg__curve-limit {
+  stroke: var(--th-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.climate-svg__op-dot {
+  fill: var(--th-flame);
+  stroke: var(--th-bg);
+  stroke-width: 2;
+}
+
+.climate-svg__op-guide {
+  stroke: var(--th-flame);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.climate-meter-svg {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+.climate-meter-svg__track {
+  fill: var(--cl-well);
+  stroke: var(--th-line);
+  stroke-width: 0.8;
+}
+
+.climate-meter-svg__fill {
+  fill: var(--th-accent);
+}
+
+.climate-meter-svg__fill--heat {
+  fill: var(--th-flame);
+}
+
+.climate-meter-svg__fill--ok {
+  fill: var(--th-ok);
+}
+
+/* ---- Presets & Schedule View --------------------------------------------- */
+
+.climate-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.climate-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.climate-section-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.climate-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.climate-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+}
+
+.climate-preset-card.is-active {
+  border-color: var(--th-accent);
+  background: var(--cl-accent-soft);
+}
+
+.climate-preset-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.climate-preset-card__meta {
+  font-size: 12px;
+  color: var(--th-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-preset-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.climate-gantt-wrap {
+  display: none;
+  padding: 14px;
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+  margin-bottom: 14px;
+}
+
+@media (min-width: 820px) {
+  .climate-gantt-wrap {
+    display: block;
+  }
+}
+
+.climate-gantt__hatch {
+  stroke: var(--th-flame);
+  stroke-width: 1.5;
+  opacity: 0.65;
+}
+
+.climate-gantt__block {
+  stroke: var(--th-line);
+  stroke-width: 1;
+}
+
+.climate-gantt__block[data-tone="warm"] {
+  fill: color-mix(in srgb, var(--th-flame) 32%, var(--th-surface));
+}
+
+.climate-gantt__block[data-tone="mild"] {
+  fill: color-mix(in srgb, var(--th-accent) 24%, var(--th-surface));
+}
+
+.climate-gantt__block[data-tone="cool"] {
+  fill: color-mix(in srgb, var(--th-info) 24%, var(--th-surface));
+}
+
+.climate-gantt__block[data-tone="setback"] {
+  fill: color-mix(in srgb, var(--th-metal-shade) 35%, var(--th-surface));
+}
+
+.climate-gantt__preheat {
+  fill: url(#climate-preheat-hatch);
+  stroke: var(--th-flame);
+  stroke-width: 0.8;
+}
+
+.climate-gantt__text {
+  fill: var(--th-text);
+  font-size: 10px;
+  font-weight: 550;
+}
+
+.climate-schedule-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.climate-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+}
+
+.climate-rule-card__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.climate-rule-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--th-line);
+  background: var(--cl-well);
+  margin-top: 12px;
+}
+
+.climate-events-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.climate-event-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+}
+
+.climate-event-card__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--th-accent);
+  font-weight: 550;
+}
+
+/* ---- Plant View ---------------------------------------------------------- */
+
+.climate-plant-building {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+}
+
+.climate-plant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.climate-plant-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-well);
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-plant-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.climate-plant-tile__nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-size: 12px;
+  color: var(--th-muted);
+}
+
+.climate-plant-tile__nums strong {
+  color: var(--th-text);
+}
+
+/* ---- History View -------------------------------------------------------- */
+
+.climate-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-card);
+}
+
+.climate-table-scroll[data-more="right"],
+.climate-table-scroll[data-more="both"] {
+  box-shadow: inset -18px 0 14px -14px var(--th-accent);
+}
+
+.climate-table-scroll[data-more="left"],
+.climate-table-scroll[data-more="both"] {
+  box-shadow: inset 18px 0 14px -14px var(--th-accent);
+}
+
+.climate-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 560px;
+}
+
+.climate-table th,
+.climate-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--th-line);
+  white-space: nowrap;
+}
+
+.climate-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--th-muted);
+  background: var(--cl-well);
+}
+
+/* ---- Dialogs (z-index > 30 above .thermite-shell) ------------------------ */
+
+.climate-dialog {
+  position: fixed;
+  z-index: 60;
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--th-line);
+  border-radius: 16px;
+  background: var(--th-surface);
+  color: var(--th-text);
+  overflow: hidden;
+}
+
+.climate-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.climate-dialog::backdrop {
+  background: color-mix(in srgb, var(--th-bg) 76%, transparent);
+}
+
+.climate-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--th-line);
+}
+
+.climate-dialog__head h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.climate-dialog__body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.climate-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.climate-diff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-well);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+
+.climate-editor-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) repeat(3, minmax(66px, 1fr));
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--cl-well);
+}
+
+.climate-dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--th-line);
+}
+
+/* ---- Toast (z-index > 30, below narrow shell bar) ------------------------ */
+
+.climate-toast {
+  position: fixed;
+  z-index: 50;
+  left: 14px;
+  right: 14px;
+  top: calc(var(--thermite-header-height, 0px) + 8px);
+  padding: 12px 16px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--th-line);
+  background: var(--th-text);
+  color: var(--th-bg);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.climate-toast[data-tone="bad"] {
+  background: var(--th-bad);
+  color: var(--th-bg);
+  border-color: var(--th-bad);
+}
+
+@media (min-width: 820px) {
+  .climate-toast {
+    left: auto;
+    right: 24px;
+    top: auto;
+    bottom: 20px;
+    max-width: 380px;
+  }
+}
+
+/* ---- Phone Responsive Safeguards (< 820px) ------------------------------- */
+
+@media (max-width: 819px) {
+  .climate-page {
+    padding: 12px 14px 32px;
+  }
+
+  .climate-header {
+    align-items: flex-start;
+  }
+
+  .climate-policy-grid,
+  .climate-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .climate-editor-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

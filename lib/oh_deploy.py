@@ -152,8 +152,8 @@ ATV_APP = ("bin/thermite", "lib/oh_cli/__init__.py", "lib/oh_cli/apple_tv.py", "
            "lib/oh_units.py")
 #: The area's files the localhost climate helper's container runs (stdlib only).
 CLIMATE_APP = ("bin/thermite", "lib/oh_cli/__init__.py", "lib/oh_cli/climate.py", "lib/oh_climate/__init__.py",
-               "lib/oh_climate/nuheat_api.py", "lib/oh_climate/daemon.py", "lib/oh_paths.py", "lib/oh_release.py",
-               "lib/oh_ports.py", "lib/oh_service.py", "lib/oh_units.py")
+               "lib/oh_climate/nuheat_api.py", "lib/oh_climate/tekmar_api.py", "lib/oh_climate/daemon.py",
+               "lib/oh_paths.py", "lib/oh_release.py", "lib/oh_ports.py", "lib/oh_service.py", "lib/oh_units.py")
 #: Inside the helper's container.
 ATV_VENV = "/venv/pyatv"
 DIR_MODE = oh_service.SHARED_DIR

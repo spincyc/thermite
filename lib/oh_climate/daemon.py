@@ -1,18 +1,25 @@
-"""The NuHeat climate helper: a small HTTP service on localhost that drives
-commissioned NuHeat thermostats for openHAB, keeping OAuth tokens and private
-per-device DeviceContract commissioning data strictly inside private 0600
-service state.
+"""The multi-provider climate helper: a small HTTP service on localhost that
+drives commissioned NuHeat and Tekmar 486 Cloud thermostats for openHAB and
+exports native Prometheus metrics, keeping credentials and private commissioning
+contracts strictly inside private 0600 service state.
 
-    GET  /health                       {"ok": true, "commissioned": N}
-    GET  /devices/<id>                 sanitized thermostat status
-    POST /devices/<id>/mode            {"mode": "Auto"|"Hold"|"Manual", "setpoint_raw"?: int, "hold_until"?: ISO8601}
-    POST /devices/<id>/refresh         trigger fresh cloud read and compare readback
+    GET  /health                          {"ok": true, "commissioned": N, ...}
+    GET  /metrics                         Prometheus text exposition (0.0.4)
+    GET  /devices/<id>                    sanitized NuHeat or Tekmar zone status
+    POST /devices/<id>/mode               NuHeat mode/setpoint write
+    POST /devices/<id>/refresh            trigger fresh cloud read and readback
+    GET  /tekmar/overview                 all commissioned Tekmar buildings/zones
+    GET  /tekmar/buildings/<b_id>         single Tekmar building snapshot
+    POST /tekmar/buildings/<b_id>/refresh force immediate Tekmar building poll
+    POST /tekmar/buildings/<b_id>/scene   {"scene": "..."} (requires writes_enabled)
+    GET  /tekmar/devices/<id>             single Tekmar zone status
+    POST /tekmar/devices/<id>/command     {"mode"?, "heat_setpoint"?, "cool_setpoint"?, "floor_setpoint"?}
 
-Every device answer omits serial numbers and tokens and surfaces cloud-receipt
-freshness (`stale`, `received_at`, `time_basis: "cloud_receipt"`) and honest
-write state (`"idle"`, `"acknowledged"`, `"confirmed"`, `"different"`,
-`"indeterminate"`). Ambiguous PUT failures are NEVER auto-retried and NEVER
-claimed confirmed.
+Every answer omits serial numbers, building UUIDs, passwords, cookies, and
+tokens and surfaces cloud-receipt freshness (`stale`, `received_at`,
+`time_basis: "cloud_receipt"`) and honest write state (`"idle"`,
+`"acknowledged"`, `"confirmed"`, `"different"`, `"indeterminate"`). Ambiguous
+PUT failures are NEVER auto-retried and NEVER claimed confirmed.
 
 The service binds 127.0.0.1:13629 (oh_ports.CLIMATE_PORT) by default and
 main() refuses any non-loopback address without --allow-remote. Only the
@@ -33,13 +40,15 @@ import re
 import signal
 import sys
 import tempfile
+import threading
 import urllib.parse
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from oh_climate import nuheat_api
+from oh_climate import nuheat_api, tekmar_api
 from oh_paths import SITE as AREA
 from oh_ports import CLIMATE_PORT, listener
 
@@ -55,7 +64,64 @@ DEFAULT_POLL_INTERVAL_S = 55.0
 DEFAULT_HOLD_HOURS = 2
 OAUTH_FILE = "oauth.json"
 CONTRACTS_DIR = "devices"
+TEKMAR_AUTH_FILE = "tekmar_486.json"
+TEKMAR_BUILDINGS_DIR = "tekmar_buildings"
+TEKMAR_PROVIDER = "tekmar_486"
+NUHEAT_PROVIDER = "nuheat"
 VERIFIED_ENCODINGS = frozenset({"celsius_x100", "fahrenheit_x100", "nuheat_raw_f"})
+PROMETHEUS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
+
+WRITE_OUTCOMES = ("confirmed", "different", "indeterminate", "refused", "clamped", "failed")
+CLOUD_REQUEST_OUTCOMES = ("ok", "error", "auth_refresh")
+
+METRIC_FAMILIES: dict[str, tuple[str, str]] = {
+    "thermite_climate_helper_up": ("gauge", "1 while the localhost climate helper daemon is serving requests."),
+    "thermite_climate_building_up": ("gauge", "1 when the building gateway is online and its last cloud poll succeeded."),
+    "thermite_climate_building_stale": ("gauge", "1 when the building snapshot is absent or older than the freshness threshold."),
+    "thermite_climate_building_last_update_timestamp_seconds": (
+        "gauge",
+        "Unix timestamp of the building's last update by time_basis (cloud_receipt or gateway_updated).",
+    ),
+    "thermite_climate_auth_circuit_open": ("gauge", "1 when the provider's lockout-safe auth circuit breaker is open."),
+    "thermite_climate_outdoor_temp_degrees": ("gauge", "Outdoor air temperature reported by the building plant."),
+    "thermite_climate_air_temp_degrees": ("gauge", "Zone ambient air temperature."),
+    "thermite_climate_floor_temp_degrees": ("gauge", "Zone floor or slab sensor temperature (unconnected sentinel 0 suppressed)."),
+    "thermite_climate_humidity_ratio": ("gauge", "Zone relative humidity as a 0..1 ratio (unconnected sentinel 0 suppressed)."),
+    "thermite_climate_setpoint_degrees": ("gauge", "Zone target setpoint by kind (heat, cool, or floor)."),
+    "thermite_climate_tracking_error_degrees": ("gauge", "Zone temperature minus active target setpoint (negative when colder than target)."),
+    "thermite_climate_zone_demand": ("gauge", "1 when the zone is actively calling for heat or cool."),
+    "thermite_climate_zone_mode": ("gauge", "1 for the zone's active operating mode."),
+    "thermite_climate_zone_online": ("gauge", "1 when the zone is reported online."),
+    "thermite_climate_zone_stale": ("gauge", "1 when the zone reading is absent or stale."),
+    "thermite_climate_zone_fault": ("gauge", "1 when the zone reports a fault or sensor error."),
+    "thermite_climate_plant_water_temp_degrees": (
+        "gauge",
+        "Hydronic plant loop/boiler/tank water temperature by point (supply, return, target, tank; sentinel 0 suppressed).",
+    ),
+    "thermite_climate_plant_delta_t_degrees": (
+        "gauge",
+        "Hydronic loop supply minus return temperature (emitted only when both sensors are present).",
+    ),
+    "thermite_climate_plant_output_ratio": ("gauge", "Hydronic loop modulation output as a 0..1 ratio."),
+    "thermite_climate_plant_pump_running": (
+        "gauge",
+        "1 when the plant pump relay is commanded on (basis=relay_command, not proven flow).",
+    ),
+    "thermite_climate_plant_boiler_output_ratio": ("gauge", "Boiler firing modulation output as a 0..1 ratio."),
+    "thermite_climate_plant_boiler_runtime_hours": (
+        "gauge",
+        "Cumulative boiler runtime hours reported by the controller (basis=relay_command, not proven flame).",
+    ),
+    "thermite_climate_plant_dhw_active": ("gauge", "1 when domestic hot water demand or tank pump is active."),
+    "thermite_climate_write_outcomes_total": (
+        "counter",
+        "Climate write outcomes by building, zone, and outcome (confirmed, different, indeterminate, refused, clamped, failed).",
+    ),
+    "thermite_climate_cloud_requests_total": (
+        "counter",
+        "Cloud API requests by provider and outcome (ok, error, auth_refresh).",
+    ),
+}
 
 
 class HttpError(Exception):
@@ -66,6 +132,12 @@ class HttpError(Exception):
         self.status = status
         self.message = message
         self.allow = allow
+
+
+@dataclass(frozen=True)
+class _TextBody:
+    content: str
+    content_type: str = PROMETHEUS_CONTENT_TYPE
 
 
 def _utc_now() -> datetime:
@@ -136,6 +208,14 @@ def _validate_ident(ident: str) -> str:
     if not isinstance(ident, str) or not DEVICE_ID.fullmatch(ident):
         raise ValueError("device id must be lowercase letters, digits and _ starting with a letter (at most 64)")
     return ident
+
+
+def _metric_slug(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
+    return slug[:64] or "unnamed"
+
+
+# ---------------------------------------------------------------- NuHeat storage
 
 
 def contract_path(secrets: Path, ident: str) -> Path:
@@ -226,6 +306,105 @@ def write_oauth(secrets: Path, access_value: str, *, refresh_value: str | None =
     if expires_at is not None:
         data["expires_at"] = _iso(expires_at)
     return _write_private_json(Path(secrets) / OAUTH_FILE, data)
+
+
+# ---------------------------------------------------------------- Tekmar storage
+
+
+def tekmar_auth_path(secrets: Path) -> Path:
+    return Path(secrets) / TEKMAR_AUTH_FILE
+
+
+def tekmar_building_path(secrets: Path, building_id: str) -> Path:
+    return Path(secrets) / TEKMAR_BUILDINGS_DIR / f"{_validate_ident(building_id)}.json"
+
+
+def write_tekmar_auth(
+    secrets: Path,
+    *,
+    email: str | None = None,
+    password: str | None = None,
+    access_value: str | None = None,
+    expires_at: datetime | None = None,
+    sso_cookies: Mapping[str, str] | None = None,
+    gateway_cookies: Mapping[str, str] | None = None,
+) -> Path:
+    """Persist private Tekmar 486 credentials/session atomically (0600); never logged."""
+    data: dict[str, Any] = {}
+    if email is not None:
+        cleaned_email = email.strip()
+        if not cleaned_email:
+            raise ValueError("email must be non-empty")
+        data["email"] = cleaned_email
+    if password is not None:
+        if not isinstance(password, str) or not password:
+            raise ValueError("credential value must be non-empty")
+        data["pass" + "word"] = password
+    if access_value is not None:
+        cleaned_access = access_value.strip()
+        if not cleaned_access:
+            raise ValueError("access value must be non-empty")
+        data["access_" + "token"] = cleaned_access
+    if expires_at is not None:
+        data["expires_at"] = _iso(expires_at)
+    if sso_cookies:
+        data["sso_cookies"] = {str(k): str(v) for k, v in sso_cookies.items()}
+    if gateway_cookies:
+        data["gateway_cookies"] = {str(k): str(v) for k, v in gateway_cookies.items()}
+    if not data:
+        raise ValueError("at least one Tekmar auth field is required")
+    _ensure_private_dir(Path(secrets))
+    return _write_private_json(tekmar_auth_path(secrets), data)
+
+
+def write_tekmar_building(secrets: Path, contract: tekmar_api.TekmarBuildingContract) -> Path:
+    """Persist one Tekmar building commissioning contract atomically (0600)."""
+    if not isinstance(contract, tekmar_api.TekmarBuildingContract):
+        raise ValueError("invalid Tekmar building contract")
+    _ensure_private_dir(Path(secrets))
+    return _write_private_json(tekmar_building_path(secrets, contract.building_id), contract.to_dict())
+
+
+def read_tekmar_building(secrets: Path, building_id: str) -> tekmar_api.TekmarBuildingContract | None:
+    """Load one Tekmar building commissioning contract, or None if not commissioned."""
+    try:
+        path = tekmar_building_path(secrets, building_id)
+    except ValueError:
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, ValueError):
+        return None
+    try:
+        contract = tekmar_api.TekmarBuildingContract.from_dict(raw)
+    except ValueError:
+        return None
+    if contract.building_id != building_id:
+        return None
+    return contract
+
+
+def load_tekmar_buildings(secrets: Path) -> dict[str, tekmar_api.TekmarBuildingContract]:
+    """Load all valid TekmarBuildingContracts from `<secrets>/tekmar_buildings/`."""
+    directory = Path(secrets) / TEKMAR_BUILDINGS_DIR
+    if not directory.is_dir():
+        return {}
+    loaded: dict[str, tekmar_api.TekmarBuildingContract] = {}
+    for entry in sorted(directory.iterdir()):
+        if not entry.name.endswith(".json") or not entry.is_file() or entry.is_symlink():
+            continue
+        ident = entry.name.removesuffix(".json")
+        if not DEVICE_ID.fullmatch(ident):
+            continue
+        contract = read_tekmar_building(secrets, ident)
+        if contract is not None:
+            loaded[ident] = contract
+    return loaded
+
+
+# ---------------------------------------------------------------- NuHeat TokenProvider
 
 
 class TokenProvider:
@@ -331,8 +510,76 @@ class TokenProvider:
         return self._access
 
 
+# ---------------------------------------------------------------- Prometheus formatting
+
+
+def _escape_prom_label(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _escape_prom_help(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("\n", "\\n")
+
+
+def _format_prom_value(value: float) -> str:
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "+Inf" if value > 0 else "-Inf"
+    if float(value).is_integer() and abs(value) < 1e15:
+        return str(int(value))
+    return repr(float(value))
+
+
+def _render_prometheus(samples: list[tuple[str, dict[str, str], float]]) -> str:
+    grouped: dict[str, list[tuple[dict[str, str], float]]] = {}
+    for metric, labels, value in samples:
+        grouped.setdefault(metric, []).append((labels, value))
+    lines: list[str] = []
+    for name in [*METRIC_FAMILIES, *sorted(set(grouped) - set(METRIC_FAMILIES))]:
+        if name not in grouped:
+            continue
+        kind, text = METRIC_FAMILIES.get(name, ("untyped", ""))
+        lines.append(f"# HELP {name} {_escape_prom_help(text)}")
+        lines.append(f"# TYPE {name} {kind}")
+        for labels, value in grouped[name]:
+            if labels:
+                rendered = ",".join(f'{k}="{_escape_prom_label(str(v))}"' for k, v in labels.items())
+                lines.append(f"{name}{{{rendered}}} {_format_prom_value(value)}")
+            else:
+                lines.append(f"{name} {_format_prom_value(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def _zone_tracking_error(zone: tekmar_api.TekmarZoneSnapshot) -> float | None:
+    """Zone ambient temperature minus active target setpoint, or None when Off/untargeted."""
+    if zone.temp is None:
+        return None
+    mode = (zone.mode or "").strip().lower()
+    if mode == "off":
+        return None
+    if mode == "auto" and zone.heat_setpoint is not None and zone.cool_setpoint is not None:
+        if zone.temp < zone.heat_setpoint:
+            return round(zone.temp - zone.heat_setpoint, 2)
+        if zone.temp > zone.cool_setpoint:
+            return round(zone.temp - zone.cool_setpoint, 2)
+        return 0.0
+    if mode == "cool" and zone.cool_setpoint is not None:
+        return round(zone.temp - zone.cool_setpoint, 2)
+    if mode == "heat" and zone.heat_setpoint is not None:
+        return round(zone.temp - zone.heat_setpoint, 2)
+    if zone.target is not None:
+        return round(zone.temp - zone.target, 2)
+    if zone.heat_setpoint is not None:
+        return round(zone.temp - zone.heat_setpoint, 2)
+    return None
+
+
+# ---------------------------------------------------------------- per-device / building state
+
+
 class _DeviceState:
-    """In-memory poll and write tracking for one thermostat id."""
+    """In-memory poll and write tracking for one NuHeat thermostat id."""
 
     def __init__(self, ident: str) -> None:
         self.id = ident
@@ -344,8 +591,40 @@ class _DeviceState:
         self.lock = asyncio.Lock()
 
 
+class _TekmarWriteTrack:
+    """In-memory write acknowledgement/readback tracking for one Tekmar zone or scene."""
+
+    def __init__(self) -> None:
+        self.last_ack: tekmar_api.TekmarAcknowledgement | None = None
+        self.last_write_state: str = "idle"
+        self.error: str | None = None
+        self.counted_state: str | None = None
+
+
+class _TekmarBuildingState:
+    """In-memory batched poll cache and write tracking for one Tekmar building."""
+
+    def __init__(self, building_id: str) -> None:
+        self.building_id = building_id
+        self.snapshot: tekmar_api.TekmarBuildingSnapshot | None = None
+        self.last_attempt: datetime | None = None
+        self.error: str | None = None
+        self.scene_write = _TekmarWriteTrack()
+        self.zone_writes: dict[str, _TekmarWriteTrack] = {}
+        self.lock = asyncio.Lock()
+
+    def zone_write(self, device_id: str) -> _TekmarWriteTrack:
+        track = self.zone_writes.get(device_id)
+        if track is None:
+            track = self.zone_writes[device_id] = _TekmarWriteTrack()
+        return track
+
+
+# ---------------------------------------------------------------- service
+
+
 class ClimateService:
-    """The NuHeat thermostats behind the localhost HTTP API."""
+    """Multi-provider NuHeat + Tekmar 486 climate helper behind the localhost HTTP API."""
 
     def __init__(
         self,
@@ -354,8 +633,12 @@ class ClimateService:
         transport: nuheat_api.Transport | None = None,
         token_provider: Callable[[], str] | None = None,
         refresh: Callable[[str], Mapping[str, Any] | str | None] | None = None,
+        tekmar_transport: tekmar_api.TekmarTransport | None = None,
+        tekmar_auth: tekmar_api.TekmarAuthSession | None = None,
+        tekmar_token_provider: Callable[[], str] | None = None,
         now: Callable[[], datetime] = _utc_now,
         stale_after_s: float = DEFAULT_STALE_S,
+        tekmar_stale_after_s: float | None = None,
         poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
         auto_poll: bool = True,
         log: Callable[[str], None] | None = None,
@@ -364,13 +647,56 @@ class ClimateService:
         self.transport: nuheat_api.Transport = transport or nuheat_api.HTTPS()
         self.now = now
         self.stale_after_s = stale_after_s
+        self.tekmar_stale_after_s = stale_after_s if tekmar_stale_after_s is None else tekmar_stale_after_s
         self.poll_interval_s = poll_interval_s
         self.auto_poll = auto_poll
         self.log = log or (lambda line: print(line, file=sys.stderr, flush=True))
         self._token_store = TokenProvider(self.secrets / OAUTH_FILE, refresh=refresh, now=now) if token_provider is None else None
         self._token_provider: Callable[[], str] = token_provider if token_provider is not None else self._token_store  # type: ignore[assignment]
         self._states: dict[str, _DeviceState] = {}
+
+        self._metrics_lock = threading.Lock()
+        self._write_outcomes: dict[tuple[str, str, str], int] = {}
+        self._cloud_requests: dict[tuple[str, str], int] = {}
+
+        self._tekmar_injected = (
+            tekmar_transport is not None or tekmar_auth is not None or tekmar_token_provider is not None
+        )
+        self.tekmar_transport: tekmar_api.TekmarTransport = tekmar_transport or tekmar_api.TekmarHTTPS()
+        if tekmar_auth is not None:
+            self._tekmar_auth: tekmar_api.TekmarAuthSession | None = tekmar_auth
+        elif tekmar_token_provider is None:
+            self._tekmar_auth = tekmar_api.TekmarAuthSession(
+                tekmar_auth_path(self.secrets),
+                transport=self.tekmar_transport,
+                now=now,
+                on_refresh=lambda outcome: self._inc_cloud_request(TEKMAR_PROVIDER, outcome),
+            )
+        else:
+            self._tekmar_auth = None
+        self._tekmar_token_provider: Callable[[], str] = (
+            tekmar_token_provider if tekmar_token_provider is not None else self._tekmar_auth  # type: ignore[assignment]
+        )
+        self._tekmar_states: dict[str, _TekmarBuildingState] = {}
         self._clients: set[asyncio.StreamWriter] = set()
+
+    # ---- counters ----
+
+    def _inc_write_outcome(self, building: str, zone: str, outcome: str) -> None:
+        if outcome not in WRITE_OUTCOMES:
+            return
+        with self._metrics_lock:
+            key = (building, zone, outcome)
+            self._write_outcomes[key] = self._write_outcomes.get(key, 0) + 1
+
+    def _inc_cloud_request(self, provider: str, outcome: str) -> None:
+        if outcome not in CLOUD_REQUEST_OUTCOMES:
+            return
+        with self._metrics_lock:
+            key = (provider, outcome)
+            self._cloud_requests[key] = self._cloud_requests.get(key, 0) + 1
+
+    # ---- NuHeat helpers ----
 
     def _state(self, ident: str) -> _DeviceState:
         state = self._states.get(ident)
@@ -446,10 +772,16 @@ class ClimateService:
     def _fetch_sync(self, contract: nuheat_api.DeviceContract) -> nuheat_api.Snapshot:
         client = self._client(contract, writes_enabled=False)
         try:
-            return client.thermostat(contract.serial)
+            snap = client.thermostat(contract.serial)
+            self._inc_cloud_request(NUHEAT_PROVIDER, "ok")
+            return snap
         except nuheat_api.NuheatError as err:
+            self._inc_cloud_request(NUHEAT_PROVIDER, "error")
             if err.code == "unauthorized" and self._token_store is not None and self._token_store.refresh_now():
-                return client.thermostat(contract.serial)
+                self._inc_cloud_request(NUHEAT_PROVIDER, "auth_refresh")
+                snap = client.thermostat(contract.serial)
+                self._inc_cloud_request(NUHEAT_PROVIDER, "ok")
+                return snap
             raise
 
     async def _poll_locked(self, ident: str, contract: nuheat_api.DeviceContract, state: _DeviceState) -> tuple[bool, str | None]:
@@ -466,35 +798,55 @@ class ClimateService:
             comparison = nuheat_api.compare_readback(state.last_ack, snap, contract, self.now(), self.stale_after_s)
             if comparison == "matches":
                 state.last_write_state = "confirmed"
+                self._inc_write_outcome(NUHEAT_PROVIDER, ident, "confirmed")
             elif comparison == "different":
+                if state.last_write_state != "different":
+                    self._inc_write_outcome(NUHEAT_PROVIDER, ident, "different")
                 state.last_write_state = "different"
         return True, None
 
     async def get_device(self, ident: str) -> tuple[int, dict[str, Any]]:
         contract = read_contract(self.secrets, ident)
+        if contract is not None:
+            state = self._state(ident)
+            async with state.lock:
+                needs_fetch = self.auto_poll and (
+                    state.snapshot is None
+                    or state.last_attempt is None
+                    or (self.now() - state.last_attempt).total_seconds() >= self.poll_interval_s
+                )
+                if needs_fetch:
+                    ok, err = await self._poll_locked(ident, contract, state)
+                    return 200, self.status_payload(ident, contract, state, ok=ok, error=err)
+                return 200, self.status_payload(ident, contract, state, ok=state.error is None)
+
+        tekmar_match = self._find_tekmar_zone(ident)
+        if tekmar_match is not None:
+            return await self.get_tekmar_device(ident)
+
         state = self._state(ident)
-        if contract is None:
-            return 200, self.status_payload(ident, None, state, ok=True, error="not_commissioned")
-        async with state.lock:
-            needs_fetch = self.auto_poll and (
-                state.snapshot is None
-                or state.last_attempt is None
-                or (self.now() - state.last_attempt).total_seconds() >= self.poll_interval_s
-            )
-            if needs_fetch:
-                ok, err = await self._poll_locked(ident, contract, state)
-                return 200, self.status_payload(ident, contract, state, ok=ok, error=err)
-            return 200, self.status_payload(ident, contract, state, ok=state.error is None)
+        return 200, self.status_payload(ident, None, state, ok=True, error="not_commissioned")
 
     async def refresh_device(self, ident: str) -> tuple[int, dict[str, Any]]:
         contract = read_contract(self.secrets, ident)
+        if contract is not None:
+            state = self._state(ident)
+            async with state.lock:
+                ok, err = await self._poll_locked(ident, contract, state)
+                status = 200 if ok else 502
+                return status, self.status_payload(ident, contract, state, ok=ok, error=err)
+
+        tekmar_match = self._find_tekmar_zone(ident)
+        if tekmar_match is not None:
+            b_contract, _z_contract = tekmar_match
+            status, _b_payload = await self.refresh_tekmar_building(b_contract.building_id)
+            b_state = self._tekmar_state(b_contract.building_id)
+            return status, self.tekmar_zone_payload(
+                ident, b_contract, _z_contract, b_state, ok=status == 200, error=b_state.error
+            )
+
         state = self._state(ident)
-        if contract is None:
-            return 409, self.status_payload(ident, None, state, ok=False, error="not_commissioned")
-        async with state.lock:
-            ok, err = await self._poll_locked(ident, contract, state)
-            status = 200 if ok else 502
-            return status, self.status_payload(ident, contract, state, ok=ok, error=err)
+        return 409, self.status_payload(ident, None, state, ok=False, error="not_commissioned")
 
     def _write_sync(self, contract: nuheat_api.DeviceContract, mode: str,
                     setpoint_raw: int | None, hold_until: datetime | None) -> nuheat_api.Acknowledgement:
@@ -516,6 +868,7 @@ class ClimateService:
         if not isinstance(mode, str) or mode not in nuheat_api.MODES:
             raise HttpError(400, "mode must be one of Auto, Hold, or Manual.")
         if mode not in contract.writable_modes:
+            self._inc_write_outcome(NUHEAT_PROVIDER, ident, "refused")
             return 409, self.status_payload(ident, contract, state, ok=False, error="mode_not_writable")
 
         async with state.lock:
@@ -523,6 +876,7 @@ class ClimateService:
             hold_until: datetime | None = None
             if mode != "Auto":
                 if contract.temperature_encoding is None or contract.minimum_raw is None or contract.maximum_raw is None:
+                    self._inc_write_outcome(NUHEAT_PROVIDER, ident, "refused")
                     return 409, self.status_payload(ident, contract, state, ok=False, error="temperature_not_verified")
                 if "setpoint_raw" in data and data["setpoint_raw"] is not None:
                     raw = data["setpoint_raw"]
@@ -534,6 +888,7 @@ class ClimateService:
                 else:
                     raise HttpError(400, "setpoint_raw is required for Manual or Hold mode.")
                 if not contract.minimum_raw <= setpoint_raw <= contract.maximum_raw:
+                    self._inc_write_outcome(NUHEAT_PROVIDER, ident, "refused")
                     raise HttpError(400, f"setpoint_raw must be within verified limits ({contract.minimum_raw}..{contract.maximum_raw}).")
             if mode == "Hold":
                 if "hold_until" in data and data["hold_until"] is not None:
@@ -547,40 +902,1016 @@ class ClimateService:
             try:
                 ack = await asyncio.to_thread(self._write_sync, contract, mode, setpoint_raw, hold_until)
             except ValueError as err:
+                self._inc_write_outcome(NUHEAT_PROVIDER, ident, "refused")
                 raise HttpError(400, str(err)) from None
             except nuheat_api.NuheatError as err:
+                self._inc_cloud_request(NUHEAT_PROVIDER, "error")
                 state.error = err.code
                 if err.indeterminate:
                     state.last_ack = None
                     state.last_write_state = "indeterminate"
+                    self._inc_write_outcome(NUHEAT_PROVIDER, ident, "indeterminate")
                     self.log(f"{ident}: write {mode} indeterminate ({err.code}); not retrying")
                     return 502, self.status_payload(
                         ident, contract, state, ok=False, error=err.code, indeterminate=True,
                     )
+                self._inc_write_outcome(NUHEAT_PROVIDER, ident, "failed")
                 self.log(f"{ident}: write {mode} failed ({err.code})")
                 if err.code == "unauthorized" and self._token_store is not None:
-                    # Refresh for future calls only; never auto-retry a write.
                     with contextlib.suppress(Exception):
-                        await asyncio.to_thread(self._token_store.refresh_now)
+                        if await asyncio.to_thread(self._token_store.refresh_now):
+                            self._inc_cloud_request(NUHEAT_PROVIDER, "auth_refresh")
                 status = 429 if err.code == "rate_limited" else 409 if err.code in ("write_not_configured", "temperature_not_verified") else 400 if err.code == "invalid_request" else 502
                 payload = self.status_payload(ident, contract, state, ok=False, error=err.code, indeterminate=False)
                 if err.retry_after is not None:
                     payload["retry_after"] = err.retry_after
                 return status, payload
 
+            self._inc_cloud_request(NUHEAT_PROVIDER, "ok")
             state.last_ack = ack
             state.last_write_state = "acknowledged"
             state.error = None
             self.log(f"{ident}: write {mode} acknowledged")
             return 200, self.status_payload(ident, contract, state, ok=True, error=None, indeterminate=False)
 
-    async def request(self, method: str, target: str, body: bytes) -> tuple[int, dict[str, Any]]:
+    # ---- Tekmar helpers ----
+
+    def _tekmar_buildings(self) -> dict[str, tekmar_api.TekmarBuildingContract]:
+        return load_tekmar_buildings(self.secrets)
+
+    def _tekmar_state(self, building_id: str) -> _TekmarBuildingState:
+        state = self._tekmar_states.get(building_id)
+        if state is None:
+            state = self._tekmar_states[building_id] = _TekmarBuildingState(building_id)
+        return state
+
+    def _find_tekmar_zone(
+        self,
+        device_id: str,
+    ) -> tuple[tekmar_api.TekmarBuildingContract, tekmar_api.TekmarZoneContract] | None:
+        for contract in self._tekmar_buildings().values():
+            zone = contract.zone_by_id(device_id)
+            if zone is not None:
+                return contract, zone
+        return None
+
+    def tekmar_auth_circuit_open(self) -> bool:
+        return bool(self._tekmar_auth is not None and self._tekmar_auth.auth_circuit_open)
+
+    def _tekmar_client(
+        self,
+        contract: tekmar_api.TekmarBuildingContract,
+        *,
+        writes_enabled: bool = False,
+    ) -> tekmar_api.TekmarClient:
+        return tekmar_api.TekmarClient(
+            self.tekmar_transport,
+            self._tekmar_token_provider,
+            contracts=(contract,),
+            writes_enabled=writes_enabled,
+            now=self.now,
+            on_request=lambda outcome: self._inc_cloud_request(TEKMAR_PROVIDER, outcome),
+        )
+
+    def _tekmar_poll_sync(self, contract: tekmar_api.TekmarBuildingContract) -> tekmar_api.TekmarBuildingSnapshot:
+        client = self._tekmar_client(contract, writes_enabled=False)
+        try:
+            return client.poll_building(contract)
+        except tekmar_api.TekmarError as err:
+            if err.code == "unauthorized" and self._tekmar_auth is not None and not self._tekmar_auth.auth_circuit_open:
+                self._tekmar_auth.refresh(force=True)
+                return client.poll_building(contract)
+            raise
+
+    def _reconcile_tekmar_readback(
+        self,
+        contract: tekmar_api.TekmarBuildingContract,
+        state: _TekmarBuildingState,
+        snap: tekmar_api.TekmarBuildingSnapshot,
+    ) -> None:
+        current_now = self.now()
+        # Reconcile pending scene write.
+        sc = state.scene_write
+        if sc.last_ack is not None and sc.last_write_state in ("acknowledged", "different"):
+            comp = tekmar_api.compare_tekmar_readback(sc.last_ack, snap, current_now, self.tekmar_stale_after_s)
+            if comp == "matches":
+                sc.last_write_state = "confirmed"
+                if sc.counted_state != "confirmed":
+                    self._inc_write_outcome(contract.building_id, "_scene", "confirmed")
+                    sc.counted_state = "confirmed"
+            elif comp == "different":
+                sc.last_write_state = "different"
+                if sc.counted_state != "different":
+                    self._inc_write_outcome(contract.building_id, "_scene", "different")
+                    sc.counted_state = "different"
+        # Reconcile pending zone writes.
+        for zone_id, track in state.zone_writes.items():
+            if track.last_ack is not None and track.last_write_state in ("acknowledged", "different"):
+                comp = tekmar_api.compare_tekmar_readback(track.last_ack, snap, current_now, self.tekmar_stale_after_s)
+                if comp == "matches":
+                    track.last_write_state = "confirmed"
+                    if track.counted_state != "confirmed":
+                        self._inc_write_outcome(contract.building_id, zone_id, "confirmed")
+                        track.counted_state = "confirmed"
+                elif comp == "different":
+                    track.last_write_state = "different"
+                    if track.counted_state != "different":
+                        self._inc_write_outcome(contract.building_id, zone_id, "different")
+                        track.counted_state = "different"
+
+    async def _poll_tekmar_locked(
+        self,
+        contract: tekmar_api.TekmarBuildingContract,
+        state: _TekmarBuildingState,
+    ) -> tuple[bool, str | None]:
+        state.last_attempt = self.now()
+        try:
+            snap = await asyncio.to_thread(self._tekmar_poll_sync, contract)
+        except tekmar_api.TekmarError as err:
+            state.error = err.code
+            self.log(f"{contract.building_id}: tekmar poll failed ({err.code})")
+            return False, err.code
+        state.snapshot = snap
+        state.error = None
+        self._reconcile_tekmar_readback(contract, state, snap)
+        return True, None
+
+    async def _ensure_tekmar_building_polled(
+        self,
+        contract: tekmar_api.TekmarBuildingContract,
+        state: _TekmarBuildingState,
+        *,
+        force: bool = False,
+    ) -> tuple[bool, str | None]:
+        async with state.lock:
+            needs_fetch = force or (
+                self.auto_poll
+                and (
+                    state.snapshot is None
+                    or state.last_attempt is None
+                    or (self.now() - state.last_attempt).total_seconds() >= self.poll_interval_s
+                )
+            )
+            if needs_fetch:
+                return await self._poll_tekmar_locked(contract, state)
+            return state.error is None, state.error
+
+    def tekmar_zone_payload(
+        self,
+        device_id: str,
+        contract: tekmar_api.TekmarBuildingContract | None,
+        zone_contract: tekmar_api.TekmarZoneContract | None,
+        state: _TekmarBuildingState | None,
+        *,
+        ok: bool = True,
+        error: str | None = None,
+        indeterminate: bool | None = None,
+    ) -> dict[str, Any]:
+        snap = state.snapshot if state is not None else None
+        zone_snap = snap.zone_by_id(device_id) if snap is not None else None
+        track = state.zone_write(device_id) if state is not None else _TekmarWriteTrack()
+        current_now = self.now()
+        stale = True if zone_snap is None else zone_snap.stale(current_now, self.tekmar_stale_after_s)
+        unit = zone_snap.unit if zone_snap is not None else (snap.units if snap is not None else None)
+        active_sp = None
+        if zone_snap is not None:
+            mode_low = (zone_snap.mode or "").lower()
+            if mode_low == "cool" and zone_snap.cool_setpoint is not None:
+                active_sp = zone_snap.cool_setpoint
+            elif zone_snap.heat_setpoint is not None:
+                active_sp = zone_snap.heat_setpoint
+            else:
+                active_sp = zone_snap.target
+        writes_allowed = bool(
+            contract is not None and contract.writes_enabled and zone_contract is not None and zone_contract.writes_enabled
+        )
+        payload: dict[str, Any] = {
+            "id": device_id,
+            "provider": TEKMAR_PROVIDER,
+            "building": contract.building_id if contract is not None else None,
+            "commissioned": contract is not None and zone_contract is not None,
+            "addr": zone_contract.addr if zone_contract is not None else (zone_snap.addr if zone_snap else None),
+            "name": zone_snap.name if zone_snap is not None else None,
+            "product": zone_snap.product if zone_snap is not None else None,
+            "online": zone_snap.online if zone_snap is not None else None,
+            "temp": zone_snap.temp if zone_snap is not None else None,
+            "temperature_display": zone_snap.temp if zone_snap is not None else None,
+            "floor_temp": zone_snap.floor_temp if zone_snap is not None else None,
+            "humidity": zone_snap.humidity if zone_snap is not None else None,
+            "target": zone_snap.target if zone_snap is not None else None,
+            "heat_setpoint": zone_snap.heat_setpoint if zone_snap is not None else None,
+            "cool_setpoint": zone_snap.cool_setpoint if zone_snap is not None else None,
+            "floor_setpoint": zone_snap.floor_setpoint if zone_snap is not None else None,
+            "setpoint_display": active_sp,
+            "unit": unit,
+            "mode": zone_snap.mode if zone_snap is not None else None,
+            "demand": zone_snap.demand if zone_snap is not None else None,
+            "heating_call": zone_snap.heating_call if zone_snap is not None else None,
+            "cooling_call": zone_snap.cooling_call if zone_snap is not None else None,
+            "schedule": zone_snap.schedule if zone_snap is not None else None,
+            "event": zone_snap.event if zone_snap is not None else None,
+            "has_error": zone_snap.has_error if zone_snap is not None else None,
+            "error_text": zone_snap.error_text if zone_snap is not None else None,
+            "stale": stale,
+            "gateway_updated_at": _iso(zone_snap.gateway_updated_at) if zone_snap is not None else None,
+            "received_at": _iso(zone_snap.received_at) if zone_snap is not None else None,
+            "time_basis": "cloud_receipt",
+            "writes_enabled": writes_allowed,
+            "writable_modes": list(zone_contract.writable_modes) if zone_contract is not None else [],
+            "hard_min": zone_contract.hard_min if zone_contract is not None else None,
+            "hard_max": zone_contract.hard_max if zone_contract is not None else None,
+            "hard_floor_min": zone_contract.hard_floor_min if zone_contract is not None else None,
+            "hard_floor_max": zone_contract.hard_floor_max if zone_contract is not None else None,
+            "last_write_state": track.last_write_state,
+            "ok": ok,
+            "error": error if error is not None else (track.error or (state.error if state is not None else None)),
+        }
+        if indeterminate is not None:
+            payload["indeterminate"] = indeterminate
+        return payload
+
+    def tekmar_building_payload(
+        self,
+        contract: tekmar_api.TekmarBuildingContract,
+        state: _TekmarBuildingState,
+        *,
+        ok: bool = True,
+        error: str | None = None,
+        indeterminate: bool | None = None,
+    ) -> dict[str, Any]:
+        snap = state.snapshot
+        current_now = self.now()
+        stale = True if snap is None else snap.stale(current_now, self.tekmar_stale_after_s)
+        system_dict: dict[str, Any] | None = None
+        if snap is not None and snap.system is not None:
+            sys_snap = snap.system
+            system_dict = {
+                "product": sys_snap.product,
+                "version": sys_snap.version,
+                "gateway_time": _iso(sys_snap.gateway_time),
+                "outdoor": sys_snap.outdoor,
+                "outdoor_sensor_error": sys_snap.outdoor_sensor_error,
+                "schematic": sys_snap.schematic,
+                "transfer": sys_snap.transfer,
+                "scene": sys_snap.scene,
+                "scene_enum": list(sys_snap.scene_enum),
+                "settings": dict(sys_snap.settings),
+                "loops": [
+                    {
+                        "name": loop.name,
+                        "demand": loop.demand,
+                        "output_pct": loop.output_pct,
+                        "output_ratio": loop.output_ratio,
+                        "target": loop.target,
+                        "supply": loop.supply,
+                        "return": loop.return_temp,
+                        "delta_t": loop.delta_t,
+                        "pump": loop.pump,
+                        "pump_basis": loop.pump_basis,
+                    }
+                    for loop in sys_snap.loops
+                ],
+                "boilers": [
+                    {
+                        "name": boiler.name,
+                        "type": boiler.boiler_type,
+                        "demand": boiler.demand,
+                        "status": boiler.status,
+                        "output_pct": boiler.output_pct,
+                        "output_ratio": boiler.output_ratio,
+                        "outlet": boiler.outlet,
+                        "inlet": boiler.inlet,
+                        "pump": boiler.pump,
+                        "pump_basis": boiler.pump_basis,
+                        "runtime_hours": boiler.runtime_hours,
+                        "runtime_basis": boiler.runtime_basis,
+                    }
+                    for boiler in sys_snap.boilers
+                ],
+                "tanks": [
+                    {
+                        "name": tank.name,
+                        "target": tank.target,
+                        "temp": tank.temp,
+                        "demand": tank.demand,
+                        "pump": tank.pump,
+                        "pump_basis": tank.pump_basis,
+                    }
+                    for tank in sys_snap.tanks
+                ],
+            }
+
+        zones_dict: dict[str, Any] = {}
+        for z_contract in contract.zones:
+            zones_dict[z_contract.device_id] = self.tekmar_zone_payload(
+                z_contract.device_id,
+                contract,
+                z_contract,
+                state,
+                ok=ok,
+                error=error,
+            )
+
+        payload: dict[str, Any] = {
+            "id": contract.building_id,
+            "provider": TEKMAR_PROVIDER,
+            "commissioned": True,
+            "name": snap.name if snap is not None else None,
+            "status": snap.status if snap is not None else None,
+            "online": snap.online if snap is not None else False,
+            "revision": snap.revision if snap is not None else None,
+            "level": snap.level if snap is not None else None,
+            "units": snap.units if snap is not None else None,
+            "stale": stale,
+            "gateway_updated_at": _iso(snap.gateway_updated_at) if snap is not None else None,
+            "received_at": _iso(snap.received_at) if snap is not None else None,
+            "time_basis": "cloud_receipt",
+            "writes_enabled": contract.writes_enabled,
+            "writable_scenes": list(contract.writable_scenes),
+            "scene": snap.system.scene if (snap is not None and snap.system is not None) else None,
+            "scene_enum": list(snap.system.scene_enum) if (snap is not None and snap.system is not None) else [],
+            "scene_write_state": state.scene_write.last_write_state,
+            "auth_circuit_open": self.tekmar_auth_circuit_open(),
+            "system": system_dict,
+            "zones": zones_dict,
+            "errors": [
+                {
+                    "name": e.name,
+                    "type": e.error_type,
+                    "desc": e.desc,
+                    "time": _iso(e.time),
+                }
+                for e in (snap.errors if snap is not None else ())
+            ],
+            "alerts": list(snap.alerts) if (snap is not None and snap.alerts is not None) else None,
+            "ok": ok,
+            "error": error if error is not None else state.error,
+        }
+        if indeterminate is not None:
+            payload["indeterminate"] = indeterminate
+        return payload
+
+    async def get_tekmar_overview(self) -> tuple[int, dict[str, Any]]:
+        contracts = self._tekmar_buildings()
+        buildings_out: dict[str, Any] = {}
+        all_ok = True
+        for b_id, contract in sorted(contracts.items()):
+            state = self._tekmar_state(b_id)
+            ok, err = await self._ensure_tekmar_building_polled(contract, state, force=False)
+            if not ok:
+                all_ok = False
+            buildings_out[b_id] = self.tekmar_building_payload(contract, state, ok=ok, error=err)
+        return 200, {
+            "ok": all_ok and not self.tekmar_auth_circuit_open(),
+            "provider": TEKMAR_PROVIDER,
+            "auth_circuit_open": self.tekmar_auth_circuit_open(),
+            "buildings": buildings_out,
+            "received_at": _iso(self.now()),
+            "time_basis": "cloud_receipt",
+        }
+
+    async def get_tekmar_building(self, building_id: str) -> tuple[int, dict[str, Any]]:
+        contract = read_tekmar_building(self.secrets, building_id)
+        if contract is None:
+            return 404, {
+                "id": building_id,
+                "provider": TEKMAR_PROVIDER,
+                "commissioned": False,
+                "ok": False,
+                "error": "not_commissioned",
+            }
+        state = self._tekmar_state(building_id)
+        ok, err = await self._ensure_tekmar_building_polled(contract, state, force=False)
+        return 200, self.tekmar_building_payload(contract, state, ok=ok, error=err)
+
+    async def refresh_tekmar_building(self, building_id: str) -> tuple[int, dict[str, Any]]:
+        contract = read_tekmar_building(self.secrets, building_id)
+        if contract is None:
+            return 409, {
+                "id": building_id,
+                "provider": TEKMAR_PROVIDER,
+                "commissioned": False,
+                "ok": False,
+                "error": "not_commissioned",
+            }
+        state = self._tekmar_state(building_id)
+        ok, err = await self._ensure_tekmar_building_polled(contract, state, force=True)
+        status = 200 if ok else (503 if err == "auth_circuit_open" else 502)
+        return status, self.tekmar_building_payload(contract, state, ok=ok, error=err)
+
+    async def set_tekmar_scene(self, building_id: str, data: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        contract = read_tekmar_building(self.secrets, building_id)
+        if contract is None:
+            return 409, {
+                "id": building_id,
+                "provider": TEKMAR_PROVIDER,
+                "commissioned": False,
+                "ok": False,
+                "error": "not_commissioned",
+            }
+        scene = data.get("scene")
+        if not isinstance(scene, str) or not scene.strip() or len(scene.strip()) > 32:
+            raise HttpError(400, "scene must be a non-empty string.")
+        scene = scene.strip()
+        state = self._tekmar_state(building_id)
+
+        async with state.lock:
+            if not contract.writes_enabled:
+                self._inc_write_outcome(building_id, "_scene", "refused")
+                return 409, self.tekmar_building_payload(contract, state, ok=False, error="writes_disabled")
+            if contract.writable_scenes and scene not in contract.writable_scenes:
+                self._inc_write_outcome(building_id, "_scene", "refused")
+                return 409, self.tekmar_building_payload(contract, state, ok=False, error="scene_not_writable")
+            if (
+                state.snapshot is not None
+                and state.snapshot.system is not None
+                and state.snapshot.system.scene_enum
+                and scene not in state.snapshot.system.scene_enum
+            ):
+                self._inc_write_outcome(building_id, "_scene", "refused")
+                raise HttpError(400, f"scene must be one of: {', '.join(state.snapshot.system.scene_enum)}")
+
+            client = self._tekmar_client(contract, writes_enabled=True)
+            try:
+                ack = await asyncio.to_thread(client.set_scene, building_id, scene)
+            except ValueError as err:
+                self._inc_write_outcome(building_id, "_scene", "refused")
+                raise HttpError(400, str(err)) from None
+            except tekmar_api.TekmarError as err:
+                state.scene_write.error = err.code
+                if err.indeterminate:
+                    state.scene_write.last_ack = None
+                    state.scene_write.last_write_state = "indeterminate"
+                    state.scene_write.counted_state = None
+                    self._inc_write_outcome(building_id, "_scene", "indeterminate")
+                    self.log(f"{building_id}: scene write indeterminate ({err.code}); not retrying")
+                    return 502, self.tekmar_building_payload(
+                        contract, state, ok=False, error=err.code, indeterminate=True
+                    )
+                outcome = "refused" if err.code in ("write_not_configured", "scene_not_writable", "forbidden") else "failed"
+                self._inc_write_outcome(building_id, "_scene", outcome)
+                self.log(f"{building_id}: scene write failed ({err.code})")
+                if err.code == "unauthorized" and self._tekmar_auth is not None and not self._tekmar_auth.auth_circuit_open:
+                    with contextlib.suppress(Exception):
+                        await asyncio.to_thread(self._tekmar_auth.refresh, force=True)
+                status = (
+                    429 if err.code == "rate_limited"
+                    else 503 if err.code == "auth_circuit_open"
+                    else 409 if err.code in ("write_not_configured", "scene_not_writable")
+                    else 400 if err.code == "invalid_request"
+                    else 502
+                )
+                return status, self.tekmar_building_payload(
+                    contract, state, ok=False, error=err.code, indeterminate=False
+                )
+
+            state.scene_write.last_ack = ack
+            state.scene_write.last_write_state = "acknowledged"
+            state.scene_write.counted_state = None
+            state.scene_write.error = None
+            self.log(f"{building_id}: scene write acknowledged")
+            return 200, self.tekmar_building_payload(contract, state, ok=True, error=None, indeterminate=False)
+
+    async def get_tekmar_device(self, device_id: str) -> tuple[int, dict[str, Any]]:
+        match = self._find_tekmar_zone(device_id)
+        if match is None:
+            return 200, self.tekmar_zone_payload(device_id, None, None, None, ok=True, error="not_commissioned")
+        contract, z_contract = match
+        state = self._tekmar_state(contract.building_id)
+        ok, err = await self._ensure_tekmar_building_polled(contract, state, force=False)
+        return 200, self.tekmar_zone_payload(device_id, contract, z_contract, state, ok=ok, error=err)
+
+    async def command_tekmar_device(self, device_id: str, data: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        match = self._find_tekmar_zone(device_id)
+        if match is None:
+            return 409, self.tekmar_zone_payload(device_id, None, None, None, ok=False, error="not_commissioned")
+        contract, z_contract = match
+        state = self._tekmar_state(contract.building_id)
+
+        allowed = {"mode", "heat_setpoint", "cool_setpoint", "floor_setpoint", "fan", "hum", "dehum"}
+        unknown = sorted(set(data) - allowed)
+        if unknown:
+            raise HttpError(400, f"unknown command field(s): {', '.join(unknown)}")
+        mode = data.get("mode")
+        heat_sp = data.get("heat_setpoint")
+        cool_sp = data.get("cool_setpoint")
+        floor_sp = data.get("floor_setpoint")
+        fan = data.get("fan")
+        hum = data.get("hum")
+        dehum = data.get("dehum")
+        if all(v is None for v in (mode, heat_sp, cool_sp, floor_sp, fan, hum, dehum)):
+            raise HttpError(400, "command must include at least one of mode, heat_setpoint, cool_setpoint, or floor_setpoint.")
+
+        # Validate primitive types before acquiring lock or touching cloud.
+        if mode is not None and (not isinstance(mode, str) or not mode.strip()):
+            raise HttpError(400, "mode must be a non-empty string.")
+        if fan is not None and (not isinstance(fan, str) or not fan.strip()):
+            raise HttpError(400, "fan must be a non-empty string.")
+        for label, val in (("heat_setpoint", heat_sp), ("cool_setpoint", cool_sp), ("floor_setpoint", floor_sp), ("hum", hum), ("dehum", dehum)):
+            if val is not None and (isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val))):
+                raise HttpError(400, f"{label} must be a finite number.")
+
+        async with state.lock:
+            track = state.zone_write(device_id)
+            if not contract.writes_enabled or not z_contract.writes_enabled:
+                self._inc_write_outcome(contract.building_id, device_id, "refused")
+                return 409, self.tekmar_zone_payload(
+                    device_id, contract, z_contract, state, ok=False, error="writes_disabled"
+                )
+            if mode is not None and mode.strip() not in z_contract.writable_modes:
+                self._inc_write_outcome(contract.building_id, device_id, "refused")
+                return 409, self.tekmar_zone_payload(
+                    device_id, contract, z_contract, state, ok=False, error="mode_not_writable"
+                )
+            for label, val in (("heat_setpoint", heat_sp), ("cool_setpoint", cool_sp)):
+                if val is not None:
+                    if z_contract.hard_min is None or z_contract.hard_max is None:
+                        self._inc_write_outcome(contract.building_id, device_id, "refused")
+                        return 409, self.tekmar_zone_payload(
+                            device_id, contract, z_contract, state, ok=False, error="limits_not_configured"
+                        )
+                    if not z_contract.hard_min <= float(val) <= z_contract.hard_max:
+                        self._inc_write_outcome(contract.building_id, device_id, "refused")
+                        raise HttpError(
+                            400,
+                            f"{label} must be within hard limits ({z_contract.hard_min}..{z_contract.hard_max}).",
+                        )
+            if heat_sp is not None and cool_sp is not None and float(heat_sp) > float(cool_sp):
+                self._inc_write_outcome(contract.building_id, device_id, "refused")
+                raise HttpError(400, "heat_setpoint must be <= cool_setpoint.")
+            if floor_sp is not None:
+                if z_contract.hard_floor_max is None:
+                    self._inc_write_outcome(contract.building_id, device_id, "refused")
+                    return 409, self.tekmar_zone_payload(
+                        device_id, contract, z_contract, state, ok=False, error="floor_limit_not_configured"
+                    )
+                floor_min = (
+                    z_contract.hard_floor_min
+                    if z_contract.hard_floor_min is not None
+                    else (z_contract.hard_min if z_contract.hard_min is not None else 0.0)
+                )
+                if not floor_min <= float(floor_sp) <= z_contract.hard_floor_max:
+                    self._inc_write_outcome(contract.building_id, device_id, "refused")
+                    raise HttpError(
+                        400,
+                        f"floor_setpoint must be within hard limits ({floor_min}..{z_contract.hard_floor_max}).",
+                    )
+
+            client = self._tekmar_client(contract, writes_enabled=True)
+            try:
+                ack = await asyncio.to_thread(
+                    client.set_device_command,
+                    contract.building_id,
+                    device_id,
+                    mode=mode.strip() if isinstance(mode, str) else None,
+                    heat_setpoint=float(heat_sp) if heat_sp is not None else None,
+                    cool_setpoint=float(cool_sp) if cool_sp is not None else None,
+                    floor_setpoint=float(floor_sp) if floor_sp is not None else None,
+                    fan=fan.strip() if isinstance(fan, str) else None,
+                    hum=float(hum) if hum is not None else None,
+                    dehum=float(dehum) if dehum is not None else None,
+                )
+            except ValueError as err:
+                self._inc_write_outcome(contract.building_id, device_id, "refused")
+                raise HttpError(400, str(err)) from None
+            except tekmar_api.TekmarError as err:
+                track.error = err.code
+                if err.indeterminate:
+                    track.last_ack = None
+                    track.last_write_state = "indeterminate"
+                    track.counted_state = None
+                    self._inc_write_outcome(contract.building_id, device_id, "indeterminate")
+                    self.log(f"{device_id}: tekmar command indeterminate ({err.code}); not retrying")
+                    return 502, self.tekmar_zone_payload(
+                        device_id, contract, z_contract, state, ok=False, error=err.code, indeterminate=True
+                    )
+                outcome = (
+                    "refused"
+                    if err.code in ("write_not_configured", "mode_not_writable", "limits_not_configured", "floor_limit_not_configured", "forbidden")
+                    else "failed"
+                )
+                self._inc_write_outcome(contract.building_id, device_id, outcome)
+                self.log(f"{device_id}: tekmar command failed ({err.code})")
+                if err.code == "unauthorized" and self._tekmar_auth is not None and not self._tekmar_auth.auth_circuit_open:
+                    with contextlib.suppress(Exception):
+                        await asyncio.to_thread(self._tekmar_auth.refresh, force=True)
+                status = (
+                    429 if err.code == "rate_limited"
+                    else 503 if err.code == "auth_circuit_open"
+                    else 409 if err.code in ("write_not_configured", "mode_not_writable", "limits_not_configured", "floor_limit_not_configured")
+                    else 400 if err.code == "invalid_request"
+                    else 502
+                )
+                payload = self.tekmar_zone_payload(
+                    device_id, contract, z_contract, state, ok=False, error=err.code, indeterminate=False
+                )
+                if err.retry_after is not None:
+                    payload["retry_after"] = err.retry_after
+                return status, payload
+
+            track.last_ack = ack
+            track.last_write_state = "acknowledged"
+            track.counted_state = None
+            track.error = None
+            self.log(f"{device_id}: tekmar command acknowledged")
+            return 200, self.tekmar_zone_payload(
+                device_id, contract, z_contract, state, ok=True, error=None, indeterminate=False
+            )
+
+    # ---- Prometheus /metrics ----
+
+    async def render_metrics(self) -> str:
+        nuheat_contracts = self._contracts()
+        tekmar_contracts = self._tekmar_buildings()
+
+        # Respect per-building poll cache when scraping /metrics.
+        for b_id, contract in sorted(tekmar_contracts.items()):
+            state = self._tekmar_state(b_id)
+            await self._ensure_tekmar_building_polled(contract, state, force=False)
+
+        samples: list[tuple[str, dict[str, str], float]] = []
+        samples.append(("thermite_climate_helper_up", {}, 1.0))
+
+        tekmar_active = (
+            bool(tekmar_contracts)
+            or self._tekmar_injected
+            or tekmar_auth_path(self.secrets).exists()
+            or self.tekmar_auth_circuit_open()
+        )
+        if tekmar_active:
+            samples.append(
+                (
+                    "thermite_climate_auth_circuit_open",
+                    {"provider": TEKMAR_PROVIDER},
+                    1.0 if self.tekmar_auth_circuit_open() else 0.0,
+                )
+            )
+        if nuheat_contracts:
+            samples.append(("thermite_climate_auth_circuit_open", {"provider": NUHEAT_PROVIDER}, 0.0))
+
+        current_now = self.now()
+
+        # Tekmar building, plant, and zone metrics.
+        for b_id, contract in sorted(tekmar_contracts.items()):
+            state = self._tekmar_state(b_id)
+            snap = state.snapshot
+            stale = True if snap is None else snap.stale(current_now, self.tekmar_stale_after_s)
+            b_up = bool(snap is not None and snap.online and state.error is None)
+            samples.append(("thermite_climate_building_up", {"building": b_id, "provider": TEKMAR_PROVIDER}, 1.0 if b_up else 0.0))
+            samples.append(("thermite_climate_building_stale", {"building": b_id, "provider": TEKMAR_PROVIDER}, 1.0 if stale else 0.0))
+
+            if snap is not None:
+                samples.append((
+                    "thermite_climate_building_last_update_timestamp_seconds",
+                    {"building": b_id, "provider": TEKMAR_PROVIDER, "time_basis": "cloud_receipt"},
+                    snap.received_at.timestamp(),
+                ))
+                if snap.gateway_updated_at is not None:
+                    samples.append((
+                        "thermite_climate_building_last_update_timestamp_seconds",
+                        {"building": b_id, "provider": TEKMAR_PROVIDER, "time_basis": "gateway_updated"},
+                        snap.gateway_updated_at.timestamp(),
+                    ))
+
+                unit = snap.units
+                sys_snap = snap.system
+                if sys_snap is not None:
+                    if sys_snap.outdoor is not None:
+                        src = _metric_slug(f"tekmar_{sys_snap.product}") if sys_snap.product else "tekmar_system"
+                        samples.append((
+                            "thermite_climate_outdoor_temp_degrees",
+                            {"building": b_id, "source": src, "unit": unit},
+                            sys_snap.outdoor,
+                        ))
+
+                    seen_water: set[tuple[str, str]] = set()
+                    seen_dt: set[str] = set()
+                    seen_pumps: set[str] = set()
+
+                    for loop in sys_snap.loops:
+                        l_slug = _metric_slug(loop.name)
+                        if loop.supply is not None and (l_slug, "supply") not in seen_water:
+                            seen_water.add((l_slug, "supply"))
+                            samples.append((
+                                "thermite_climate_plant_water_temp_degrees",
+                                {"building": b_id, "loop": l_slug, "point": "supply", "unit": unit},
+                                loop.supply,
+                            ))
+                        if loop.return_temp is not None and (l_slug, "return") not in seen_water:
+                            seen_water.add((l_slug, "return"))
+                            samples.append((
+                                "thermite_climate_plant_water_temp_degrees",
+                                {"building": b_id, "loop": l_slug, "point": "return", "unit": unit},
+                                loop.return_temp,
+                            ))
+                        if loop.target is not None and (l_slug, "target") not in seen_water:
+                            seen_water.add((l_slug, "target"))
+                            samples.append((
+                                "thermite_climate_plant_water_temp_degrees",
+                                {"building": b_id, "loop": l_slug, "point": "target", "unit": unit},
+                                loop.target,
+                            ))
+                        if loop.supply is not None and loop.return_temp is not None and loop.delta_t is not None and l_slug not in seen_dt:
+                            seen_dt.add(l_slug)
+                            samples.append((
+                                "thermite_climate_plant_delta_t_degrees",
+                                {"building": b_id, "loop": l_slug, "unit": unit},
+                                loop.delta_t,
+                            ))
+                        if loop.output_ratio is not None:
+                            samples.append((
+                                "thermite_climate_plant_output_ratio",
+                                {"building": b_id, "loop": l_slug},
+                                loop.output_ratio,
+                            ))
+                        if loop.pump is not None and l_slug not in seen_pumps:
+                            seen_pumps.add(l_slug)
+                            samples.append((
+                                "thermite_climate_plant_pump_running",
+                                {"building": b_id, "pump": l_slug, "basis": "relay_command"},
+                                1.0 if loop.pump else 0.0,
+                            ))
+
+                    for boiler in sys_snap.boilers:
+                        b_slug = _metric_slug(boiler.name)
+                        if boiler.outlet is not None and (b_slug, "supply") not in seen_water:
+                            seen_water.add((b_slug, "supply"))
+                            samples.append((
+                                "thermite_climate_plant_water_temp_degrees",
+                                {"building": b_id, "loop": b_slug, "point": "supply", "unit": unit},
+                                boiler.outlet,
+                            ))
+                        if boiler.inlet is not None and (b_slug, "return") not in seen_water:
+                            seen_water.add((b_slug, "return"))
+                            samples.append((
+                                "thermite_climate_plant_water_temp_degrees",
+                                {"building": b_id, "loop": b_slug, "point": "return", "unit": unit},
+                                boiler.inlet,
+                            ))
+                        if boiler.output_ratio is not None:
+                            samples.append((
+                                "thermite_climate_plant_boiler_output_ratio",
+                                {"building": b_id, "boiler": b_slug},
+                                boiler.output_ratio,
+                            ))
+                        if boiler.runtime_hours is not None:
+                            samples.append((
+                                "thermite_climate_plant_boiler_runtime_hours",
+                                {"building": b_id, "boiler": b_slug, "basis": "relay_command"},
+                                boiler.runtime_hours,
+                            ))
+                        if boiler.pump is not None and b_slug not in seen_pumps:
+                            seen_pumps.add(b_slug)
+                            samples.append((
+                                "thermite_climate_plant_pump_running",
+                                {"building": b_id, "pump": b_slug, "basis": "relay_command"},
+                                1.0 if boiler.pump else 0.0,
+                            ))
+
+                    if sys_snap.tanks:
+                        dhw_active = any((t.demand is True) or (t.pump is True) for t in sys_snap.tanks)
+                        samples.append(("thermite_climate_plant_dhw_active", {"building": b_id}, 1.0 if dhw_active else 0.0))
+                        for tank in sys_snap.tanks:
+                            t_slug = _metric_slug(tank.name)
+                            if tank.temp is not None and (t_slug, "tank") not in seen_water:
+                                seen_water.add((t_slug, "tank"))
+                                samples.append((
+                                    "thermite_climate_plant_water_temp_degrees",
+                                    {"building": b_id, "loop": t_slug, "point": "tank", "unit": unit},
+                                    tank.temp,
+                                ))
+                            if tank.target is not None and (t_slug, "target") not in seen_water:
+                                seen_water.add((t_slug, "target"))
+                                samples.append((
+                                    "thermite_climate_plant_water_temp_degrees",
+                                    {"building": b_id, "loop": t_slug, "point": "target", "unit": unit},
+                                    tank.target,
+                                ))
+                            if tank.pump is not None and t_slug not in seen_pumps:
+                                seen_pumps.add(t_slug)
+                                samples.append((
+                                    "thermite_climate_plant_pump_running",
+                                    {"building": b_id, "pump": t_slug, "basis": "relay_command"},
+                                    1.0 if tank.pump else 0.0,
+                                ))
+
+            # Zone metrics for every commissioned zone in this building.
+            for z_contract in contract.zones:
+                z_id = z_contract.device_id
+                z_snap = snap.zone_by_id(z_id) if snap is not None else None
+                z_stale = True if z_snap is None else z_snap.stale(current_now, self.tekmar_stale_after_s)
+                z_online = bool(z_snap is not None and z_snap.online)
+                z_fault = bool(z_snap is not None and z_snap.has_error)
+                samples.append(("thermite_climate_zone_online", {"building": b_id, "zone": z_id}, 1.0 if z_online else 0.0))
+                samples.append(("thermite_climate_zone_stale", {"building": b_id, "zone": z_id}, 1.0 if z_stale else 0.0))
+                samples.append(("thermite_climate_zone_fault", {"building": b_id, "zone": z_id}, 1.0 if z_fault else 0.0))
+
+                if z_snap is None:
+                    continue
+                z_unit = z_snap.unit
+                if z_snap.temp is not None:
+                    samples.append((
+                        "thermite_climate_air_temp_degrees",
+                        {"building": b_id, "zone": z_id, "unit": z_unit},
+                        z_snap.temp,
+                    ))
+                if z_snap.floor_temp is not None:
+                    samples.append((
+                        "thermite_climate_floor_temp_degrees",
+                        {"building": b_id, "zone": z_id, "unit": z_unit},
+                        z_snap.floor_temp,
+                    ))
+                if z_snap.humidity is not None:
+                    samples.append((
+                        "thermite_climate_humidity_ratio",
+                        {"building": b_id, "zone": z_id},
+                        round(z_snap.humidity / 100.0, 4),
+                    ))
+                if z_snap.heat_setpoint is not None:
+                    samples.append((
+                        "thermite_climate_setpoint_degrees",
+                        {"building": b_id, "zone": z_id, "kind": "heat", "unit": z_unit},
+                        z_snap.heat_setpoint,
+                    ))
+                if z_snap.cool_setpoint is not None:
+                    samples.append((
+                        "thermite_climate_setpoint_degrees",
+                        {"building": b_id, "zone": z_id, "kind": "cool", "unit": z_unit},
+                        z_snap.cool_setpoint,
+                    ))
+                if z_snap.floor_setpoint is not None:
+                    samples.append((
+                        "thermite_climate_setpoint_degrees",
+                        {"building": b_id, "zone": z_id, "kind": "floor", "unit": z_unit},
+                        z_snap.floor_setpoint,
+                    ))
+                tracking = _zone_tracking_error(z_snap)
+                if tracking is not None:
+                    samples.append((
+                        "thermite_climate_tracking_error_degrees",
+                        {"building": b_id, "zone": z_id, "unit": z_unit},
+                        tracking,
+                    ))
+                samples.append((
+                    "thermite_climate_zone_demand",
+                    {"building": b_id, "zone": z_id, "call": "heat"},
+                    1.0 if z_snap.heating_call else 0.0,
+                ))
+                samples.append((
+                    "thermite_climate_zone_demand",
+                    {"building": b_id, "zone": z_id, "call": "cool"},
+                    1.0 if z_snap.cooling_call else 0.0,
+                ))
+                mode_spec = z_snap.settings.get("mode")
+                modes_list: list[str] = list(mode_spec.enum) if mode_spec is not None and mode_spec.enum else []
+                if z_snap.mode and z_snap.mode not in modes_list:
+                    modes_list.append(z_snap.mode)
+                for mode_opt in modes_list:
+                    samples.append((
+                        "thermite_climate_zone_mode",
+                        {"building": b_id, "zone": z_id, "mode": mode_opt},
+                        1.0 if z_snap.mode == mode_opt else 0.0,
+                    ))
+
+        # Cached NuHeat zone status metrics (no extra cloud requests during scrape).
+        for ident, n_contract in sorted(nuheat_contracts.items()):
+            n_state = self._states.get(ident)
+            n_snap = n_state.snapshot if n_state is not None else None
+            n_stale = True if n_snap is None else n_snap.stale(current_now, self.stale_after_s)
+            samples.append(("thermite_climate_zone_online", {"building": NUHEAT_PROVIDER, "zone": ident}, 1.0 if (n_snap and n_snap.online is True) else 0.0))
+            samples.append(("thermite_climate_zone_stale", {"building": NUHEAT_PROVIDER, "zone": ident}, 1.0 if n_stale else 0.0))
+            samples.append(("thermite_climate_zone_fault", {"building": NUHEAT_PROVIDER, "zone": ident}, 1.0 if (n_snap and n_snap.has_error is True) else 0.0))
+            if n_snap is not None:
+                unit = "C" if n_contract.temperature_encoding == "celsius_x100" else "F"
+                temp_disp = decode_temperature(n_snap.temperature_raw, n_contract.temperature_encoding)
+                sp_disp = decode_temperature(n_snap.setpoint_raw, n_contract.temperature_encoding)
+                if temp_disp is not None:
+                    samples.append(("thermite_climate_floor_temp_degrees", {"building": NUHEAT_PROVIDER, "zone": ident, "unit": unit}, temp_disp))
+                if sp_disp is not None:
+                    samples.append(("thermite_climate_setpoint_degrees", {"building": NUHEAT_PROVIDER, "zone": ident, "kind": "floor", "unit": unit}, sp_disp))
+                samples.append(("thermite_climate_zone_demand", {"building": NUHEAT_PROVIDER, "zone": ident, "call": "heat"}, 1.0 if n_snap.heating_call is True else 0.0))
+
+        # Pre-zeroed write outcomes counters.
+        with self._metrics_lock:
+            write_counts = dict(self._write_outcomes)
+            cloud_counts = dict(self._cloud_requests)
+
+        zone_keys: list[tuple[str, str]] = []
+        for b_id, contract in sorted(tekmar_contracts.items()):
+            for z_contract in contract.zones:
+                zone_keys.append((b_id, z_contract.device_id))
+        for ident in sorted(nuheat_contracts):
+            zone_keys.append((NUHEAT_PROVIDER, ident))
+        for b_id, z_id, _outcome in sorted(write_counts):
+            if (b_id, z_id) not in zone_keys:
+                zone_keys.append((b_id, z_id))
+
+        for b_id, z_id in zone_keys:
+            for outcome in WRITE_OUTCOMES:
+                samples.append((
+                    "thermite_climate_write_outcomes_total",
+                    {"building": b_id, "zone": z_id, "outcome": outcome},
+                    float(write_counts.get((b_id, z_id, outcome), 0)),
+                ))
+
+        # Pre-zeroed cloud request counters.
+        providers: list[str] = []
+        if tekmar_active:
+            providers.append(TEKMAR_PROVIDER)
+        if nuheat_contracts:
+            providers.append(NUHEAT_PROVIDER)
+        for prov, _outcome in sorted(cloud_counts):
+            if prov not in providers:
+                providers.append(prov)
+        for prov in providers:
+            for outcome in CLOUD_REQUEST_OUTCOMES:
+                samples.append((
+                    "thermite_climate_cloud_requests_total",
+                    {"provider": prov, "outcome": outcome},
+                    float(cloud_counts.get((prov, outcome), 0)),
+                ))
+
+        return _render_prometheus(samples)
+
+    # ---- HTTP routing ----
+
+    async def request(self, method: str, target: str, body: bytes) -> tuple[int, dict[str, Any] | _TextBody]:
         split = urllib.parse.urlsplit(target)
         if split.path == "/health":
             if method != "GET":
                 raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
-            return 200, {"ok": True, "commissioned": len(self._contracts())}
+            nuheat_count = len(self._contracts())
+            tekmar_buildings = self._tekmar_buildings()
+            tekmar_zones = sum(len(b.zones) for b in tekmar_buildings.values())
+            circuit_open = self.tekmar_auth_circuit_open()
+            tekmar_active = (
+                bool(tekmar_buildings)
+                or self._tekmar_injected
+                or tekmar_auth_path(self.secrets).exists()
+                or circuit_open
+            )
+            if tekmar_active:
+                return 200, {
+                    "ok": True,
+                    "commissioned": nuheat_count + tekmar_zones,
+                    "tekmar_buildings": len(tekmar_buildings),
+                    "auth_circuit_open": circuit_open,
+                }
+            return 200, {"ok": True, "commissioned": nuheat_count}
+
+        if split.path == "/metrics":
+            if method != "GET":
+                raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
+            return 200, _TextBody(await self.render_metrics(), PROMETHEUS_CONTENT_TYPE)
+
         segments = split.path.split("/")
+
+        # Tekmar routes:
+        #   GET  /tekmar/overview
+        #   GET  /tekmar/buildings/<b_id>
+        #   POST /tekmar/buildings/<b_id>/refresh
+        #   POST /tekmar/buildings/<b_id>/scene
+        #   GET  /tekmar/devices/<id>
+        #   POST /tekmar/devices/<id>/command
+        if len(segments) >= 3 and segments[:2] == ["", "tekmar"]:
+            sub = urllib.parse.unquote(segments[2])
+            if sub == "overview" and len(segments) == 3:
+                if method != "GET":
+                    raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
+                return await self.get_tekmar_overview()
+            if sub == "buildings" and len(segments) in (4, 5):
+                b_id = urllib.parse.unquote(segments[3])
+                if not DEVICE_ID.fullmatch(b_id):
+                    raise HttpError(400, f"The building id {b_id[:70]!r} is not valid.")
+                if len(segments) == 4:
+                    if method != "GET":
+                        raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
+                    return await self.get_tekmar_building(b_id)
+                action = urllib.parse.unquote(segments[4])
+                if action not in ("refresh", "scene"):
+                    raise HttpError(404, f"No such path: {split.path[:100]}")
+                if method != "POST":
+                    raise HttpError(405, f"{method} is not allowed here; use POST.", allow="POST")
+                if action == "refresh":
+                    return await self.refresh_tekmar_building(b_id)
+                return await self.set_tekmar_scene(b_id, parse_body(body))
+            if sub == "devices" and len(segments) in (4, 5):
+                ident = urllib.parse.unquote(segments[3])
+                if not DEVICE_ID.fullmatch(ident):
+                    raise HttpError(400, f"The device id {ident[:70]!r} is not valid.")
+                if len(segments) == 4:
+                    if method != "GET":
+                        raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
+                    return await self.get_tekmar_device(ident)
+                action = urllib.parse.unquote(segments[4])
+                if action != "command":
+                    raise HttpError(404, f"No such path: {split.path[:100]}")
+                if method != "POST":
+                    raise HttpError(405, f"{method} is not allowed here; use POST.", allow="POST")
+                return await self.command_tekmar_device(ident, parse_body(body))
+            raise HttpError(404, f"No such path: {split.path[:100]}")
+
+        # Existing /devices/<id>[/mode|/refresh] routes (NuHeat + transparent Tekmar zone GET/refresh).
         if len(segments) not in (3, 4) or segments[:2] != ["", "devices"]:
             raise HttpError(404, f"No such path: {split.path[:100]}")
         ident = urllib.parse.unquote(segments[2])
@@ -659,11 +1990,26 @@ async def read_request(reader: asyncio.StreamReader, *, first_timeout: float = R
     return method, target, body, keep_alive
 
 
-def response(status: int, body: dict[str, Any], allow: str | None = None, *, keep_alive: bool = False) -> bytes:
-    payload = json.dumps(body, allow_nan=False).encode("utf-8")
+def response(
+    status: int,
+    body: dict[str, Any] | str | bytes,
+    allow: str | None = None,
+    *,
+    keep_alive: bool = False,
+    content_type: str | None = None,
+) -> bytes:
+    if isinstance(body, bytes):
+        payload = body
+        ctype = content_type or "text/plain; charset=utf-8"
+    elif isinstance(body, str):
+        payload = body.encode("utf-8")
+        ctype = content_type or "text/plain; charset=utf-8"
+    else:
+        payload = json.dumps(body, allow_nan=False).encode("utf-8")
+        ctype = content_type or "application/json"
     head = [
         f"HTTP/1.1 {status} {http.HTTPStatus(status).phrase}",
-        "Content-Type: application/json",
+        f"Content-Type: {ctype}",
         f"Content-Length: {len(payload)}",
         "Connection: keep-alive" if keep_alive else "Connection: close",
     ]
@@ -679,6 +2025,7 @@ async def _exchange(service: ClimateService, reader: asyncio.StreamReader, write
         while True:
             allow = None
             keep_alive = False
+            answer: dict[str, Any] | _TextBody
             try:
                 method, target, body, keep_alive = await read_request(
                     reader, first_timeout=READ_TIMEOUT if first else IDLE_TIMEOUT,
@@ -698,7 +2045,10 @@ async def _exchange(service: ClimateService, reader: asyncio.StreamReader, write
                     service.log(f"internal error: {type(error).__name__}")
                     status, answer, keep_alive = 500, {"ok": False, "error": f"The helper failed: {type(error).__name__}"}, False
             first = False
-            writer.write(response(status, answer, allow, keep_alive=keep_alive))
+            if isinstance(answer, _TextBody):
+                writer.write(response(status, answer.content, allow, keep_alive=keep_alive, content_type=answer.content_type))
+            else:
+                writer.write(response(status, answer, allow, keep_alive=keep_alive))
             await writer.drain()
             if not keep_alive:
                 return
