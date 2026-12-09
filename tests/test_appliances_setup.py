@@ -8,15 +8,22 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
+import socket
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
+import urllib.request
 
 AREA = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AREA / "lib"))
 
+import oh_deploy  # noqa: E402
 import oh_discover  # noqa: E402
 import oh_inventory  # noqa: E402
 from oh_appliances import daemon, liebherr_api, setup as appliances_setup  # noqa: E402
@@ -441,6 +448,76 @@ class SetupCliEndToEndTest(unittest.TestCase):
                 self.assertIn("model: MRB 3000", yaml_out)
                 self.assertIn("- id: kitchen_right_freezer", yaml_out)
                 self.assertIn("model: MF 3051", yaml_out)
+
+
+class ContainerBundleTest(unittest.TestCase):
+    """Verify the stdlib-only APPLIANCES_APP container bundle boots and serves
+    /health and /metrics with zero files outside oh_deploy.APPLIANCES_APP."""
+
+    def test_appliances_app_bundle_starts_and_serves_health_and_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app_root = Path(tmp) / "app"
+            secrets_dir = Path(tmp) / "secrets"
+            secrets_dir.mkdir(mode=0o700)
+            for rel in oh_deploy.APPLIANCES_APP:
+                dst = app_root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(AREA / rel, dst)
+
+            # Pick a free loopback port outside reserved range check (listen 127.0.0.1:<port>)
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-I",
+                    str(app_root / "bin/thermite"),
+                    "appliances",
+                    "serve",
+                    "--listen",
+                    f"127.0.0.1:{port}",
+                    "--secrets",
+                    str(secrets_dir),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env={"PATH": os.environ.get("PATH", ""), "HOME": str(secrets_dir)},
+            )
+            try:
+                deadline = time.monotonic() + 10.0
+                health_body: dict[str, object] | None = None
+                while time.monotonic() < deadline:
+                    if proc.poll() is not None:
+                        out, err = proc.communicate(timeout=2)
+                        self.fail(f"appliances container bundle exited early ({proc.returncode}): {out} {err}")
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1.0) as resp:
+                            health_body = json.loads(resp.read().decode("utf-8"))
+                            break
+                    except OSError:
+                        time.sleep(0.1)
+                self.assertIsNotNone(health_body, "appliances container bundle did not answer /health")
+                assert health_body is not None
+                self.assertTrue(health_body.get("ok"))
+
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=2.0) as resp:
+                    metrics_text = resp.read().decode("utf-8")
+                    self.assertEqual(resp.status, 200)
+                self.assertIn("thermite_appliances_helper_up 1", metrics_text)
+            finally:
+                proc.send_signal(signal.SIGTERM)
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+                if proc.stdout:
+                    proc.stdout.close()
+                if proc.stderr:
+                    proc.stderr.close()
 
 
 if __name__ == "__main__":

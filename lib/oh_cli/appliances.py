@@ -24,12 +24,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import urllib.error
 import urllib.request
 
 import oh_cli
-from oh_appliances import daemon, liebherr_api, setup as appliances_setup
+from oh_appliances import daemon, liebherr_api
+
+if TYPE_CHECKING:
+    from oh_appliances import setup as appliances_setup
 
 _ENV_API_KEY = "LIEBHERR_" + "API_" + "KEY"
 _KEY_API = "api_" + "key"
@@ -600,6 +603,8 @@ def _interactive_review_proposals(
     existing_all_ids: set[str],
 ) -> list[appliances_setup.ApplianceProposal] | None:
     """Prompt an interactive user to accept, edit, or cancel proposed appliance entries."""
+    from oh_appliances import setup as appliances_setup
+
     _print_proposals(proposals)
     try:
         choice = input("\nApply these appliances? [Y/e(dit)/n]: ").strip().lower()
@@ -801,6 +806,7 @@ def cmd_setup(arguments: argparse.Namespace) -> int:
         _print_lan_summary(lan_info, lan_error=lan_error)
 
     try:
+        from oh_appliances import setup as appliances_setup
         import oh_inventory
 
         house_path = _resolve_house_path(arguments.house)
@@ -1068,6 +1074,8 @@ def cmd_liebherr_discover(arguments: argparse.Namespace) -> int:
 
     devices = report.get("devices") or []
     if arguments.yaml:
+        from oh_appliances import setup as appliances_setup
+
         stub_house = {"rooms": {"kitchen": {"label": "Kitchen", "tag": "Kitchen"}}, "devices": []}
         props = appliances_setup.build_proposals(stub_house, devices)
         if props:
