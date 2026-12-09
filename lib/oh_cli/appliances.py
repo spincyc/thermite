@@ -149,19 +149,25 @@ STATUS_EXAMPLES = (
 )
 
 
-def _redact_raw(obj: Any) -> Any:
-    """Recursively scrub secret-looking keys from raw wire payloads before display."""
+_CLOUD_ID_FIELD_RE = re.compile(r"^(?:deviceId|device_id|cloud_device_id)$", re.IGNORECASE)
+
+
+def _redact_raw(obj: Any, *, mask_device_ids: bool = False) -> Any:
+    """Recursively scrub secret-looking keys (and optionally cloud device IDs)
+    from raw wire payloads before display."""
     if isinstance(obj, Mapping):
         cleaned: dict[str, Any] = {}
         for k, v in obj.items():
             ks = str(k)
             if _REDACTED_FIELD_RE.search(ks):
                 cleaned[ks] = "***"
+            elif mask_device_ids and _CLOUD_ID_FIELD_RE.fullmatch(ks) and isinstance(v, str):
+                cleaned[ks] = liebherr_api.mask_cloud_id(v) or "••••"
             else:
-                cleaned[ks] = _redact_raw(v)
+                cleaned[ks] = _redact_raw(v, mask_device_ids=mask_device_ids)
         return cleaned
     if isinstance(obj, list):
-        return [_redact_raw(item) for item in obj]
+        return [_redact_raw(item, mask_device_ids=mask_device_ids) for item in obj]
     return obj
 
 
@@ -554,11 +560,12 @@ def _discover_with_key(
         service = daemon.AppliancesService(tmp_dir, transport=active_transport, auto_poll=False)
         devices = service._discover_cloud_sync(include_ids=show_ids, include_raw=raw)
         if raw:
+            mask_ids = not show_ids
             for dev in devices:
                 if "raw_device" in dev:
-                    dev["raw_device"] = _redact_raw(dev["raw_device"])
+                    dev["raw_device"] = _redact_raw(dev["raw_device"], mask_device_ids=mask_ids)
                 if "raw_controls" in dev:
-                    dev["raw_controls"] = _redact_raw(dev["raw_controls"])
+                    dev["raw_controls"] = _redact_raw(dev["raw_controls"], mask_device_ids=mask_ids)
         return devices
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -1013,11 +1020,12 @@ def _discover_local(
     service = daemon.AppliancesService(secrets, transport=active_transport, auto_poll=False)
     devices = service._discover_cloud_sync(include_ids=show_ids, include_raw=raw)
     if raw:
+        mask_ids = not show_ids
         for dev in devices:
             if "raw_device" in dev:
-                dev["raw_device"] = _redact_raw(dev["raw_device"])
+                dev["raw_device"] = _redact_raw(dev["raw_device"], mask_device_ids=mask_ids)
             if "raw_controls" in dev:
-                dev["raw_controls"] = _redact_raw(dev["raw_controls"])
+                dev["raw_controls"] = _redact_raw(dev["raw_controls"], mask_device_ids=mask_ids)
     return {
         "ok": True,
         "provider": daemon.LIEBHERR_PROVIDER,
@@ -1052,12 +1060,13 @@ def cmd_liebherr_discover(arguments: argparse.Namespace) -> int:
                 detail = data.get("error") if isinstance(data, dict) else f"HTTP {code}"
                 raise RuntimeError(f"discovery failed ({detail})")
             if include_raw and isinstance(data.get("devices"), list):
+                mask_ids = not show_ids
                 for dev in data["devices"]:
                     if isinstance(dev, dict):
                         if "raw_device" in dev:
-                            dev["raw_device"] = _redact_raw(dev["raw_device"])
+                            dev["raw_device"] = _redact_raw(dev["raw_device"], mask_device_ids=mask_ids)
                         if "raw_controls" in dev:
-                            dev["raw_controls"] = _redact_raw(dev["raw_controls"])
+                            dev["raw_controls"] = _redact_raw(dev["raw_controls"], mask_device_ids=mask_ids)
             report = data
         if arguments.lan:
             report["lan"] = lan_info if lan_info is not None else {"error": lan_error, "hosts": []}

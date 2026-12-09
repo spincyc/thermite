@@ -623,6 +623,14 @@ const AppliancesScreen = require(path.join(TUI, "appliances-screen.js"));
   assert.ok(mock.sent.some((row) => row[0] === "liebherrSync"), "TUI auth sheet chained sync");
   assert.equal(AppliancesScreen.handleKey("Escape", ctx).closeSheet, true);
 
+  // BioFreshPlus dual-drawer enum labels format crisply in both F and C
+  assert.equal(sharedCtx.AppliancesSession.modeLabel("ZERO_ZERO", "F"), "32\u00b0 / 32\u00b0F");
+  assert.equal(sharedCtx.AppliancesSession.modeLabel("MINUS_TWO_ZERO", "F"), "28\u00b0 / 32\u00b0F");
+  assert.equal(sharedCtx.AppliancesSession.modeLabel("MINUS_TWO_MINUS_TWO", "F"), "28\u00b0 / 28\u00b0F");
+  assert.equal(sharedCtx.AppliancesSession.modeLabel("ZERO_ZERO", "C"), "0\u00b0 / 0\u00b0C");
+  assert.equal(sharedCtx.AppliancesSession.modeLabel("MINUS_TWO_ZERO", "C"), "-2\u00b0 / 0\u00b0C");
+  assert.equal(sharedCtx.AppliancesSession.modeLabel("MINUS_TWO_MINUS_TWO", "C"), "-2\u00b0 / -2\u00b0C");
+
   // Guest read-only indicator in TUI
   mock.setGuestReadOnly(true);
   await new Promise((r) => setTimeout(r, 10));

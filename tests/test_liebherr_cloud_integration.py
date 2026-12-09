@@ -878,6 +878,9 @@ class AppliancesMetricsModule(unittest.TestCase):
             [
                 "thermite:appliances_online_ratio",
                 "thermite:appliances_temp_deviation_degrees",
+                "thermite:appliances_zone_temp_min_24h",
+                "thermite:appliances_zone_temp_max_24h",
+                "thermite:appliances_warm_excursion_ratio_24h",
                 "thermite:appliances_door_alarm_ratio_24h",
                 "thermite:appliances_temp_alarm_ratio_24h",
             ],
@@ -890,7 +893,9 @@ class AppliancesMetricsModule(unittest.TestCase):
         expected_alerts = {
             "ThermiteApplianceTempAlarm": ("critical", "2m", 'thermite_appliances_alarm_active{job="thermite_appliances",alarm="temp"}'),
             "ThermiteApplianceDoorAlarm": ("critical", "2m", 'thermite_appliances_alarm_active{job="thermite_appliances",alarm="door"}'),
+            "ThermiteApplianceUnsafeTemp": ("critical", "30m", "thermite_appliances_zone_temp_degrees"),
             "ThermiteApplianceAuthFailed": ("critical", "2m", "thermite_appliances_auth_circuit_open"),
+            "ThermiteApplianceWarmExcursion": ("warning", "45m", "thermite_appliances_zone_temp_degrees"),
             "ThermiteApplianceOffline": ("warning", "5m", "thermite_appliances_device_online"),
             "ThermiteApplianceStale": ("warning", "15m", "thermite_appliances_device_stale"),
             "ThermiteApplianceIndeterminateWrite": ("warning", "0m", "thermite_appliances_write_outcomes_total"),
@@ -903,6 +908,7 @@ class AppliancesMetricsModule(unittest.TestCase):
             frozenset({
                 "ThermiteApplianceTempAlarm",
                 "ThermiteApplianceDoorAlarm",
+                "ThermiteApplianceUnsafeTemp",
                 "ThermiteApplianceAuthFailed",
             }),
         )
@@ -999,16 +1005,31 @@ class AppliancesMetricsModule(unittest.TestCase):
             "thermite_appliances_zone_temp_degrees",
             "thermite_appliances_zone_target_degrees",
             "thermite_appliances_mode_active",
+            "thermite_appliances_mode_state",
             "thermite_appliances_alarm_active",
             "thermite_appliances_auth_circuit_open",
+            "thermite_appliances_rate_limit_backoff_seconds",
             "thermite_appliances_write_outcomes_total",
             "thermite_appliances_cloud_requests_total",
+            "thermite_appliances_cloud_request_duration_seconds_sum",
+            "thermite_appliances_cloud_request_duration_seconds_count",
             "thermite:appliances_temp_deviation_degrees",
+            "thermite:appliances_zone_temp_min_24h",
+            "thermite:appliances_zone_temp_max_24h",
+            "thermite:appliances_warm_excursion_ratio_24h",
             "thermite:appliances_door_alarm_ratio_24h",
             "thermite:appliances_temp_alarm_ratio_24h",
             "$device",
         ):
             self.assertIn(expected_metric, all_exprs, expected_metric)
+
+        # House health board includes an Appliances quick-link tile only when enabled.
+        from oh_metrics import dashboards as oh_dashboards
+        house_off = oh_dashboards.house({"rooms": {}, "devices": {}, "items": {}}, [])
+        house_on = oh_dashboards.house({"rooms": {}, "devices": {}, "items": {}}, [], appliances_enabled=True, appliances_count=2)
+        self.assertNotIn("thermite-appliances", json.dumps(house_off))
+        self.assertIn("thermite-appliances", json.dumps(house_on))
+        self.assertIn("of 2", json.dumps(house_on))
 
         # Every thermite_appliances_* metric queried across recording rules, alerts, and dashboard
         # must be an actual exported metric family in oh_appliances.daemon.METRIC_FAMILIES.

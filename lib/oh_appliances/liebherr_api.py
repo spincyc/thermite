@@ -16,6 +16,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1388,6 +1389,7 @@ class LiebherrClient:
         now: Callable[[], datetime] | None = None,
         auth_session: LiebherrAuthSession | None = None,
         on_request: Callable[[str], None] | None = None,
+        on_request_duration: Callable[[str, float], None] | None = None,
     ) -> None:
         if type(writes_enabled) is not bool:
             raise ValueError("invalid writes_enabled")
@@ -1399,6 +1401,7 @@ class LiebherrClient:
             key_provider if isinstance(key_provider, LiebherrAuthSession) else None
         )
         self._on_request = on_request
+        self._on_request_duration = on_request_duration
         contract_list = tuple(contracts)
         if any(not isinstance(item, LiebherrDeviceContract) for item in contract_list):
             raise ValueError("invalid device contract")
@@ -1406,9 +1409,11 @@ class LiebherrClient:
         if len(self.contracts) != len(contract_list):
             raise ValueError("duplicate device contract")
 
-    def _record_request(self, status_label: str) -> None:
+    def _record_request(self, status_label: str, elapsed_s: float | None = None) -> None:
         if self._on_request is not None:
             self._on_request(status_label)
+        if self._on_request_duration is not None and elapsed_s is not None:
+            self._on_request_duration(status_label, max(0.0, float(elapsed_s)))
 
     def _request(
         self,
@@ -1441,31 +1446,33 @@ class LiebherrClient:
             headers["Content-Type"] = "application/json"
             body = json.dumps(json_body, allow_nan=False).encode("utf-8")
 
+        started = time.monotonic()
         try:
             response = self.transport(method, path, headers, body)
         except LiebherrError as err:
-            self._record_request("error")
+            self._record_request("error", time.monotonic() - started)
             if err.code == "response_too_large":
                 raise LiebherrError("response_too_large", indeterminate=writing) from None
             raise
         except Exception:
-            self._record_request("error")
+            self._record_request("error", time.monotonic() - started)
             raise LiebherrError("transport_unavailable", indeterminate=writing) from None
+        elapsed = time.monotonic() - started
 
         if (
             not isinstance(response, LiebherrResponse)
             or type(response.status) is not int
             or not isinstance(response.body, bytes)
         ):
-            self._record_request("error")
+            self._record_request("error", elapsed)
             raise LiebherrError("invalid_response", indeterminate=writing)
         if len(response.body) > MAX_BODY:
-            self._record_request("error")
+            self._record_request("error", elapsed)
             raise LiebherrError("response_too_large", indeterminate=writing)
 
         status = response.status
         if status in (401, 403):
-            self._record_request("unauthorized")
+            self._record_request("unauthorized", elapsed)
             circuit_tripped = False
             if self._auth_session is not None:
                 circuit_tripped = self._auth_session.record_auth_failure()
@@ -1473,12 +1480,12 @@ class LiebherrClient:
             raise LiebherrError(code, status=status, indeterminate=False)
 
         if status == 429:
-            self._record_request("rate_limited")
+            self._record_request("rate_limited", elapsed)
             retry_after = _parse_retry_after(_header(response.headers, "Retry-After"), self.now())
             raise LiebherrError("rate_limited", status=429, retry_after=retry_after, indeterminate=False)
 
         if not (200 <= status < 300):
-            self._record_request("error")
+            self._record_request("error", elapsed)
             codes = {
                 400: "invalid_request",
                 404: "not_found",
@@ -1493,7 +1500,7 @@ class LiebherrClient:
 
         if self._auth_session is not None:
             self._auth_session.record_auth_success()
-        self._record_request("ok")
+        self._record_request("ok", elapsed)
 
         if writing:
             # Accept 200, 202, 204 including empty body.

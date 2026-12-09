@@ -449,6 +449,21 @@ class SetupCliEndToEndTest(unittest.TestCase):
                 self.assertIn("- id: kitchen_right_freezer", yaml_out)
                 self.assertIn("model: MF 3051", yaml_out)
 
+                # 5. liebherr-discover --raw masks deviceId unless --show-ids is passed.
+                code, raw_masked_out, err = self._run_cli(
+                    ["liebherr-discover", "--secrets", str(secrets_dir), "--raw", "--json"]
+                )
+                self.assertEqual(code, 0, err)
+                self.assertNotIn("192.0.2.11", raw_masked_out)
+                raw_masked = json.loads(raw_masked_out)
+                self.assertTrue(raw_masked["devices"][0]["raw_device"]["deviceId"].startswith("••••"))
+
+                code, raw_shown_out, err = self._run_cli(
+                    ["liebherr-discover", "--secrets", str(secrets_dir), "--raw", "--show-ids", "--json"]
+                )
+                self.assertEqual(code, 0, err)
+                self.assertIn("192.0.2.11", raw_shown_out)
+
 
 class ContainerBundleTest(unittest.TestCase):
     """Verify the stdlib-only APPLIANCES_APP container bundle boots and serves

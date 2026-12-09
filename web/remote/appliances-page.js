@@ -653,7 +653,7 @@
             "data-cap-action": cap.action,
             "aria-label": clean(app.label || app.id) + " " + clean(cap.label)
           },
-          (cap.options || []).map((opt) => el("option", { value: opt }, Session.modeLabel(opt))));
+          (cap.options || []).map((opt) => el("option", { value: opt }, Session.modeLabel(opt, app.scale || session.units()))));
           sel.addEventListener("change", () => {
             session.setZoneMode(app.id, cap.zone_id, cap.action, sel.value);
           });

@@ -127,10 +127,18 @@ function fmtTemp(v, scale, decimals) {
   return text + "\u00b0" + (scale || "");
 }
 
-function modeText(val) {
+function modeText(val, scale) {
   if (val === null || val === undefined || val === "") return "\u2014";
+  const sharedSession = globalThis.AppliancesSession;
+  if (sharedSession && typeof sharedSession.modeLabel === "function") {
+    return sharedSession.modeLabel(val, scale);
+  }
   const raw = String(val).trim();
-  const map = { OFF: "Off", ON: "On", LOW: "Low", MEDIUM: "Medium", HIGH: "High", MAX_ICE: "Max Ice" };
+  const useF = String(scale || "").replace("\u00b0", "").trim().toUpperCase().startsWith("F");
+  const bio = useF
+    ? { ZERO_ZERO: "32\u00b0 / 32\u00b0F", MINUS_TWO_ZERO: "28\u00b0 / 32\u00b0F", ZERO_MINUS_TWO: "32\u00b0 / 28\u00b0F", MINUS_TWO_MINUS_TWO: "28\u00b0 / 28\u00b0F" }
+    : { ZERO_ZERO: "0\u00b0 / 0\u00b0C", MINUS_TWO_ZERO: "-2\u00b0 / 0\u00b0C", ZERO_MINUS_TWO: "0\u00b0 / -2\u00b0C", MINUS_TWO_MINUS_TWO: "-2\u00b0 / -2\u00b0C" };
+  const map = Object.assign({ OFF: "Off", ON: "On", LOW: "Low", MEDIUM: "Medium", HIGH: "High", MAX_ICE: "Max Ice" }, bio);
   return map[raw.toUpperCase()] || raw.replace(/_/g, " ");
 }
 
@@ -421,7 +429,7 @@ function drawDetailPane(g, w, h, ctx, s, kit) {
   if (caps.length) {
     const modeParts = caps.map((c) => {
       if (c.kind === "toggle") return c.label + ":" + (c.value ? "ON" : "Off");
-      if (c.kind === "select") return c.label + ":" + modeText(c.value);
+      if (c.kind === "select") return c.label + ":" + modeText(c.value, scale);
       return c.label + ":" + c.value + "/" + c.max;
     });
     y = kit.paragraph(g, 1, y, Math.max(8, w - 2), modeParts.join("  \u00b7  "), "dim");
@@ -557,6 +565,7 @@ function renderModesSheet(g, width, ctx, s, kit) {
     return y;
   }
   const app = entry.appliance;
+  const appScale = (entry.zone && entry.zone.unit) || app.scale || s.units();
   const writable = s.applianceCanControl(app);
   const caps = s.applianceCapabilities(app);
 
@@ -585,7 +594,7 @@ function renderModesSheet(g, width, ctx, s, kit) {
 
     let valText;
     if (cap.kind === "toggle") valText = cap.value ? "[ON]" : "[Off]";
-    else if (cap.kind === "select") valText = "< " + modeText(cap.value) + " >";
+    else if (cap.kind === "select") valText = "< " + modeText(cap.value, appScale) + " >";
     else valText = "[ " + cap.value + " / " + cap.max + " ]";
 
     const valW = length(valText);

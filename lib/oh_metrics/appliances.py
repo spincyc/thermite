@@ -76,10 +76,20 @@ ALERT_CATALOG: dict[str, tuple[str, str]] = {
         "A monitored appliance has reported an active door-open alarm for two minutes. "
         "Check that refrigerator and freezer doors are closed on the Appliances dashboard.",
     ),
+    "ThermiteApplianceUnsafeTemp": (
+        "Appliance compartment temperature unsafe",
+        "A refrigerator or freezer compartment has stayed above its food-safety temperature threshold for thirty minutes. "
+        "Check door seals, power, and cooling status on the Appliances dashboard.",
+    ),
     "ThermiteApplianceAuthFailed": (
         "Appliances cloud authentication circuit open",
         "The localhost appliances helper opened its authentication circuit breaker for two minutes after "
         "repeated upstream auth failures. Inspect thermite-appliances.service and refresh credentials.",
+    ),
+    "ThermiteApplianceWarmExcursion": (
+        "Appliance sustained warming above target",
+        "A monitored compartment has stayed significantly warmer than its target setpoint for forty-five minutes. "
+        "Check for an ajar door, heavy loading, or cooling trouble on the Appliances dashboard.",
     ),
     "ThermiteApplianceOffline": (
         "Appliance offline",
@@ -102,6 +112,7 @@ ALERT_CATALOG: dict[str, tuple[str, str]] = {
 ALERT_CRITICAL: frozenset[str] = frozenset({
     "ThermiteApplianceTempAlarm",
     "ThermiteApplianceDoorAlarm",
+    "ThermiteApplianceUnsafeTemp",
     "ThermiteApplianceAuthFailed",
 })
 
@@ -110,7 +121,9 @@ ALERT_CRITICAL: frozenset[str] = frozenset({
 ALERT_ABOUT: dict[str, tuple[str, frozenset[str] | None, str | None]] = {
     "ThermiteApplianceTempAlarm": ("device", None, "appliances"),
     "ThermiteApplianceDoorAlarm": ("device", None, "appliances"),
+    "ThermiteApplianceUnsafeTemp": ("device", None, "appliances"),
     "ThermiteApplianceAuthFailed": ("service", frozenset({"appliances"}), "appliances"),
+    "ThermiteApplianceWarmExcursion": ("device", None, "appliances"),
     "ThermiteApplianceOffline": ("device", None, "appliances"),
     "ThermiteApplianceStale": ("device", None, "appliances"),
     "ThermiteApplianceIndeterminateWrite": ("device", None, "appliances"),
@@ -189,7 +202,8 @@ def scrape_job(house: House | Mapping[str, Any] | None) -> dict[str, Any] | None
 
 def recording_rules() -> list[dict[str, Any]]:
     """PromQL recording rules for online ratio, temperature deviation from
-    target, and 24h door/temperature alarm exposure."""
+    target, 24h min/max thermal envelopes, warm excursion exposure, and 24h
+    door/temperature alarm exposure."""
     return [
         {
             "record": "thermite:appliances_online_ratio",
@@ -200,6 +214,25 @@ def recording_rules() -> list[dict[str, Any]]:
             "expr": (
                 f"thermite_appliances_zone_temp_degrees{{{_JOB_MATCH}}} "
                 f"- on(device, zone) thermite_appliances_zone_target_degrees{{{_JOB_MATCH}}}"
+            ),
+        },
+        {
+            "record": "thermite:appliances_zone_temp_min_24h",
+            "expr": f"min_over_time(thermite_appliances_zone_temp_degrees{{{_JOB_MATCH}}}[24h])",
+        },
+        {
+            "record": "thermite:appliances_zone_temp_max_24h",
+            "expr": f"max_over_time(thermite_appliances_zone_temp_degrees{{{_JOB_MATCH}}}[24h])",
+        },
+        {
+            "record": "thermite:appliances_warm_excursion_ratio_24h",
+            "expr": (
+                "avg by (device) (avg_over_time(("
+                f'((thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},unit="F"}} '
+                f'- on(device, zone) thermite_appliances_zone_target_degrees{{{_JOB_MATCH},unit="F"}}) >= bool 5) '
+                f'or ((thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},unit="C"}} '
+                f'- on(device, zone) thermite_appliances_zone_target_degrees{{{_JOB_MATCH},unit="C"}}) >= bool 3)'
+                ")[24h:1m]))"
             ),
         },
         {
@@ -253,9 +286,29 @@ def alert_rules() -> dict[str, Any]:
                 "2m",
             ),
             _alert(
+                "ThermiteApplianceUnsafeTemp",
+                (
+                    f'(thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"fridge.*|biofresh.*",unit="F"}} >= 44) '
+                    f'or (thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"fridge.*|biofresh.*",unit="C"}} >= 6.7) '
+                    f'or (thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"freezer.*",unit="F"}} >= 14) '
+                    f'or (thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"freezer.*",unit="C"}} >= -10)'
+                ),
+                "30m",
+            ),
+            _alert(
                 "ThermiteApplianceAuthFailed",
                 f"thermite_appliances_auth_circuit_open{{{_JOB_MATCH}}} == 1",
                 "2m",
+            ),
+            _alert(
+                "ThermiteApplianceWarmExcursion",
+                (
+                    f'((thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},unit="F"}} '
+                    f'- on(device, zone) thermite_appliances_zone_target_degrees{{{_JOB_MATCH},unit="F"}}) >= 8) '
+                    f'or ((thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},unit="C"}} '
+                    f'- on(device, zone) thermite_appliances_zone_target_degrees{{{_JOB_MATCH},unit="C"}}) >= 4.5)'
+                ),
+                "45m",
             ),
             _alert(
                 "ThermiteApplianceOffline",
@@ -428,19 +481,87 @@ def dashboard(house: House | Mapping[str, Any] | None = None) -> dict[str, Any]:
     )
     board.add(
         state_timeline(
-            "Alarms",
-            [(f"thermite_appliances_alarm_active{{{_BY_DEVICE}}}", "{{device}} · {{alarm}}")],
-            _ALARM_STATE,
-            description="Active door-open and temperature alarm states by appliance.",
+            "Discrete Feature States",
+            [(f"thermite_appliances_mode_state{{{_BY_DEVICE}}}", "{{device}} · {{mode}}={{state}}")],
+            _MODE_STATE,
+            description="Active discrete presets for IceMaker, BioFreshPlus, and HydroBreeze over time.",
             show_values=True,
-            none="No alarm data",
+            none="No discrete feature data",
         ),
         12,
         7,
     )
 
-    # 3. 24h Alarm Exposure
-    board.row("24h Alarm Exposure")
+    # 3. 24h Thermal Stability, Comparison & Exposure
+    board.row("24h Thermal Stability & Exposure")
+    board.add(
+        timeseries(
+            "24h Temperature Envelope (Min / Live / Max)",
+            [
+                Series(
+                    f'thermite:appliances_zone_temp_min_24h{{device=~"${DEVICE}"}}',
+                    "{{device}} {{zone}} 24h min",
+                    OK,
+                    line="dashed",
+                ),
+                Series(
+                    f"thermite_appliances_zone_temp_degrees{{{_BY_DEVICE}}}",
+                    "{{device}} {{zone}} live",
+                    IN_USE,
+                ),
+                Series(
+                    f'thermite:appliances_zone_temp_max_24h{{device=~"${DEVICE}"}}',
+                    "{{device}} {{zone}} 24h max",
+                    WARN,
+                    line="dashed",
+                ),
+            ],
+            unit="short",
+            description="24-hour minimum, live, and maximum compartment temperatures to highlight defrost peaks and thermal drift.",
+        ),
+        12,
+        8,
+    )
+    board.add(
+        timeseries(
+            "All Appliances Comparison",
+            [
+                Series(
+                    f'thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"fridge.*|biofresh.*"}}',
+                    "{{device}} {{zone}}",
+                    IN_USE,
+                ),
+                Series(
+                    f'thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"freezer.*"}}',
+                    "{{device}} {{zone}}",
+                    OK,
+                ),
+                Series(
+                    f'thermite_appliances_zone_temp_degrees{{{_JOB_MATCH},zone=~"wine.*"}}',
+                    "{{device}} {{zone}}",
+                    WARN,
+                ),
+            ],
+            unit="short",
+            description="Side-by-side compartment temperatures across all monitored appliances regardless of the Appliance filter.",
+        ),
+        12,
+        8,
+    )
+    board.add(
+        bar_gauge(
+            "24h Warm Excursion Exposure",
+            f'thermite:appliances_warm_excursion_ratio_24h{{device=~"${DEVICE}"}}',
+            "device",
+            WARN,
+            description="Fraction of the last 24 hours each appliance ran >= 5F (3C) warmer than its target setpoint.",
+            full="vector(1)",
+            unit="percentunit",
+            none="No warm excursion data",
+        ),
+        8,
+        6,
+    )
     board.add(
         bar_gauge(
             "24h Door Alarm Exposure",
@@ -452,7 +573,7 @@ def dashboard(house: House | Mapping[str, Any] | None = None) -> dict[str, Any]:
             unit="percentunit",
             none="No door alarm data",
         ),
-        12,
+        8,
         6,
     )
     board.add(
@@ -460,18 +581,30 @@ def dashboard(house: House | Mapping[str, Any] | None = None) -> dict[str, Any]:
             "24h Temperature Alarm Exposure",
             f'thermite:appliances_temp_alarm_ratio_24h{{device=~"${DEVICE}"}}',
             "device",
-            WARN,
+            FAIL,
             description="Fraction of the last 24 hours each appliance reported an active temperature alarm; a full bar is 100%.",
             full="vector(1)",
             unit="percentunit",
             none="No temperature alarm data",
         ),
-        12,
+        8,
         6,
     )
 
-    # 4. Cloud Helper & Writes
-    board.row("Cloud Helper & Writes")
+    # 4. Alarms, Cloud Helper & Writes
+    board.row("Alarms, Cloud Helper & Writes")
+    board.add(
+        state_timeline(
+            "Alarms",
+            [(f"thermite_appliances_alarm_active{{{_BY_DEVICE}}}", "{{device}} · {{alarm}}")],
+            _ALARM_STATE,
+            description="Active door-open and temperature alarm states reported by appliance firmware.",
+            show_values=True,
+            none="No alarm data",
+        ),
+        12,
+        7,
+    )
     board.add(
         state_timeline(
             "Appliance Online, Auth & Helper Health",
@@ -485,7 +618,7 @@ def dashboard(house: House | Mapping[str, Any] | None = None) -> dict[str, Any]:
             show_values=True,
             none="No helper status",
         ),
-        8,
+        12,
         7,
     )
     board.add(
@@ -542,6 +675,32 @@ def dashboard(house: House | Mapping[str, Any] | None = None) -> dict[str, Any]:
             ],
             description="Upstream cloud API requests by provider and status per hour.",
             none="No cloud requests",
+        ),
+        8,
+        7,
+    )
+    board.add(
+        timeseries(
+            "Cloud Request Latency & Backoff",
+            [
+                Series(
+                    (
+                        f"rate(thermite_appliances_cloud_request_duration_seconds_sum{{{_JOB_MATCH}}}[5m]) "
+                        f"/ clamp_min(rate(thermite_appliances_cloud_request_duration_seconds_count{{{_JOB_MATCH}}}[5m]), 1e-9)"
+                    ),
+                    "{{provider}} avg latency",
+                    IN_USE,
+                ),
+                Series(
+                    f"thermite_appliances_rate_limit_backoff_seconds{{{_JOB_MATCH}}}",
+                    "{{provider}} 429 backoff",
+                    WARN,
+                    line="dashed",
+                ),
+            ],
+            unit="s",
+            minimum=0,
+            description="Average upstream cloud API request latency over 5 minutes and active HTTP 429 rate-limit backoff duration.",
         ),
         8,
         7,

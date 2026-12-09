@@ -11,6 +11,20 @@
   const HOLD_OPTIMISTIC_MS = 8000;
   const DEBOUNCE_MS = 500;
 
+  const BIOFRESH_LABELS_C = {
+    ZERO_ZERO: "0\u00b0 / 0\u00b0C",
+    MINUS_TWO_ZERO: "-2\u00b0 / 0\u00b0C",
+    ZERO_MINUS_TWO: "0\u00b0 / -2\u00b0C",
+    MINUS_TWO_MINUS_TWO: "-2\u00b0 / -2\u00b0C"
+  };
+
+  const BIOFRESH_LABELS_F = {
+    ZERO_ZERO: "32\u00b0 / 32\u00b0F",
+    MINUS_TWO_ZERO: "28\u00b0 / 32\u00b0F",
+    ZERO_MINUS_TWO: "32\u00b0 / 28\u00b0F",
+    MINUS_TWO_MINUS_TWO: "28\u00b0 / 28\u00b0F"
+  };
+
   const MODE_LABELS = {
     OFF: "Off",
     ON: "On",
@@ -57,10 +71,13 @@
     return text + "\u00b0" + (scale || "");
   }
 
-  function modeLabel(value) {
+  function modeLabel(value, scale) {
     if (value === null || value === undefined || value === "") return "\u2014";
     const raw = String(value).trim();
     const upper = raw.toUpperCase();
+    const useF = String(scale || "").replace("\u00b0", "").trim().toUpperCase().startsWith("F");
+    const bioMap = useF ? BIOFRESH_LABELS_F : BIOFRESH_LABELS_C;
+    if (Object.prototype.hasOwnProperty.call(bioMap, upper)) return bioMap[upper];
     if (Object.prototype.hasOwnProperty.call(MODE_LABELS, upper)) return MODE_LABELS[upper];
     return raw.replace(/_/g, " ").toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
   }
@@ -893,7 +910,7 @@
       setOptimistic(optKey, nextMode);
       emit({ type: "change" });
       return Promise.resolve(backend.command(app.id, { control: act, zone_id: Number(z.zone_id), mode: nextMode })).then((res) => {
-        announce(app.label + " " + act + " set to " + modeLabel(nextMode));
+        announce(app.label + " " + act + " set to " + modeLabel(nextMode, app.scale || units()));
         return res;
       }).catch((err) => {
         clearOptimistic(optKey);

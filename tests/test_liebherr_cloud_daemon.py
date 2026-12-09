@@ -716,19 +716,33 @@ class AppliancesDaemonTests(unittest.TestCase):
             expected_families = (
                 "thermite_appliances_helper_up",
                 "thermite_appliances_auth_circuit_open",
+                "thermite_appliances_rate_limit_backoff_seconds",
                 "thermite_appliances_device_online",
                 "thermite_appliances_device_stale",
                 "thermite_appliances_device_last_update_timestamp_seconds",
                 "thermite_appliances_zone_temp_degrees",
                 "thermite_appliances_zone_target_degrees",
+                "thermite_appliances_zone_min_degrees",
+                "thermite_appliances_zone_max_degrees",
                 "thermite_appliances_mode_active",
+                "thermite_appliances_mode_state",
                 "thermite_appliances_alarm_active",
                 "thermite_appliances_write_outcomes_total",
                 "thermite_appliances_cloud_requests_total",
+                "thermite_appliances_cloud_request_duration_seconds_sum",
+                "thermite_appliances_cloud_request_duration_seconds_count",
             )
             for family in expected_families:
                 self.assertIn(family, types, f"missing metric family {family}")
                 self.assertIn(family, series, f"missing samples for {family}")
+
+            # Discrete mode state gauge + cloud request timing counters.
+            im_on = _find_metric(series, "thermite_appliances_mode_state", device="kitchen_fridge", mode="icemaker", state="ON")
+            im_max = _find_metric(series, "thermite_appliances_mode_state", device="kitchen_fridge", mode="icemaker", state="MAX_ICE")
+            self.assertEqual(im_on[0][1], 1.0)
+            self.assertEqual(im_max[0][1], 0.0)
+            dur_count = _find_metric(series, "thermite_appliances_cloud_request_duration_seconds_count", provider="liebherr_cloud")
+            self.assertGreaterEqual(dur_count[0][1], 1.0)
 
             # Fridge temp emitted; freezer temp omitted because value is None, while freezer target IS emitted.
             fridge_temp = _find_metric(series, "thermite_appliances_zone_temp_degrees", device="kitchen_fridge", zone="fridge", unit="F")

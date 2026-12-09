@@ -105,13 +105,33 @@ METRIC_FAMILIES: dict[str, tuple[str, str]] = {
         "gauge",
         "Appliance compartment target setpoint in the zone's reported unit.",
     ),
+    "thermite_appliances_zone_min_degrees": (
+        "gauge",
+        "Appliance compartment minimum allowed target setpoint in the zone's reported unit.",
+    ),
+    "thermite_appliances_zone_max_degrees": (
+        "gauge",
+        "Appliance compartment maximum allowed target setpoint in the zone's reported unit.",
+    ),
     "thermite_appliances_mode_active": (
         "gauge",
         "1 when an appliance operating mode or feature toggle is active.",
     ),
+    "thermite_appliances_mode_state": (
+        "gauge",
+        "1 for the currently active discrete state of a multi-state appliance feature.",
+    ),
+    "thermite_appliances_presentation_light_level": (
+        "gauge",
+        "Current presentation light target level on appliances that support it.",
+    ),
     "thermite_appliances_alarm_active": (
         "gauge",
         "1 when an appliance alarm condition is active.",
+    ),
+    "thermite_appliances_rate_limit_backoff_seconds": (
+        "gauge",
+        "Remaining seconds of active upstream 429 rate-limit backoff (0 when clear).",
     ),
     "thermite_appliances_write_outcomes_total": (
         "counter",
@@ -120,6 +140,14 @@ METRIC_FAMILIES: dict[str, tuple[str, str]] = {
     "thermite_appliances_cloud_requests_total": (
         "counter",
         "Appliance cloud API requests by provider and status.",
+    ),
+    "thermite_appliances_cloud_request_duration_seconds_sum": (
+        "counter",
+        "Cumulative upstream appliance cloud API request duration in seconds.",
+    ),
+    "thermite_appliances_cloud_request_duration_seconds_count": (
+        "counter",
+        "Total number of timed upstream appliance cloud API requests.",
     ),
 }
 
@@ -566,6 +594,8 @@ class AppliancesService:
         self._metrics_lock = threading.Lock()
         self._write_outcomes: dict[tuple[str, str, str], int] = {}
         self._cloud_requests: dict[tuple[str, str], int] = {}
+        self._cloud_duration_sum: dict[str, float] = {}
+        self._cloud_duration_count: dict[str, int] = {}
 
     # ---- counters & backoff ----
 
@@ -580,6 +610,17 @@ class AppliancesService:
         with self._metrics_lock:
             key = (LIEBHERR_PROVIDER, status_label)
             self._cloud_requests[key] = self._cloud_requests.get(key, 0) + 1
+
+    def _observe_cloud_duration(self, _status_label: str, elapsed_s: float) -> None:
+        if not math.isfinite(elapsed_s) or elapsed_s < 0.0:
+            return
+        with self._metrics_lock:
+            self._cloud_duration_sum[LIEBHERR_PROVIDER] = (
+                self._cloud_duration_sum.get(LIEBHERR_PROVIDER, 0.0) + float(elapsed_s)
+            )
+            self._cloud_duration_count[LIEBHERR_PROVIDER] = (
+                self._cloud_duration_count.get(LIEBHERR_PROVIDER, 0) + 1
+            )
 
     def _record_rate_limit(self, retry_after: int | None) -> int:
         with self._backoff_lock:
@@ -631,6 +672,7 @@ class AppliancesService:
             now=self.now,
             auth_session=self._auth,
             on_request=self._inc_cloud_request,
+            on_request_duration=self._observe_cloud_duration,
         )
 
     def _reconcile_readback(
@@ -1151,6 +1193,7 @@ class AppliancesService:
                 writes_enabled=False,
                 now=self.now,
                 on_request=self._inc_cloud_request,
+                on_request_duration=self._observe_cloud_duration,
             )
             found = test_client.list_devices()
             devices_discovered = len(found)
@@ -1500,6 +1543,12 @@ class AppliancesService:
             {"provider": LIEBHERR_PROVIDER},
             1.0 if self.auth_circuit_open() else 0.0,
         ))
+        backoff_rem = self._backoff_remaining_s()
+        samples.append((
+            "thermite_appliances_rate_limit_backoff_seconds",
+            {"provider": LIEBHERR_PROVIDER},
+            float(backoff_rem) if backoff_rem is not None else 0.0,
+        ))
 
         current_now = self.now()
         for dev_id, _contract in sorted(contracts.items()):
@@ -1540,8 +1589,21 @@ class AppliancesService:
                         {"provider": LIEBHERR_PROVIDER, "device": dev_id, "zone": zone.zone_key, "unit": zone.unit},
                         zone.target,
                     ))
+                if zone.min_temp is not None:
+                    samples.append((
+                        "thermite_appliances_zone_min_degrees",
+                        {"provider": LIEBHERR_PROVIDER, "device": dev_id, "zone": zone.zone_key, "unit": zone.unit},
+                        zone.min_temp,
+                    ))
+                if zone.max_temp is not None:
+                    samples.append((
+                        "thermite_appliances_zone_max_degrees",
+                        {"provider": LIEBHERR_PROVIDER, "device": dev_id, "zone": zone.zone_key, "unit": zone.unit},
+                        zone.max_temp,
+                    ))
 
             mode_active: dict[str, bool] = {}
+            mode_states: dict[tuple[str, str], bool] = {}
             for toggle in snap.toggles:
                 if toggle.value is not None:
                     mode_active[toggle.name] = mode_active.get(toggle.name, False) or bool(toggle.value)
@@ -1549,12 +1611,40 @@ class AppliancesService:
                 mode_active["icemaker"] = any(c.mode in ("ON", "MAX_ICE") for c in snap.icemaker)
                 if any(c.has_max_ice for c in snap.icemaker):
                     mode_active["max_ice"] = any(c.mode == "MAX_ICE" for c in snap.icemaker)
+                for im in snap.icemaker:
+                    allowed_im = list(im.supported_modes) if im.supported_modes else list(
+                        liebherr_api.ICEMAKER_MODES_MAX if im.has_max_ice else liebherr_api.ICEMAKER_MODES_BASE
+                    )
+                    if im.mode and im.mode not in allowed_im:
+                        allowed_im.append(im.mode)
+                    for st_name in allowed_im:
+                        key_ms = ("icemaker", st_name)
+                        mode_states[key_ms] = mode_states.get(key_ms, False) or (im.mode == st_name)
             if snap.hydrobreeze:
                 mode_active["hydrobreeze"] = any(c.mode not in (None, "OFF") for c in snap.hydrobreeze)
+                for hb in snap.hydrobreeze:
+                    allowed_hb = list(hb.supported_modes) if hb.supported_modes else list(liebherr_api.HYDROBREEZE_MODES)
+                    if hb.mode and hb.mode not in allowed_hb:
+                        allowed_hb.append(hb.mode)
+                    for st_name in allowed_hb:
+                        key_ms = ("hydrobreeze", st_name)
+                        mode_states[key_ms] = mode_states.get(key_ms, False) or (hb.mode == st_name)
             if snap.biofreshplus:
                 mode_active["biofreshplus"] = any(c.mode not in (None, "OFF") for c in snap.biofreshplus)
+                for bf in snap.biofreshplus:
+                    allowed_bf = list(bf.supported_modes)
+                    if bf.mode and bf.mode not in allowed_bf:
+                        allowed_bf.append(bf.mode)
+                    for st_name in allowed_bf:
+                        key_ms = ("biofreshplus", st_name)
+                        mode_states[key_ms] = mode_states.get(key_ms, False) or (bf.mode == st_name)
             if snap.presentation_light is not None and snap.presentation_light.target is not None:
                 mode_active["presentationlight"] = snap.presentation_light.target > 0
+                samples.append((
+                    "thermite_appliances_presentation_light_level",
+                    {"provider": LIEBHERR_PROVIDER, "device": dev_id},
+                    float(snap.presentation_light.target),
+                ))
             if snap.autodoor:
                 mode_active["autodoor"] = any(c.value is True for c in snap.autodoor)
 
@@ -1563,6 +1653,12 @@ class AppliancesService:
                     "thermite_appliances_mode_active",
                     {"provider": LIEBHERR_PROVIDER, "device": dev_id, "mode": mode_name},
                     1.0 if mode_active[mode_name] else 0.0,
+                ))
+            for mode_name, state_name in sorted(mode_states):
+                samples.append((
+                    "thermite_appliances_mode_state",
+                    {"provider": LIEBHERR_PROVIDER, "device": dev_id, "mode": mode_name, "state": state_name},
+                    1.0 if mode_states[(mode_name, state_name)] else 0.0,
                 ))
 
             for alarm_name in sorted(snap.alarms):
@@ -1575,6 +1671,8 @@ class AppliancesService:
         with self._metrics_lock:
             write_counts = dict(self._write_outcomes)
             cloud_counts = dict(self._cloud_requests)
+            duration_sums = dict(self._cloud_duration_sum)
+            duration_counts = dict(self._cloud_duration_count)
 
         device_keys: list[tuple[str, str]] = [(LIEBHERR_PROVIDER, dev_id) for dev_id in sorted(contracts)]
         for prov, dev_id, _outcome in sorted(write_counts):
@@ -1598,6 +1696,16 @@ class AppliancesService:
                 {"provider": LIEBHERR_PROVIDER, "status": st_label},
                 float(cloud_counts.get((LIEBHERR_PROVIDER, st_label), 0)),
             ))
+        samples.append((
+            "thermite_appliances_cloud_request_duration_seconds_sum",
+            {"provider": LIEBHERR_PROVIDER},
+            float(duration_sums.get(LIEBHERR_PROVIDER, 0.0)),
+        ))
+        samples.append((
+            "thermite_appliances_cloud_request_duration_seconds_count",
+            {"provider": LIEBHERR_PROVIDER},
+            float(duration_counts.get(LIEBHERR_PROVIDER, 0)),
+        ))
 
         return _render_prometheus(samples)
 

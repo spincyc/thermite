@@ -586,7 +586,7 @@ def _known(expr: str, valid: str) -> str:
     return f"(({expr}) and on() {valid}) or vector(NaN)"
 
 
-def house(mapping: dict, probes: list[dict]) -> dict:
+def house(mapping: dict, probes: list[dict], *, appliances_enabled: bool = False, appliances_count: int = 0) -> dict:
     board = Board()
     zones = _zones(mapping)
     required_speakers = [row for row in _speakers(mapping) if not _optional_device(mapping, row[1])]
@@ -647,11 +647,23 @@ def house(mapping: dict, probes: list[dict]) -> dict:
                                "or the gateway's metrics file is missing. A click opens Switching & remotes.",
                    to=link(SWITCHING)), wide, TILE)
     board.add(_attention(mapping), 24, 6)
+    lower_wide = 8 if appliances_enabled else 12
     board.add(stat("Alerts firing", 'count(ALERTS{alertstate="firing"}) or vector(0)',
                    steps=((OK, None), (WARN, 1)),
                    description="Alerts firing now, every one Prometheus has: the table below lists them. The "
                                "thermite app's Home shows them without those another firing alert already "
-                               "explains, so it can show fewer. Nothing is sent to a phone."), 12, TILE)
+                               "explains, so it can show fewer. Nothing is sent to a phone."), lower_wide, TILE)
+    if appliances_enabled:
+        app_job = f'job="{appliances_metrics.JOB}"'
+        app_up = f"(max(thermite_appliances_helper_up{{{app_job}}}) == 1)"
+        app_unit = f"suffix: of {appliances_count}" if appliances_count > 0 else "suffix: online"
+        app_ok = appliances_count if appliances_count > 0 else 1
+        board.add(stat("Appliances",
+                       f"(sum(thermite_appliances_device_online{{{app_job}}} == 1) or vector(0)) and on() {app_up}",
+                       app_unit, steps=((WARN, None), (OK, app_ok)),
+                       description="Monitored refrigeration appliances reporting online. Reads Unknown when the "
+                                   "appliances helper is down. A click opens Appliances.",
+                       to=link(APPLIANCES)), lower_wide, TILE)
     daemons = _units(alerts.active_daemons(mapping))
     problems = " + ".join((
         f'(count(up{{job!="{YOKE_JOB}"}} == 0) or vector(0))',
@@ -668,7 +680,7 @@ def house(mapping: dict, probes: list[dict]) -> dict:
                    mappings=value_map({0: ("OK", OK), 1: ("1 problem", FAIL)}),
                    description="Scrape targets down, failed or stopped Thermite units, file systems under 10% free, "
                                "btrfs trouble and stale service metrics files. A click opens Host, which says which.",
-                   to=link(HOST)), 12, TILE)
+                   to=link(HOST)), lower_wide, TILE)
     board.add(_firing(mapping), 14, 7)
     # Routing's counts read 0 only while its telemetry is valid, else
     # Unknown; device failures only where an executor counts them, while its
@@ -1519,7 +1531,11 @@ def render(mapping: dict, probes: list[dict], *, yoke_enabled: bool = False, cli
            climate_house=None, appliances_enabled: bool = False, appliances_house=None, targets: int = 0) -> dict[str, dict]:
     """{name: dashboard} for the exporter map and the device probes; `targets`
     is how many scrape targets prometheus.yml has."""
-    result = {HOUSE: house(mapping, probes), SWITCHING: switching(mapping), DEVICES: devices(mapping, probes),
+    appliances_count = len(appliances_metrics._template_labels(
+        appliances_house if appliances_house is not None else mapping
+    )) if appliances_enabled else 0
+    result = {HOUSE: house(mapping, probes, appliances_enabled=appliances_enabled, appliances_count=appliances_count),
+              SWITCHING: switching(mapping), DEVICES: devices(mapping, probes),
               OPENHAB: openhab(mapping), HOST: host(targets, mapping), USAGE: usage(mapping)}
     if yoke_enabled:
         result[YOKE] = yoke()
