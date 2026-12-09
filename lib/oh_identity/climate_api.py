@@ -585,6 +585,23 @@ def _merge_helper_overview(
             cooling = bool(raw_z.get("cooling") if "cooling" in raw_z else raw_z.get("cooling_call"))
             modes = raw_z.get("modes") or raw_z.get("writable_modes") or meta.get("modes") or ["off", "heat", "cool", "auto"]
             z_scale = str(raw_z.get("scale") or raw_z.get("unit") or meta.get("scale") or units).upper()
+            emitter = raw_z.get("emitter") if raw_z.get("emitter") is not None else meta.get("emitter")
+            flooring = raw_z.get("flooring") if raw_z.get("flooring") is not None else meta.get("flooring")
+            raw_fan_modes = raw_z.get("fan_modes")
+            if isinstance(raw_fan_modes, list) and raw_fan_modes:
+                fan_modes = list(raw_fan_modes)
+            elif emitter in ("forced_air", "fan_coil"):
+                fan_modes = ["Off", "Auto", "On"]
+            else:
+                fan_modes = list(meta.get("fan_modes") or ())
+            if emitter in ("forced_air", "fan_coil"):
+                # Ensure forced-air zones always expose Off / Auto / On fan options.
+                present_low = {str(m).lower() for m in fan_modes}
+                for opt in ("Off", "Auto", "On"):
+                    if opt.lower() not in present_low:
+                        fan_modes.append(opt)
+                order = {"off": 0, "auto": 1, "on": 2}
+                fan_modes.sort(key=lambda m: (order.get(str(m).lower(), 9), str(m)))
             zones[z_id] = {
                 "id": z_id,
                 "building": b_id,
@@ -595,8 +612,8 @@ def _merge_helper_overview(
                 "address": raw_z.get("address", raw_z.get("addr", meta.get("address"))),
                 "scale": z_scale if z_scale in ("F", "C") else units,
                 "step": raw_z.get("step") or meta.get("step") or (1.0 if units == "F" else 0.5),
-                "emitter": raw_z.get("emitter") or meta.get("emitter") or "radiant_floor",
-                "flooring": raw_z.get("flooring") or meta.get("flooring") or "wood",
+                "emitter": emitter,
+                "flooring": flooring,
                 "air_temp": raw_z.get("air_temp") if "air_temp" in raw_z else raw_z.get("temp"),
                 "floor_temp": raw_z.get("floor_temp"),
                 "humidity": raw_z.get("humidity"),
@@ -605,6 +622,9 @@ def _merge_helper_overview(
                 "floor_setpoint": raw_z.get("floor_setpoint"),
                 "mode": raw_z.get("mode"),
                 "modes": list(modes),
+                "fan_mode": raw_z.get("fan_mode"),
+                "fan_modes": fan_modes,
+                "fan_active": raw_z.get("fan_active"),
                 "demand": raw_z.get("demand") or ("heat" if heating else "cool" if cooling else "idle"),
                 "heating": heating,
                 "cooling": cooling,
@@ -618,7 +638,7 @@ def _merge_helper_overview(
                 "time_basis": raw_z.get("time_basis") or "cloud_receipt",
                 "hard_min": raw_z.get("hard_min") if raw_z.get("hard_min") is not None else meta.get("hard_min", 45.0 if units == "F" else 7.0),
                 "hard_max": raw_z.get("hard_max") if raw_z.get("hard_max") is not None else meta.get("hard_max", 85.0 if units == "F" else 29.5),
-                "hard_floor_max": raw_z.get("hard_floor_max") if raw_z.get("hard_floor_max") is not None else meta.get("hard_floor_max", 85.0 if units == "F" else 29.5),
+                "hard_floor_max": raw_z.get("hard_floor_max") if raw_z.get("hard_floor_max") is not None else meta.get("hard_floor_max"),
                 "native_sched": bool(raw_z.get("native_sched") if "native_sched" in raw_z else raw_z.get("schedule", False)),
                 "native_event": raw_z.get("native_event") if "native_event" in raw_z else raw_z.get("event"),
             }
@@ -820,6 +840,8 @@ def dispatch_zone_target(
         payload["cool_setpoint"] = float(target["cool"])
     if "floor" in target and target["floor"] is not None:
         payload["floor_setpoint"] = float(target["floor"])
+    if "fan" in target and target["fan"] is not None:
+        payload["fan"] = str(target["fan"])
     if not payload:
         return dispatched
 
@@ -927,7 +949,7 @@ async def events_stream(request):
 @api("climate.control", methods=("POST",))
 def zone_command(request, zone):
     data = body(request)
-    allowed = {"mode", "heat_setpoint", "cool_setpoint", "floor_setpoint", "hold_kind", "hold_minutes", "resume"}
+    allowed = {"mode", "fan", "fan_mode", "heat_setpoint", "cool_setpoint", "floor_setpoint", "hold_kind", "hold_minutes", "resume"}
     if not data or set(data) - allowed:
         raise Problem("invalid_command")
 
@@ -949,10 +971,18 @@ def zone_command(request, zone):
     target: dict[str, Any] = {}
     if "mode" in data and data["mode"] is not None:
         mode = data["mode"]
-        valid_modes = set(target_zone.get("modes") or scheduler.VALID_MODES)
-        if not isinstance(mode, str) or mode not in valid_modes:
+        valid_modes_list = list(target_zone.get("modes") or scheduler.VALID_MODES)
+        valid_by_low = {str(m).lower(): str(m) for m in valid_modes_list}
+        if not isinstance(mode, str) or mode.strip().lower() not in valid_by_low:
             raise Problem("invalid_command")
-        target["mode"] = mode
+        target["mode"] = valid_by_low[mode.strip().lower()]
+    raw_fan = data.get("fan") if data.get("fan") is not None else data.get("fan_mode")
+    if raw_fan is not None:
+        valid_fans = list(target_zone.get("fan_modes") or ("Off", "Auto", "On"))
+        valid_fan_by_low = {str(m).lower(): str(m) for m in (*valid_fans, "Off", "Auto", "On")}
+        if not isinstance(raw_fan, str) or raw_fan.strip().lower() not in valid_fan_by_low:
+            raise Problem("invalid_command")
+        target["fan"] = valid_fan_by_low[raw_fan.strip().lower()]
     low, high = scheduler.TEMP_BOUNDS.get(str(target_zone.get("scale") or "F").upper(), scheduler.TEMP_BOUNDS["F"])
     for body_key, target_key in (("heat_setpoint", "heat"), ("cool_setpoint", "cool"), ("floor_setpoint", "floor")):
         if body_key in data and data[body_key] is not None:

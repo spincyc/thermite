@@ -1165,6 +1165,9 @@ class ClimateService:
             "setpoint_display": active_sp,
             "unit": unit,
             "mode": zone_snap.mode if zone_snap is not None else None,
+            "fan_mode": zone_snap.fan_mode if zone_snap is not None else None,
+            "fan_modes": list(zone_snap.fan_modes) if zone_snap is not None else [],
+            "fan_active": zone_snap.fan_active if zone_snap is not None else None,
             "demand": zone_snap.demand if zone_snap is not None else None,
             "heating_call": zone_snap.heating_call if zone_snap is not None else None,
             "cooling_call": zone_snap.cooling_call if zone_snap is not None else None,
@@ -1457,7 +1460,7 @@ class ClimateService:
         contract, z_contract = match
         state = self._tekmar_state(contract.building_id)
 
-        allowed = {"mode", "heat_setpoint", "cool_setpoint", "floor_setpoint", "fan", "hum", "dehum"}
+        allowed = {"mode", "heat_setpoint", "cool_setpoint", "floor_setpoint", "fan", "fan_mode", "hum", "dehum"}
         unknown = sorted(set(data) - allowed)
         if unknown:
             raise HttpError(400, f"unknown command field(s): {', '.join(unknown)}")
@@ -1465,7 +1468,7 @@ class ClimateService:
         heat_sp = data.get("heat_setpoint")
         cool_sp = data.get("cool_setpoint")
         floor_sp = data.get("floor_setpoint")
-        fan = data.get("fan")
+        fan = data.get("fan") if data.get("fan") is not None else data.get("fan_mode")
         hum = data.get("hum")
         dehum = data.get("dehum")
         if all(v is None for v in (mode, heat_sp, cool_sp, floor_sp, fan, hum, dehum)):
@@ -1526,6 +1529,15 @@ class ClimateService:
                         f"floor_setpoint must be within hard limits ({floor_min}..{z_contract.hard_floor_max}).",
                     )
 
+            fan_wire: str | None = None
+            if isinstance(fan, str):
+                fan_clean = fan.strip()
+                cached_z = state.snapshot.zone_by_id(device_id) if state.snapshot is not None else None
+                fan_spec = cached_z.settings.get("fan") if cached_z is not None else None
+                if fan_spec is not None and fan_spec.enum_values:
+                    fan_wire = fan_spec.enum_values.get(fan_clean.lower(), fan_clean)
+                else:
+                    fan_wire = fan_clean
             client = self._tekmar_client(contract, writes_enabled=True)
             try:
                 ack = await asyncio.to_thread(
@@ -1536,7 +1548,7 @@ class ClimateService:
                     heat_setpoint=float(heat_sp) if heat_sp is not None else None,
                     cool_setpoint=float(cool_sp) if cool_sp is not None else None,
                     floor_setpoint=float(floor_sp) if floor_sp is not None else None,
-                    fan=fan.strip() if isinstance(fan, str) else None,
+                    fan=fan_wire,
                     hum=float(hum) if hum is not None else None,
                     dehum=float(dehum) if dehum is not None else None,
                 )

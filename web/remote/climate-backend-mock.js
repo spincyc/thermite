@@ -932,6 +932,11 @@
           if (!zone.modes.includes(req.mode)) throw problem("invalid_command", 400, "Unsupported mode " + req.mode);
           zone.mode = req.mode;
         }
+        const rawFan = req.fan_mode !== undefined ? req.fan_mode : req.fan;
+        if (rawFan !== undefined && rawFan !== null) {
+          zone.fan_mode = String(rawFan);
+          zone.fan_active = String(rawFan).toLowerCase() === "on";
+        }
         if (req.heat_setpoint !== undefined && req.heat_setpoint !== null) {
           let val = Number(req.heat_setpoint);
           if (!Number.isFinite(val)) throw problem("invalid_command", 400);

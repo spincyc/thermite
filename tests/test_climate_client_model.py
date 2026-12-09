@@ -555,6 +555,70 @@ const ClimateScreen = require(path.join(TUI, "climate-screen.js"));
 """
         self.assertEqual(_run_node(script), {"ok": True})
 
+    def test_hold_none_cool_target_and_forced_air_fan_control(self):
+        script = r"""
+"use strict";
+const assert = require("assert/strict");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const REMOTE = process.argv[1];
+const ctx = {
+  console, Date, Math, JSON, Object, Array, Number, String, Boolean, RegExp, Error, Promise, Set, Map,
+  setTimeout, clearTimeout,
+};
+ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(REMOTE, "climate-session.js"), "utf8"), ctx);
+const Session = ctx.ClimateSession;
+
+// hold.kind === "none" must NOT render "! Hold"
+const heatZone = {
+  id: "z1", label: "Living", scale: "F", mode: "Heat", heating: true, cooling: false,
+  air_temp: 70, heat_setpoint: 72, online: true, stale: false,
+  hold: { kind: "none", until: null, target: null }
+};
+assert.equal(Session.hasActiveHold(heatZone), false);
+assert.equal(Session.zoneStatusMeta(heatZone, null).code, "heating");
+
+// Cool mode zone returns cool_setpoint and accepts forced-air fan_mode commands
+const sent = [];
+const coolZone = {
+  id: "theater", label: "Theater", building: "main", scale: "F",
+  emitter: "forced_air", flooring: "none",
+  mode: "Cool", modes: ["Off", "Heat", "Cool", "Auto"],
+  fan_mode: "Auto", fan_modes: ["Off", "Auto", "On"], fan_active: false,
+  heating: false, cooling: false, air_temp: 71, heat_setpoint: null, cool_setpoint: 73,
+  online: true, stale: false, hold: { kind: "none", until: null, target: null }
+};
+const fakeBackend = {
+  overview: async () => ({
+    version: 1, units: "F",
+    permissions: { can_read: true, can_control: true, can_manage: true },
+    buildings: [{ id: "main", label: "Main", online: true, zone_ids: ["theater"] }],
+    zones: [coolZone], presets: [], schedules: {}, events: []
+  }),
+  history: async () => ({ zones: {}, outdoor: [] }),
+  commandZone: async (zid, payload) => { sent.push([zid, payload]); return { accepted: true }; },
+  connect: () => () => {}
+};
+(async () => {
+  const s = Session.create({ backend: fakeBackend });
+  await s.refresh();
+  const z = s.zone("theater");
+  assert.equal(s.zoneDisplayTarget(z), 73);
+  assert.equal(s.zoneDisplayFan(z), "Auto");
+  assert.equal(Session.flooringLabel("none"), "");
+  await s.setFanMode("theater", "On");
+  assert.equal(s.zoneDisplayFan(z), "On");
+  assert.equal(sent[0][0], "theater");
+  assert.equal(sent[0][1].fan_mode, "On");
+  s.stop();
+  process.stdout.write(JSON.stringify({ ok: true }));
+})().catch((err) => { process.stderr.write((err.stack || String(err)) + "\n"); process.exit(1); });
+"""
+        self.assertEqual(_run_node(script), {"ok": True})
+
 
 if __name__ == "__main__":
     unittest.main()

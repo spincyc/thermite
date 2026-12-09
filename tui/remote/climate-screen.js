@@ -455,8 +455,10 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
   y += 1;
   if (y >= h) return;
 
-  // Mode / Hold / Policy line
+  // Mode / Fan / Hold / Policy line
+  const dispFan = typeof cs.zoneDisplayFan === "function" ? cs.zoneDisplayFan(z) : z.fan_mode;
   const modeLine = "Mode:" + (cs.zoneDisplayMode(z) || "\u2014")
+    + (dispFan ? "  Fan:" + dispFan : (z.emitter === "forced_air" || z.emitter === "fan_coil" ? "  Fan:\u2014" : ""))
     + (dispFloor != null ? "  FlrTgt:" + fmtTemp(dispFloor, scale, 0) : "")
     + "  Pol:" + (z.participation || "follow") + "/" + (z.schedule_owner || "thermite");
   g.put(1, y, fit(modeLine, Math.max(1, w - 2)), "dim");

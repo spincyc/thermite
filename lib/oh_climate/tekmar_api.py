@@ -1021,6 +1021,7 @@ class TekmarSettingSpec:
     steps: float | None = None
     units: str | None = None
     enum: tuple[str, ...] = ()
+    enum_values: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)
@@ -1118,6 +1119,9 @@ class TekmarZoneSnapshot:
     settings: Mapping[str, TekmarSettingSpec]
     received_at: datetime
     gateway_updated_at: datetime | None
+    fan_mode: str | None = None
+    fan_modes: tuple[str, ...] = ()
+    fan_active: bool | None = None
     time_basis: str = field(default="cloud_receipt", init=False)
 
     def stale(self, now: datetime, max_age_seconds: float = 180.0) -> bool:
@@ -1246,12 +1250,20 @@ def compare_tekmar_readback(
             actual = zone.cool_setpoint
         elif field_name == "floor":
             actual = zone.floor_setpoint
+        elif field_name == "fan":
+            actual = zone.fan_mode
+            if actual is None:
+                spec = zone.settings.get("fan")
+                actual = spec.val if spec is not None else None
         else:
             spec = zone.settings.get(field_name)
             actual = spec.val if spec is not None else None
         if actual is None:
             return "unknown"
-        if not _values_match(actual, expected):
+        if field_name in ("mode", "fan") and isinstance(actual, str) and isinstance(expected, str):
+            if actual.strip().lower() != expected.strip().lower():
+                return "different"
+        elif not _values_match(actual, expected):
             return "different"
     return "matches"
 
@@ -1265,6 +1277,7 @@ def _parse_setting_spec(raw: object) -> TekmarSettingSpec | None:
     enum_raw = raw.get("enum")
     enum_vals: tuple[str, ...] = ()
     enum_by_val: dict[str, str] = {}
+    wire_by_text: dict[str, str] = {}
     if isinstance(enum_raw, list):
         extracted: list[str] = []
         for item in enum_raw:
@@ -1273,19 +1286,28 @@ def _parse_setting_spec(raw: object) -> TekmarSettingSpec | None:
                 if text is not None:
                     extracted.append(text)
                     if item.get("val") is not None:
-                        enum_by_val[str(item.get("val"))] = text
+                        w_val = str(item.get("val"))
+                        enum_by_val[w_val] = text
+                        wire_by_text[text.lower()] = w_val
             else:
                 cleaned = _clean_text(str(item), limit=32)
                 if cleaned is not None:
                     extracted.append(cleaned)
+                    wire_by_text[cleaned.lower()] = cleaned
         enum_vals = tuple(extracted)
     raw_val = raw.get("val")
     val: Any
+    units_text = _clean_text(raw.get("units"), limit=16)
     if isinstance(raw_val, str):
         val = _clean_text(raw_val, limit=64)
     elif isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)):
-        # Decode enum index values (e.g. mode val=1 -> "Heat") while keeping numeric temps numeric.
-        mapped = enum_by_val.get(str(int(raw_val))) if float(raw_val).is_integer() and not raw.get("units") else None
+        # Decode enum index values (e.g. mode val=1 -> "Heat", fan val=0 -> "Auto",
+        # fan val=100 -> "On") while keeping degree temperatures numeric.
+        mapped = (
+            enum_by_val.get(str(int(raw_val)))
+            if float(raw_val).is_integer() and units_text != "°"
+            else None
+        )
         val = mapped if mapped is not None else float(raw_val)
     elif type(raw_val) is bool:
         val = raw_val
@@ -1296,8 +1318,9 @@ def _parse_setting_spec(raw: object) -> TekmarSettingSpec | None:
         minimum=_finite_number(raw.get("min")),
         maximum=_finite_number(raw.get("max")),
         steps=_finite_number(raw.get("steps")),
-        units=_clean_text(raw.get("units"), limit=16),
+        units=units_text,
         enum=enum_vals,
+        enum_values=MappingProxyType(wire_by_text),
     )
 
 
@@ -1537,6 +1560,18 @@ def _parse_zone(
     heating_call = (demand is not None and demand.lower() == "heating") or (h1 is True)
     cooling_call = (demand is not None and demand.lower() == "cooling") or (c1 is True)
 
+    fan_spec = parsed_settings.get("fan")
+    fan_mode: str | None = None
+    fan_modes: tuple[str, ...] = ()
+    if fan_spec is not None:
+        fan_modes = fan_spec.enum
+        if isinstance(fan_spec.val, str):
+            fan_mode = _clean_text(fan_spec.val, limit=32)
+        elif isinstance(fan_spec.val, (int, float)) and math.isfinite(float(fan_spec.val)):
+            fan_mode = "On" if float(fan_spec.val) >= 100.0 else "Auto" if float(fan_spec.val) == 0.0 else f"{int(fan_spec.val)}%"
+    demands_val = eff_detail.get("demands") if isinstance(eff_detail, Mapping) else None
+    fan_active = _parse_bool(demands_val.get("fan")) if isinstance(demands_val, Mapping) and "fan" in demands_val else None
+
     err_raw = summary.get("error")
     err_text = _clean_text(err_raw, limit=128) if isinstance(err_raw, str) else None
     has_error = bool(err_text) or (err_raw is True) or (type(err_raw) is int and err_raw != 0)
@@ -1571,6 +1606,9 @@ def _parse_zone(
         settings=MappingProxyType(parsed_settings),
         received_at=received_at,
         gateway_updated_at=gateway_updated_at,
+        fan_mode=fan_mode,
+        fan_modes=fan_modes,
+        fan_active=fan_active,
     )
 
 

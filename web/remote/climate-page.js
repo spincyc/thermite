@@ -802,6 +802,7 @@
       const dispTarget = session.zoneDisplayTarget(zone);
       const dispFloor = session.zoneDisplayFloor(zone);
       const dispMode = session.zoneDisplayMode(zone);
+      const dispFan = typeof session.zoneDisplayFan === "function" ? session.zoneDisplayFan(zone) : zone.fan_mode;
 
       const wrap = el("div", { class: "climate-detail" });
 
@@ -862,7 +863,7 @@
       wrap.appendChild(stepRow);
 
       // Floor setpoint stepper when supported
-      if (dispFloor != null || zone.hard_floor_max != null) {
+      if (dispFloor != null || zone.floor_temp != null || zone.hard_floor_max != null) {
         const downFl = el("button", { type: "button", class: "climate-step-btn", "aria-label": "Lower " + clean(zone.label) + " floor target", disabled: controlsDisabled }, "\u2212");
         const upFl = el("button", { type: "button", class: "climate-step-btn", "aria-label": "Raise " + clean(zone.label) + " floor target", disabled: controlsDisabled }, "+");
         bindStepperButton(downFl, zone.id, -1, "floor");
@@ -885,8 +886,9 @@
 
       // Mode selector
       const modeRow = el("div", { class: "climate-modes-row", role: "group", "aria-label": clean(zone.label) + " mode" });
+      const dispModeLow = String(dispMode || "").toLowerCase();
       (zone.modes || ["heat", "off"]).forEach((m) => {
-        const active = dispMode === m;
+        const active = dispModeLow === String(m || "").toLowerCase();
         const btn = el("button", {
           type: "button",
           class: "climate-mode-btn" + (active ? " is-active" : ""),
@@ -898,9 +900,35 @@
       });
       wrap.appendChild(el("div", { class: "climate-detail-section" }, el("h3", {}, "Mode"), modeRow));
 
+      // Fan selector for forced-air / fan-coil zones (or any zone reporting fan settings)
+      const isForcedAir = zone.emitter === "forced_air" || zone.emitter === "fan_coil";
+      const fanModes = Array.isArray(zone.fan_modes) && zone.fan_modes.length
+        ? zone.fan_modes
+        : (isForcedAir ? ["Off", "Auto", "On"] : []);
+      if (isForcedAir || fanModes.length || dispFan != null) {
+        const fanRow = el("div", { class: "climate-modes-row", role: "group", "aria-label": clean(zone.label) + " fan" });
+        const dispFanLow = String(dispFan || "").toLowerCase();
+        (fanModes.length ? fanModes : ["Off", "Auto", "On"]).forEach((fm) => {
+          const active = dispFanLow !== "" && dispFanLow === String(fm || "").toLowerCase();
+          const btn = el("button", {
+            type: "button",
+            class: "climate-mode-btn" + (active ? " is-active" : ""),
+            "aria-pressed": active ? "true" : "false",
+            disabled: controlsDisabled
+          }, fm);
+          btn.addEventListener("click", () => session.setFanMode(zone.id, fm));
+          fanRow.appendChild(btn);
+        });
+        const fanHead = zone.fan_active === true ? "Fan \u00b7 Running"
+          : zone.fan_active === false ? "Fan \u00b7 Idle"
+          : "Fan";
+        wrap.appendChild(el("div", { class: "climate-detail-section" }, el("h3", {}, fanHead), fanRow));
+      }
+
       // Hold & Next Transition
       const holdInfo = [];
-      if (zone.hold && zone.hold.kind) {
+      const activeHold = Session.hasActiveHold ? Session.hasActiveHold(zone) : Boolean(zone.hold && zone.hold.kind && zone.hold.kind !== "none");
+      if (activeHold) {
         const cd = zone.hold.until ? Session.formatCountdown(zone.hold.until) : "";
         holdInfo.push(el("p", { class: "climate-detail__sub" },
           "Active hold: " + (zone.hold.kind === "permanent" ? "Permanent" : "Until " + (Session.formatClock(zone.hold.until) || "next")) + (cd ? " (" + cd + ")" : "")));
@@ -955,7 +983,8 @@
 
     function buildHoldBar(zone) {
       const bar = el("div", { class: "climate-hold-bar", role: "group", "aria-label": clean(zone.label) + " hold duration" });
-      const activeKind = zone.hold && zone.hold.kind ? zone.hold.kind : "";
+      const activeHold = Session.hasActiveHold ? Session.hasActiveHold(zone) : Boolean(zone.hold && zone.hold.kind && zone.hold.kind !== "none");
+      const activeKind = activeHold ? zone.hold.kind : "";
       const choices = [
         ["until_next", null, "Until next"],
         ["temporary", 120, "2h"],
@@ -963,7 +992,7 @@
         ["permanent", null, "\u221e"]
       ];
       choices.forEach(([kind, mins, label]) => {
-        const active = kind === activeKind && (kind !== "temporary" || Boolean(zone.hold));
+        const active = kind === activeKind && (kind !== "temporary" || activeHold);
         const btn = el("button", {
           type: "button",
           class: "climate-hold-btn" + (active ? " is-active" : ""),
@@ -972,7 +1001,7 @@
         btn.addEventListener("click", () => session.setHold(zone.id, kind, mins));
         bar.appendChild(btn);
       });
-      if (zone.hold || zone.drifted) {
+      if (activeHold || zone.drifted) {
         const resBtn = el("button", { type: "button", class: "climate-hold-btn climate-hold-btn--resume" }, "Resume");
         resBtn.addEventListener("click", () => session.resumeZone(zone.id));
         bar.appendChild(resBtn);
@@ -1033,7 +1062,14 @@
         const inlineMetaParts = [];
         if (zone.floor_temp != null) inlineMetaParts.push("Fl " + Session.formatTemp(zone.floor_temp, scale, 0));
         if (zone.humidity != null) inlineMetaParts.push(zone.humidity + "%");
-        if (zone.hold && zone.hold.kind) inlineMetaParts.push("Hold");
+        const dispFanRow = typeof session.zoneDisplayFan === "function" ? session.zoneDisplayFan(zone) : zone.fan_mode;
+        if (zone.emitter === "forced_air" || zone.emitter === "fan_coil") {
+          if (dispFanRow) inlineMetaParts.push("Fan " + clean(dispFanRow));
+          else if (zone.fan_active === true) inlineMetaParts.push("Fan");
+        }
+        if (Session.hasActiveHold ? Session.hasActiveHold(zone) : Boolean(zone.hold && zone.hold.kind && zone.hold.kind !== "none")) {
+          inlineMetaParts.push("Hold");
+        }
 
         const titleBtn = el("button", {
           type: "button",

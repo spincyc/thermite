@@ -194,6 +194,10 @@
     };
   }
 
+  function hasActiveHold(zone) {
+    return Boolean(zone && zone.hold && zone.hold.kind && zone.hold.kind !== "none");
+  }
+
   function zoneStatusMeta(zone, building, opts) {
     const cfg = opts || {};
     const connected = cfg.connected !== false;
@@ -268,18 +272,19 @@
       const cap = zone.hard_floor_max != null ? zone.hard_floor_max : (zone.floor_setpoint != null ? zone.floor_setpoint : 80);
       return { text: "Floor Max " + formatTemp(cap, scale, 0), tone: "warn", glyph: "!", code: "floor_max", banners };
     }
-    if (zone.limit_active === "wwsd" || (wwsd && zone.mode === "heat")) {
+    const modeLow = String(zone.mode || "").toLowerCase();
+    if (zone.limit_active === "wwsd" || (wwsd && modeLow === "heat")) {
       return { text: "Warm Weather Shutdown", tone: "muted", glyph: "\u25cf", code: "wwsd", banners };
     }
-    if (zone.hold && zone.hold.kind) {
+    if (hasActiveHold(zone)) {
       if (zone.hold.kind === "permanent") {
         return { text: "Hold \u00b7 Permanent", tone: "warn", glyph: "!", code: "hold", banners };
       }
       const clock = zone.hold.until ? formatClock(zone.hold.until) : "";
-      const text = clock ? "Hold until " + clock : (zone.hold.kind === "until_next" ? "Hold until next" : "Hold");
+      const text = clock ? "Hold until " + clock : ((zone.hold.kind === "until_next" || zone.hold.kind === "until_next_change") ? "Hold until next" : "Hold");
       return { text: text, tone: "warn", glyph: "!", code: "hold", banners };
     }
-    if (zone.mode === "off") {
+    if (modeLow === "off") {
       return { text: "Off", tone: "muted", glyph: "\u25cf", code: "off", banners };
     }
     if (zone.heating) {
@@ -300,7 +305,7 @@
         banners
       };
     }
-    if (zone.heat_setpoint != null && zone.heat_setpoint <= 58 && zone.mode === "heat") {
+    if (zone.heat_setpoint != null && zone.heat_setpoint <= 58 && modeLow === "heat") {
       return {
         text: (presetLabel || "Freeze Guard") + " \u00b7 " + formatTemp(zone.heat_setpoint, scale, 0),
         tone: "cool",
@@ -764,8 +769,15 @@
 
     function zoneDisplayTarget(z) {
       if (!z) return null;
+      const modeLow = String(zoneDisplayMode(z) || "").toLowerCase();
+      if (modeLow === "cool") {
+        const heldCool = getOptimistic("cool:" + z.id);
+        if (heldCool !== null) return heldCool;
+        if (z.cool_setpoint != null) return z.cool_setpoint;
+      }
       const held = getOptimistic("heat:" + z.id);
-      return held !== null ? held : z.heat_setpoint;
+      if (held !== null) return held;
+      return z.heat_setpoint != null ? z.heat_setpoint : z.cool_setpoint;
     }
 
     function zoneDisplayFloor(z) {
@@ -780,10 +792,16 @@
       return held !== null ? held : z.mode;
     }
 
+    function zoneDisplayFan(z) {
+      if (!z) return null;
+      const held = getOptimistic("fan:" + z.id);
+      return held !== null ? held : z.fan_mode;
+    }
+
     function zoneStatusMetaOf(z) {
       if (!z) return zoneStatusMeta(null, null, { connected });
       const b = building(z.building);
-      const pending = getOptimistic("heat:" + z.id) !== null || getOptimistic("floor:" + z.id) !== null || getOptimistic("mode:" + z.id) !== null;
+      const pending = getOptimistic("heat:" + z.id) !== null || getOptimistic("cool:" + z.id) !== null || getOptimistic("floor:" + z.id) !== null || getOptimistic("mode:" + z.id) !== null || getOptimistic("fan:" + z.id) !== null;
       return zoneStatusMeta(z, b, { connected, pending });
     }
 
@@ -827,9 +845,11 @@
       if (z.hard_max != null && target > z.hard_max) target = z.hard_max;
       target = Math.round(target * 10) / 10;
 
-      setOptimistic("heat:" + z.id, target);
+      const isCool = String(zoneDisplayMode(z) || "").toLowerCase() === "cool";
+      const optKey = (isCool ? "cool:" : "heat:") + z.id;
+      setOptimistic(optKey, target);
       emit({ type: "change" });
-      const payload = Object.assign({ heat_setpoint: target }, holdOpts || {});
+      const payload = Object.assign(isCool ? { cool_setpoint: target } : { heat_setpoint: target }, holdOpts || {});
       const runner = typeof backend.commandZoneDebounced === "function"
         ? backend.commandZoneDebounced(z.id, payload, debounceMs)
         : backend.commandZone(z.id, payload);
@@ -837,7 +857,7 @@
         announce(z.label + " target set to " + formatTemp(target, z.scale));
         return res;
       }).catch((err) => {
-        clearOptimistic("heat:" + z.id);
+        clearOptimistic(optKey);
         emit({ type: "change" });
         toast(z.label, errorMessage(err), "bad");
         return null;
@@ -906,6 +926,27 @@
         return res;
       }).catch((err) => {
         clearOptimistic("mode:" + z.id);
+        emit({ type: "change" });
+        toast(z.label, errorMessage(err), "bad");
+        return null;
+      });
+    }
+
+    function setFanMode(zoneId, fanMode) {
+      const z = zone(zoneId);
+      if (!z) return Promise.resolve(null);
+      if (!requireControl(z.label)) return Promise.resolve(null);
+      if (z.participation === "locked") {
+        toast(z.label, "Zone is locked.", "muted");
+        return Promise.resolve(null);
+      }
+      setOptimistic("fan:" + z.id, fanMode);
+      emit({ type: "change" });
+      return Promise.resolve(backend.commandZone(z.id, { fan_mode: fanMode })).then((res) => {
+        announce(z.label + " fan set to " + fanMode);
+        return res;
+      }).catch((err) => {
+        clearOptimistic("fan:" + z.id);
         emit({ type: "change" });
         toast(z.label, errorMessage(err), "bad");
         return null;
@@ -1172,6 +1213,7 @@
       zoneDisplayTarget,
       zoneDisplayFloor,
       zoneDisplayMode,
+      zoneDisplayFan,
       zoneWhy: zoneWhyOf,
       zoneStatusMeta: zoneStatusMetaOf,
       slabSetbackWarnings: (p) => slabSetbackWarnings(p, zones(), presets()),
@@ -1181,6 +1223,7 @@
       stepFloorSetpoint,
       setFloorSetpoint,
       setMode,
+      setFanMode,
       setHold,
       resumeZone,
       previewPreset,
@@ -1208,6 +1251,7 @@
     formatCountdown,
     emitterLabel,
     flooringLabel,
+    hasActiveHold,
     sparklinePoints,
     resetCurveSupplyAt,
     resetCurvePoints,

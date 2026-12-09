@@ -936,6 +936,22 @@ class TekmarCliCommands(unittest.TestCase):
         self.assertEqual(snap.error_history[0].name, "Internet Unavailable")
         self.assertIsNotNone(snap.error_history[0].time)
 
+    def test_fan_setting_numeric_enum_decodes_and_maps_wire_value(self):
+        spec = tekmar_api._parse_setting_spec({
+            "name": "Fan",
+            "val": 0,
+            "min": 0,
+            "max": 100,
+            "steps": 100,
+            "units": "%",
+            "enum": [{"val": 0, "text": "Auto"}, {"val": 100, "text": "On"}],
+        })
+        assert spec is not None
+        self.assertEqual(spec.val, "Auto")
+        self.assertEqual(spec.enum, ("Auto", "On"))
+        self.assertEqual(spec.enum_values.get("auto"), "0")
+        self.assertEqual(spec.enum_values.get("on"), "100")
+
 
 if __name__ == "__main__":
     unittest.main()
