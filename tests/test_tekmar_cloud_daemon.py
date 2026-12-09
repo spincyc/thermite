@@ -776,6 +776,46 @@ class TekmarCliCommands(unittest.TestCase):
                 self.assertIn("great_room_stat: online", out_one.getvalue())
                 self.assertIn("floor=74.0F", out_one.getvalue())
 
+    def test_tekmar_discover_cli_reads_buildings_plant_and_zones_without_writes(self):
+        cred = "-".join(("disc", "secret", "cred", "789"))
+        uuid = "00000000-0000-4000-8000-000000000101"
+        cloud = oh_climate_sim.FakeTekmarCloud(valid_email="demo@example.invalid", valid_credential=cred)
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            daemon.write_tekmar_auth(secrets, email="demo@example.invalid", password=cred)
+
+            # Default output redacts full UUID and never echoes credentials.
+            out_text = io.StringIO()
+            with mock.patch.object(climate_cli, "_tekmar_transport", return_value=cloud), \
+                    contextlib.redirect_stdout(out_text):
+                rc = climate_cli.main(["tekmar-discover", "--secrets", str(secrets)])
+            self.assertEqual(rc, 0)
+            text = out_text.getvalue()
+            self.assertIn("Tekmar 486 Cloud discovery (read-only)", text)
+            self.assertIn("...0101", text)
+            self.assertNotIn(uuid, text)
+            self.assertNotIn(cred, text)
+            self.assertIn("addr=1", text)
+            self.assertIn("Plant:", text)
+
+            # --show-uuids --json returns structured discovery with full UUID and zero cloud writes.
+            out_json = io.StringIO()
+            with mock.patch.object(climate_cli, "_tekmar_transport", return_value=cloud), \
+                    contextlib.redirect_stdout(out_json):
+                rc_j = climate_cli.main(["tekmar-discover", "--secrets", str(secrets), "--show-uuids", "--json"])
+            self.assertEqual(rc_j, 0)
+            data = json.loads(out_json.getvalue())
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["units"], "F")
+            self.assertEqual(len(data["buildings"]), 2)
+            bldg = data["buildings"][0]
+            self.assertEqual(bldg["uuid"], uuid)
+            self.assertTrue(bldg["online"])
+            self.assertIsNotNone(bldg["plant"])
+            self.assertGreaterEqual(len(bldg["zones"]), 1)
+            self.assertNotIn(cred, out_json.getvalue())
+            self.assertFalse(any(m in ("PUT", "POST") and "/buildings/" in p for m, p, _b in cloud.requests))
+
 
 if __name__ == "__main__":
     unittest.main()

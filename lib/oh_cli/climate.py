@@ -4,6 +4,7 @@ privately, configure Tekmar 486 Cloud credentials, or inspect status.
     thermite climate serve [--listen 127.0.0.1:13629] [--secrets DIR] [--allow-remote]
     thermite climate commission <DEVICE> --serial <SERIAL> --encoding <ENC> --min-raw <N> --max-raw <N> [--modes Auto,Hold,Manual] [--mode-code Auto=1 ...] [--secrets DIR]
     thermite climate tekmar-auth [--email EMAIL] [--password-file PATH | --password-stdin | --from-env] [--secrets DIR] [--json]
+    thermite climate tekmar-discover [--secrets DIR] [--show-uuids] [--json]
     thermite climate tekmar-commission <BUILDING> --uuid <UUID> [--writes-enabled] [--writable-scenes Home,Away] [--zone SPEC ...] [--zones-file PATH] [--secrets DIR] [--json]
     thermite climate status [DEVICE] [--url http://127.0.0.1:13629] [--secrets DIR] [--json]
 """
@@ -14,6 +15,7 @@ import argparse
 import getpass
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -50,6 +52,14 @@ TEKMAR_AUTH = """\
 `--password-stdin`, or an interactive prompt. Credentials are never printed.
 """
 
+TEKMAR_DISCOVER = """\
+`tekmar-discover` signs in read-only with the 0600 credentials saved by
+`tekmar-auth` and lists every Tekmar 486 building, 403 plant controller, and
+thermostat (address, name, model, current readings, modes, and limits) without
+modifying any device or writing any contract. Pass `--show-uuids` to print full
+building UUIDs for `tekmar-commission`.
+"""
+
 TEKMAR_COMMISSION = """\
 `tekmar-commission` validates a Tekmar 486 building contract (private building
 UUID, write enablement gate, optional writable scenes, and per-zone address and
@@ -76,6 +86,7 @@ EXAMPLES = (
     ("thermite climate commission bath_floor --serial SN1 --encoding celsius_x100 --min-raw 500 --max-raw 3500 --modes Auto,Hold,Manual --mode-code Auto=1 --mode-code Hold=2 --mode-code Manual=3",
      "write a private 0600 NuHeat commissioning contract"),
     ("thermite climate tekmar-auth --from-env", "store Tekmar 486 Cloud credentials from env into 0600 state"),
+    ("thermite climate tekmar-discover --show-uuids", "list buildings, 403 plant summaries, and thermostat addresses read-only"),
     ("thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto",
      "write a private 0600 Tekmar building contract"),
     ("thermite climate status bath_floor --json", "query one thermostat's status as JSON"),
@@ -95,6 +106,11 @@ TEKMAR_AUTH_EXAMPLES = (
     ("thermite climate tekmar-auth --from-env", "store Tekmar credentials from TEKMAR_EMAIL and TEKMAR_PASSWORD"),
     ("thermite climate tekmar-auth --email user@example.invalid --password-file /run/cred/tekmar",
      "store Tekmar credentials from a file without echoing secrets"),
+)
+
+TEKMAR_DISCOVER_EXAMPLES = (
+    ("thermite climate tekmar-discover", "list buildings and thermostats read-only (UUIDs redacted)"),
+    ("thermite climate tekmar-discover --show-uuids", "include full building UUIDs and ready-to-run tekmar-commission commands"),
 )
 
 TEKMAR_COMMISSION_EXAMPLES = (
@@ -409,6 +425,192 @@ def cmd_tekmar_auth(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _tekmar_transport() -> tekmar_api.TekmarTransport:
+    return tekmar_api.TekmarHTTPS()
+
+
+def _slugify(text: str | None, fallback: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "_", (text or "").strip().lower()).strip("_")
+    if not cleaned or not cleaned[0].isalpha():
+        cleaned = fallback
+    return cleaned[:48]
+
+
+def _discover_tekmar(
+    secrets: Path,
+    *,
+    show_uuids: bool = False,
+    transport: tekmar_api.TekmarTransport | None = None,
+) -> dict[str, Any]:
+    auth_path = daemon.tekmar_auth_path(secrets)
+    if not auth_path.is_file():
+        raise FileNotFoundError(
+            f"no Tekmar credentials at {auth_path}; run `thermite climate tekmar-auth --secrets {secrets}` first"
+        )
+    active_transport = transport or _tekmar_transport()
+    auth = tekmar_api.TekmarAuthSession(auth_path, transport=active_transport)
+    client = tekmar_api.TekmarClient(active_transport, auth, writes_enabled=False)
+    acct = client.account()
+    raw_buildings = client.buildings()
+
+    seen_buildings: set[str] = set()
+    buildings_out: list[dict[str, Any]] = []
+    for idx, row in enumerate(raw_buildings, start=1):
+        uid_raw = row.get("uuid")
+        if not isinstance(uid_raw, str) or not uid_raw.strip():
+            continue
+        uid = uid_raw.strip()
+        base_slug = _slugify(str(row.get("name") or ""), f"building_{idx}")
+        b_slug = base_slug
+        n = 2
+        while b_slug in seen_buildings:
+            b_slug = f"{base_slug}_{n}"
+            n += 1
+        seen_buildings.add(b_slug)
+
+        temp_contract = tekmar_api.TekmarBuildingContract(
+            building_id=b_slug,
+            building_uuid=uid,
+            writes_enabled=False,
+            zones=(),
+        )
+        snap = client.poll_building(temp_contract, account_units=acct.units, building_summary=row)
+
+        plant_info: dict[str, Any] | None = None
+        if snap.system is not None:
+            plant_info = {
+                "product": snap.system.product,
+                "version": snap.system.version,
+                "outdoor": snap.system.outdoor,
+                "scene": snap.system.scene,
+                "scenes": list(snap.system.scene_enum),
+                "boilers": len(snap.system.boilers),
+                "loops": len(snap.system.loops),
+                "tanks": len(snap.system.tanks),
+            }
+
+        seen_zones: set[str] = set()
+        zones_out: list[dict[str, Any]] = []
+        for z in snap.zones:
+            z_base = _slugify(z.name, f"zone_{z.addr}")
+            z_id = z_base
+            zn = 2
+            while z_id in seen_zones:
+                z_id = f"{z_base}_{zn}"
+                zn += 1
+            seen_zones.add(z_id)
+            mode_spec = z.settings.get("mode")
+            heat_spec = z.settings.get("heat")
+            floor_spec = z.settings.get("floor")
+            modes = list(mode_spec.enum) if mode_spec and mode_spec.enum else []
+            zones_out.append({
+                "addr": z.addr,
+                "suggested_id": z_id,
+                "name": z.name,
+                "product": z.product,
+                "version": z.version,
+                "mode": z.mode,
+                "temp": z.temp,
+                "floor_temp": z.floor_temp,
+                "humidity": z.humidity,
+                "heat_setpoint": z.heat_setpoint,
+                "cool_setpoint": z.cool_setpoint,
+                "floor_setpoint": z.floor_setpoint,
+                "modes": modes,
+                "heat_min": heat_spec.minimum if heat_spec else None,
+                "heat_max": heat_spec.maximum if heat_spec else None,
+                "floor_max": floor_spec.maximum if floor_spec else None,
+            })
+
+        entry: dict[str, Any] = {
+            "suggested_id": b_slug,
+            "name": snap.name,
+            "uuid_suffix": uid[-4:] if len(uid) >= 4 else uid,
+            "online": snap.online,
+            "status": snap.status,
+            "units": snap.units,
+            "scene": snap.system.scene if snap.system is not None else None,
+            "plant": plant_info,
+            "zones": zones_out,
+            "errors": [{"name": e.name, "type": e.error_type, "desc": e.desc} for e in snap.errors],
+        }
+        if show_uuids:
+            entry["uuid"] = uid
+        buildings_out.append(entry)
+
+    return {
+        "ok": True,
+        "provider": daemon.TEKMAR_PROVIDER,
+        "units": acct.units,
+        "country": acct.country,
+        "buildings": buildings_out,
+    }
+
+
+def cmd_tekmar_discover(arguments: argparse.Namespace) -> int:
+    try:
+        report = _discover_tekmar(arguments.secrets, show_uuids=bool(arguments.show_uuids))
+    except (FileNotFoundError, ValueError, OSError, tekmar_api.TekmarError) as exc:
+        if arguments.json:
+            oh_cli.emit({"ok": False, "error": str(exc)})
+        else:
+            print(f"thermite climate tekmar-discover: {exc}", file=sys.stderr)
+        return 2
+
+    if arguments.json:
+        oh_cli.emit(report)
+        return 0
+
+    units = report.get("units") or "F"
+    buildings = report.get("buildings") or []
+    print(f"Tekmar 486 Cloud discovery (read-only): units={units}, buildings={len(buildings)}")
+    if not buildings:
+        print("  No buildings returned for this account.")
+        return 0
+    for b in buildings:
+        uid_label = b["uuid"] if "uuid" in b else f"...{b['uuid_suffix']}"
+        state = "online" if b.get("online") else (b.get("status") or "offline")
+        print(f"\nBuilding: {b.get('name') or b['suggested_id']} (id={b['suggested_id']}, uuid={uid_label}, {state})")
+        plant = b.get("plant")
+        if isinstance(plant, dict):
+            parts = [str(plant.get("product") or "controller")]
+            if plant.get("version"):
+                parts.append(f"v{plant['version']}")
+            if plant.get("outdoor") is not None:
+                parts.append(f"outdoor={plant['outdoor']}{units}")
+            if plant.get("scene"):
+                parts.append(f"scene={plant['scene']}")
+            parts.append(f"boilers={plant.get('boilers', 0)}")
+            parts.append(f"loops={plant.get('loops', 0)}")
+            parts.append(f"tanks={plant.get('tanks', 0)}")
+            print("  Plant: " + "  ".join(parts))
+        zones = b.get("zones") or []
+        if not zones:
+            print("  Zones: none discovered")
+        else:
+            print(f"  Zones ({len(zones)}):")
+            for z in zones:
+                zparts = [f"addr={z['addr']}", f"id={z['suggested_id']}"]
+                if z.get("name"):
+                    zparts.append(f"name={z['name']!r}")
+                if z.get("product"):
+                    zparts.append(f"model={z['product']}")
+                if z.get("temp") is not None:
+                    zparts.append(f"air={z['temp']}{units}")
+                if z.get("floor_temp") is not None:
+                    zparts.append(f"floor={z['floor_temp']}{units}")
+                if z.get("humidity") is not None:
+                    zparts.append(f"rh={z['humidity']}%")
+                if z.get("heat_setpoint") is not None:
+                    zparts.append(f"heat_sp={z['heat_setpoint']}{units}")
+                if z.get("mode"):
+                    zparts.append(f"mode={z['mode']}")
+                print("    " + "  ".join(zparts))
+        if b.get("errors"):
+            print(f"  Active errors: {len(b['errors'])}")
+    return 0
+
+
 def cmd_tekmar_commission(arguments: argparse.Namespace) -> int:
     try:
         zones: list[tekmar_api.TekmarZoneContract] = []
@@ -522,7 +724,7 @@ def cmd_status(arguments: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = oh_cli.command(
         "climate",
-        "\n".join((DESCRIPTION, SERVE, COMMISSION, TEKMAR_AUTH, TEKMAR_COMMISSION, STATUS)),
+        "\n".join((DESCRIPTION, SERVE, COMMISSION, TEKMAR_AUTH, TEKMAR_DISCOVER, TEKMAR_COMMISSION, STATUS)),
         EXAMPLES,
         NOTES,
     )
@@ -572,6 +774,14 @@ def main(argv: list[str] | None = None) -> int:
                                help="private secrets directory (default var/secrets/climate)")
     oh_cli.add_json(t_auth_parser)
 
+    t_disc_parser = oh_cli.action(commands, "tekmar-discover", "discover Tekmar 486 buildings, plant, and thermostats read-only",
+                                  description=TEKMAR_DISCOVER, examples=TEKMAR_DISCOVER_EXAMPLES, notes=NOTES)
+    t_disc_parser.add_argument("--secrets", type=Path, default=daemon.SECRETS, metavar="DIR",
+                               help="private secrets directory holding tekmar_486.json (default var/secrets/climate)")
+    t_disc_parser.add_argument("--show-uuids", action="store_true",
+                               help="include full building UUIDs in output (redacted by default)")
+    oh_cli.add_json(t_disc_parser)
+
     t_comm_parser = oh_cli.action(commands, "tekmar-commission", "validate and store a private 0600 Tekmar building contract",
                                   description=TEKMAR_COMMISSION, examples=TEKMAR_COMMISSION_EXAMPLES, notes=NOTES)
     t_comm_parser.add_argument("building", metavar="BUILDING", help="building id (snake_case, e.g. main_house)")
@@ -605,6 +815,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_commission(arguments)
     if arguments.command == "tekmar-auth":
         return cmd_tekmar_auth(arguments)
+    if arguments.command == "tekmar-discover":
+        return cmd_tekmar_discover(arguments)
     if arguments.command == "tekmar-commission":
         return cmd_tekmar_commission(arguments)
     return cmd_status(arguments)

@@ -2161,6 +2161,12 @@ stored in devices.yaml or printed back.
 (`TEKMAR_EMAIL` / `TEKMAR_PASSWORD`), `--email` + `--password-file`,
 `--password-stdin`, or an interactive prompt. Credentials are never printed.
 
+`tekmar-discover` signs in read-only with the 0600 credentials saved by
+`tekmar-auth` and lists every Tekmar 486 building, 403 plant controller, and
+thermostat (address, name, model, current readings, modes, and limits) without
+modifying any device or writing any contract. Pass `--show-uuids` to print full
+building UUIDs for `tekmar-commission`.
+
 `tekmar-commission` validates a Tekmar 486 building contract (private building
 UUID, write enablement gate, optional writable scenes, and per-zone address and
 hard temperature limits) via tekmar_api.TekmarBuildingContract and writes it
@@ -2180,6 +2186,7 @@ actions:
     serve              run the localhost climate helper daemon
     commission         validate and store a private 0600 NuHeat device contract
     tekmar-auth        store Tekmar 486 Cloud credentials privately (0600)
+    tekmar-discover    discover Tekmar 486 buildings, plant, and thermostats read-only
     tekmar-commission  validate and store a private 0600 Tekmar building contract
     status             query thermostat status from the localhost climate helper
 
@@ -2199,6 +2206,8 @@ examples:
                                     write a private 0600 NuHeat commissioning contract
   thermite climate tekmar-auth --from-env
                                     store Tekmar 486 Cloud credentials from env into 0600 state
+  thermite climate tekmar-discover --show-uuids
+                                    list buildings, 403 plant summaries, and thermostat addresses read-only
   thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto
                                     write a private 0600 Tekmar building contract
   thermite climate status bath_floor --json
@@ -2314,6 +2323,38 @@ examples:
                                     store Tekmar credentials from TEKMAR_EMAIL and TEKMAR_PASSWORD
   thermite climate tekmar-auth --email user@example.invalid --password-file /run/cred/tekmar
                                     store Tekmar credentials from a file without echoing secrets
+</pre></details>
+<details id="climate-tekmar-discover"><summary><code>thermite climate tekmar-discover</code></summary><pre class="help">usage: thermite climate tekmar-discover [-h] [--secrets DIR] [--show-uuids] [--json]
+
+Discover Tekmar 486 buildings, plant, and thermostats read-only.
+
+`tekmar-discover` signs in read-only with the 0600 credentials saved by
+`tekmar-auth` and lists every Tekmar 486 building, 403 plant controller, and
+thermostat (address, name, model, current readings, modes, and limits) without
+modifying any device or writing any contract. Pass `--show-uuids` to print full
+building UUIDs for `tekmar-commission`.
+
+options:
+  -h, --help     show this help message and exit
+  --secrets DIR  private secrets directory holding tekmar_486.json (default
+                 var/secrets/climate)
+  --show-uuids   include full building UUIDs in output (redacted by default)
+  --json         print the report as JSON
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
+  and are never written to devices.yaml, Git, logs, or HTTP responses.
+
+examples:
+  thermite climate tekmar-discover  list buildings and thermostats read-only (UUIDs redacted)
+  thermite climate tekmar-discover --show-uuids
+                                    include full building UUIDs and ready-to-run tekmar-commission commands
 </pre></details>
 <details id="climate-tekmar-commission"><summary><code>thermite climate tekmar-commission</code></summary><pre class="help">usage: thermite climate tekmar-commission [-h] --uuid UUID [--writes-enabled]
                                           [--writable-scenes SCENES] [--zone SPEC]
