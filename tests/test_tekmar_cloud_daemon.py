@@ -855,6 +855,60 @@ class TekmarCliCommands(unittest.TestCase):
             self.assertFalse(fh_data["zones"][0]["writes_enabled"])
             self.assertNotIn(uuid, out_fh.getvalue())
 
+    def test_background_poll_returns_cached_snapshot_without_blocking(self):
+        import asyncio
+        import threading
+        import time
+
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            now_box = [datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)]
+            buildings = {"main_house": oh_climate_sim.default_tekmar_buildings()["main_house"]}
+            cloud = oh_climate_sim.FakeTekmarCloud(buildings, expected_bearer="test-token")
+            for contract in oh_climate_sim.default_tekmar_contracts(buildings, writes_enabled=False).values():
+                daemon.write_tekmar_building(secrets, contract)
+
+            gate = threading.Event()
+            slow_mode = [False]
+
+            def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tekmar_api.TekmarResponse:
+                if slow_mode[0]:
+                    gate.wait(timeout=5.0)
+                return cloud(method, url, headers, body)
+
+            service = daemon.ClimateService(
+                secrets,
+                tekmar_transport=transport,
+                tekmar_token_provider=lambda: "test-token",
+                now=lambda: now_box[0],
+                poll_interval_s=55.0,
+                background_poll=True,
+                log=lambda _m: None,
+            )
+
+            async def _exercise() -> None:
+                code1, data1 = await service.get_tekmar_overview()
+                self.assertEqual(code1, 200)
+                self.assertTrue(data1["ok"])
+                self.assertIn("main_house", data1["buildings"])
+                first_temp = data1["buildings"]["main_house"]["zones"]["great_room_stat"]["temp"]
+                self.assertIsNotNone(first_temp)
+
+                # Advance past poll_interval_s and stall the cloud transport; GET must return cached data immediately!
+                now_box[0] += timedelta(seconds=60)
+                slow_mode[0] = True
+                t0 = time.monotonic()
+                code2, data2 = await service.get_tekmar_overview()
+                elapsed = time.monotonic() - t0
+                self.assertEqual(code2, 200)
+                self.assertLess(elapsed, 0.5)
+                self.assertEqual(data2["buildings"]["main_house"]["zones"]["great_room_stat"]["temp"], first_temp)
+
+                gate.set()
+                await service.close()
+
+            asyncio.run(_exercise())
+
 
 if __name__ == "__main__":
     unittest.main()

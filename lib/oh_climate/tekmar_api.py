@@ -8,6 +8,7 @@ lockout-safe auth circuit breaker, and honest write/readback tracking.
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import html
 import json
@@ -1851,18 +1852,37 @@ class TekmarClient:
         received_at = _instant(self.now())
         zones_out: list[TekmarZoneSnapshot] = []
         commissioned_addrs = {z.addr for z in contract.zones}
+        valid_rows: list[tuple[str, dict[str, Any]]] = []
         for row in devices_raw:
             try:
                 addr = _validate_addr(row.get("addr"))
             except ValueError:
                 continue
-            detail: dict[str, Any] | None = None
-            if not commissioned_addrs or addr in commissioned_addrs:
-                try:
-                    detail = self.device_detail(contract.building_uuid, addr)
-                except TekmarError as err:
-                    if err.code not in ("unauthorized", "forbidden", "not_found"):
-                        raise
+            valid_rows.append((addr, row))
+
+        detail_addrs = [addr for addr, _ in valid_rows if not commissioned_addrs or addr in commissioned_addrs]
+        details_by_addr: dict[str, dict[str, Any] | None] = {}
+
+        def _fetch_detail(target_addr: str) -> dict[str, Any] | None:
+            try:
+                return self.device_detail(contract.building_uuid, target_addr)
+            except TekmarError as err:
+                if err.code not in ("unauthorized", "forbidden", "not_found"):
+                    raise
+                return None
+
+        if isinstance(self.transport, TekmarHTTPS) and len(detail_addrs) > 1:
+            workers = min(6, len(detail_addrs))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                future_map = {pool.submit(_fetch_detail, a): a for a in detail_addrs}
+                for fut, a in ((f, future_map[f]) for f in concurrent.futures.as_completed(future_map)):
+                    details_by_addr[a] = fut.result()
+        else:
+            for a in detail_addrs:
+                details_by_addr[a] = _fetch_detail(a)
+
+        for addr, row in valid_rows:
+            detail = details_by_addr.get(addr)
             zone = _parse_zone(
                 contract.building_id,
                 row,

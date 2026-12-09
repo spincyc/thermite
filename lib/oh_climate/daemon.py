@@ -641,6 +641,7 @@ class ClimateService:
         tekmar_stale_after_s: float | None = None,
         poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
         auto_poll: bool = True,
+        background_poll: bool = False,
         log: Callable[[str], None] | None = None,
     ) -> None:
         self.secrets = Path(secrets)
@@ -650,6 +651,7 @@ class ClimateService:
         self.tekmar_stale_after_s = stale_after_s if tekmar_stale_after_s is None else tekmar_stale_after_s
         self.poll_interval_s = poll_interval_s
         self.auto_poll = auto_poll
+        self.background_poll = background_poll
         self.log = log or (lambda line: print(line, file=sys.stderr, flush=True))
         self._token_store = TokenProvider(self.secrets / OAUTH_FILE, refresh=refresh, now=now) if token_provider is None else None
         self._token_provider: Callable[[], str] = token_provider if token_provider is not None else self._token_store  # type: ignore[assignment]
@@ -678,6 +680,8 @@ class ClimateService:
             tekmar_token_provider if tekmar_token_provider is not None else self._tekmar_auth  # type: ignore[assignment]
         )
         self._tekmar_states: dict[str, _TekmarBuildingState] = {}
+        self._tekmar_poll_tasks: dict[str, asyncio.Task[tuple[bool, str | None]]] = {}
+        self._bg_poller_task: asyncio.Task[None] | None = None
         self._clients: set[asyncio.StreamWriter] = set()
 
     # ---- counters ----
@@ -1024,6 +1028,7 @@ class ClimateService:
         contract: tekmar_api.TekmarBuildingContract,
         state: _TekmarBuildingState,
     ) -> tuple[bool, str | None]:
+        was_missing_or_err = state.snapshot is None or state.error is not None
         state.last_attempt = self.now()
         try:
             snap = await asyncio.to_thread(self._tekmar_poll_sync, contract)
@@ -1034,7 +1039,44 @@ class ClimateService:
         state.snapshot = snap
         state.error = None
         self._reconcile_tekmar_readback(contract, state, snap)
+        if was_missing_or_err:
+            self.log(f"{contract.building_id}: tekmar poll ok ({len(snap.zones)} zones)")
         return True, None
+
+    def _start_tekmar_poll_task(
+        self,
+        contract: tekmar_api.TekmarBuildingContract,
+        state: _TekmarBuildingState,
+    ) -> asyncio.Task[tuple[bool, str | None]]:
+        existing = self._tekmar_poll_tasks.get(contract.building_id)
+        if existing is not None and not existing.done():
+            return existing
+
+        async def _runner() -> tuple[bool, str | None]:
+            async with state.lock:
+                return await self._poll_tekmar_locked(contract, state)
+
+        task: asyncio.Task[tuple[bool, str | None]] = asyncio.create_task(_runner())
+        self._tekmar_poll_tasks[contract.building_id] = task
+        return task
+
+    def start_background_poller(self) -> None:
+        """Start periodic non-blocking background polling of commissioned Tekmar buildings."""
+        if not self.auto_poll or (self._bg_poller_task is not None and not self._bg_poller_task.done()):
+            return
+
+        async def _loop() -> None:
+            while True:
+                contracts = self._tekmar_buildings()
+                if contracts:
+                    tasks = [
+                        self._start_tekmar_poll_task(contract, self._tekmar_state(b_id))
+                        for b_id, contract in sorted(contracts.items())
+                    ]
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                await asyncio.sleep(max(1.0, float(self.poll_interval_s)))
+
+        self._bg_poller_task = asyncio.create_task(_loop())
 
     async def _ensure_tekmar_building_polled(
         self,
@@ -1043,6 +1085,24 @@ class ClimateService:
         *,
         force: bool = False,
     ) -> tuple[bool, str | None]:
+        if self.background_poll and not force:
+            needs_fetch = self.auto_poll and (
+                state.snapshot is None
+                or state.last_attempt is None
+                or (self.now() - state.last_attempt).total_seconds() >= self.poll_interval_s
+            )
+            if state.snapshot is not None:
+                if needs_fetch:
+                    self._start_tekmar_poll_task(contract, state)
+                return state.error is None, state.error
+            if not needs_fetch:
+                return state.error is None, state.error
+            task = self._start_tekmar_poll_task(contract, state)
+            try:
+                return await asyncio.wait_for(asyncio.shield(task), timeout=2.0)
+            except TimeoutError:
+                return True, "initializing"
+
         async with state.lock:
             needs_fetch = force or (
                 self.auto_poll
@@ -1932,6 +1992,16 @@ class ClimateService:
         return await self.set_mode(ident, data)
 
     async def close(self) -> None:
+        if self._bg_poller_task is not None:
+            self._bg_poller_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._bg_poller_task
+            self._bg_poller_task = None
+        for task in list(self._tekmar_poll_tasks.values()):
+            task.cancel()
+        if self._tekmar_poll_tasks:
+            await asyncio.gather(*self._tekmar_poll_tasks.values(), return_exceptions=True)
+            self._tekmar_poll_tasks.clear()
         for writer in list(self._clients):
             with contextlib.suppress(Exception):
                 writer.close()
@@ -2086,8 +2156,9 @@ def parse_listen(value: str) -> tuple[str, int]:
 
 async def _run(arguments: argparse.Namespace) -> None:
     host, port = arguments.listen
-    service = ClimateService(arguments.secrets)
+    service = ClimateService(arguments.secrets, background_poll=True)
     server = await serve(service, host, port)
+    service.start_background_poller()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for number in (signal.SIGINT, signal.SIGTERM):

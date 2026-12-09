@@ -215,7 +215,7 @@ def _parse_zone_spec(spec: str) -> tekmar_api.TekmarZoneContract:
     )
 
 
-def _get_json(url: str, timeout: float = 5.0) -> tuple[int, dict[str, Any]]:
+def _get_json(url: str, timeout: float = 20.0) -> tuple[int, dict[str, Any]]:
     request = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
