@@ -6,6 +6,21 @@
   <link rel="thermite-mock" href="access-mock.js"><script src="navigation.js"></script><script src="appearance.js"></script><script src="access-config.js"></script><script src="access.js"></script><script defer src="dom.js"></script><script defer src="shell.js"></script><script defer src="access-ui.js"></script>
 </head>
 <body data-thermite-page="security">
-  <main class="access-page"><h1>Security</h1><section data-security aria-label="Accounts"></section><section data-security-guests aria-label="What guests see"></section><p class="access-status" role="status" data-access-status>Reading accounts and guest settings…</p><section><h2>Alarm system</h2><p>The alarm system has not been connected to thermite. Alarm and zone status are unavailable.</p></section></main>
+  <main class="access-page" data-access-main>
+    <header class="access-head">
+      <div class="access-head__lead">
+        <h1>Security</h1>
+        <p class="access-status" role="status" data-access-status>Reading accounts and guest settings…</p>
+      </div>
+    </header>
+    <div class="access-stack">
+      <section class="access-card" data-security aria-label="Accounts"></section>
+      <section class="access-card" data-security-guests aria-label="What guests see"></section>
+      <section class="access-card">
+        <h2>Alarm system</h2>
+        <p>The alarm system has not been connected to thermite. Alarm and zone status are unavailable.</p>
+      </section>
+    </div>
+  </main>
 </body>
 </html>

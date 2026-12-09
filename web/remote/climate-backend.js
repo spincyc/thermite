@@ -28,7 +28,6 @@
   const DEBOUNCE_MS = 600;
   const READ_TIMEOUT_MS = 10000;
   const WRITE_TIMEOUT_MS = 15000;
-  const LIVENESS_MS = 25000;
 
   const MESSAGES = {
     climate_not_configured: "This thermite host has no climate devices configured.",
@@ -185,6 +184,12 @@
     this.EventSource = config.eventSource || config.EventSource || global.EventSource || null;
     this.later = config.setTimeout || ((callback, ms) => global.setTimeout(callback, ms));
     this.cancel = config.clearTimeout || ((handle) => global.clearTimeout(handle));
+    // Gateway streams run behind access.js's AuthorizedEvents, which already runs
+    // the authoritative 15 s heartbeat watchdog and strips {"type":"heartbeat"}
+    // frames before onmessage (matching backend.js and music-backend.js). Running
+    // a second watchdog here would falsely disconnect every 25 s on steady data,
+    // so ThermiteSse liveness is opt-in only for standalone callers.
+    this.livenessMs = Number(config.livenessMs) > 0 ? Number(config.livenessMs) : 0;
     this.active = config.active !== false;
     this.wanted = false;
     this.source = null;
@@ -377,7 +382,7 @@
         url: () => this.base + "/api/v1/events/climate",
         EventSource: this.EventSource,
         backoff: REOPEN_MS,
-        livenessMs: LIVENESS_MS,
+        livenessMs: this.livenessMs,
         setTimeout: this.later,
         clearTimeout: this.cancel,
         active: this.active,

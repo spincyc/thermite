@@ -409,7 +409,7 @@
     }
 
     function status(camera) {
-      return camera.online === true ? ["Connected", "ok"] : camera.online === false ? ["Offline", "bad"] : ["Unknown", ""];
+      return camera.online === true ? ["Connected", "ok"] : camera.online === false ? ["Offline", "bad"] : ["Unknown", "muted"];
     }
 
     function choose(id, reveal = false) {
@@ -434,18 +434,22 @@
         ? (filter === "doorbells" ? "No doorbells configured." : "No cameras configured.") : "";
       const alertText = state.error || (!state.loaded ? "Reading cameras…"
         : empty || (!state.connected ? "Waiting for camera status…" : ""));
-      find("[data-camera-alert]").textContent = alertText;
-      find("[data-camera-alert]").hidden = !alertText;
+      const alertEl = find("[data-camera-alert]");
+      alertEl.textContent = alertText;
+      alertEl.hidden = !alertText;
+      alertEl.setAttribute("data-tone", state.error ? "bad" : "");
       cameras.forEach((camera) => {
         let card = cards.get(camera.id);
         if (!card) {
           card = element("button", "camera-card");
           card.type = "button";
           card.dataset.camera = camera.id;
-          card.appendChild(element("span", "camera-card__type", camera.doorbell ? "Doorbell" : "Camera"));
+          const top = element("span", "camera-card__top");
+          top.appendChild(element("span", "camera-card__type", camera.doorbell ? "Doorbell" : "Camera"));
+          top.appendChild(element("span", "camera-card__status ui-pill"));
+          card.appendChild(top);
           card.appendChild(element("strong", "camera-card__name", camera.label));
           card.appendChild(element("span", "camera-card__location", camera.location));
-          card.appendChild(element("span", "camera-card__status"));
           card.appendChild(element("span", "camera-card__motion"));
           card.addEventListener("click", () => choose(camera.id, true));
           find("[data-camera-grid]").appendChild(card);
@@ -466,8 +470,10 @@
       find("[data-camera-title]").textContent = camera.label;
       find("[data-camera-meta]").textContent = [camera.location, camera.model].filter(Boolean).join(" · ");
       const [label, tone] = status(camera);
-      find("[data-camera-connection]").textContent = label;
-      find("[data-camera-connection]").setAttribute("data-tone", tone);
+      const connection = find("[data-camera-connection]");
+      if (connection.classList) connection.classList.add("ui-pill");
+      connection.textContent = label;
+      connection.setAttribute("data-tone", tone);
       find("[data-camera-recording]").textContent = camera.recording === true ? "On"
         : camera.recording === false ? "Off" : "Unknown";
       find("[data-camera-motion-time]").textContent = camera.lastMotion === null ? "Not reported" : new Date(camera.lastMotion).toLocaleString();

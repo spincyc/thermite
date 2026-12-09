@@ -5,25 +5,32 @@
  */
 
 :root {
-  --cl-surface: color-mix(in srgb, var(--th-surface) 84%, var(--th-bg));
-  --cl-card: var(--th-surface);
-  --cl-raised: var(--th-raised);
-  --cl-well: color-mix(in srgb, var(--th-surface) 60%, var(--th-bg));
-  --cl-heat-soft: color-mix(in srgb, var(--th-flame) 14%, var(--th-surface));
-  --cl-cool-soft: color-mix(in srgb, var(--th-info) 14%, var(--th-surface));
-  --cl-ok-soft: color-mix(in srgb, var(--th-ok) 14%, var(--th-surface));
-  --cl-warn-soft: color-mix(in srgb, var(--th-busy) 14%, var(--th-surface));
-  --cl-bad-soft: color-mix(in srgb, var(--th-bad) 14%, var(--th-surface));
-  --cl-accent-soft: color-mix(in srgb, var(--th-accent) 16%, var(--th-surface));
-  --cl-radius: 10px;
-  --cl-radius-sm: 7px;
-  --cl-radius-pill: 999px;
-  --cl-tap: 44px;
+  --cl-surface: var(--ui-panel, color-mix(in srgb, var(--th-surface) 84%, var(--th-bg)));
+  --cl-card: var(--ui-card, var(--th-surface));
+  --cl-raised: var(--ui-raised, var(--th-raised));
+  --cl-well: var(--ui-well, color-mix(in srgb, var(--th-surface) 58%, var(--th-bg)));
+  --cl-hover: var(--ui-hover, color-mix(in srgb, var(--th-text) 5%, transparent));
+  --cl-selected: var(--ui-selected, color-mix(in srgb, var(--th-accent) 10%, var(--th-surface)));
+  --cl-border: var(--ui-border, var(--th-line));
+  --cl-border-subtle: var(--ui-border-subtle, color-mix(in srgb, var(--th-line) 55%, transparent));
+  --cl-heat-soft: var(--ui-heat-soft, color-mix(in srgb, var(--th-flame) 14%, var(--th-surface)));
+  --cl-cool-soft: var(--ui-cool-soft, color-mix(in srgb, var(--th-info) 14%, var(--th-surface)));
+  --cl-ok-soft: var(--ui-ok-soft, color-mix(in srgb, var(--th-ok) 14%, var(--th-surface)));
+  --cl-warn-soft: var(--ui-warn-soft, color-mix(in srgb, var(--th-busy) 14%, var(--th-surface)));
+  --cl-bad-soft: var(--ui-bad-soft, color-mix(in srgb, var(--th-bad) 14%, var(--th-surface)));
+  --cl-accent-soft: var(--ui-accent-soft, color-mix(in srgb, var(--th-accent) 14%, var(--th-surface)));
+  --cl-radius: var(--ui-radius-card, 10px);
+  --cl-radius-sm: var(--ui-radius-ctl, 7px);
+  --cl-radius-dialog: var(--ui-radius-dialog, 14px);
+  --cl-radius-pill: var(--ui-radius-pill, 999px);
+  --cl-tap: var(--ui-tap, 44px);
+  --cl-backdrop: var(--ui-backdrop, color-mix(in srgb, var(--th-bg) 76%, transparent));
+  --cl-shadow-float: var(--ui-shadow-float, 0 12px 28px color-mix(in srgb, #000 32%, transparent));
 }
 
-@media (min-width: 820px) {
+@media (pointer: coarse) {
   :root {
-    --cl-tap: 30px;
+    --cl-tap: 44px;
   }
 }
 
@@ -48,9 +55,9 @@
 
 .climate-page {
   width: 100%;
-  max-width: 1520px;
+  max-width: var(--ui-page-max, 1440px);
   margin: 0 auto;
-  padding: 10px 18px 28px;
+  padding: var(--ui-page-pad, 14px 20px 28px);
   min-width: 0;
   color: var(--th-text);
 }
@@ -87,10 +94,12 @@
 
 .climate-header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cl-border-subtle);
   flex-wrap: wrap;
 }
 
@@ -100,7 +109,7 @@
   gap: 10px;
   flex-wrap: wrap;
   min-width: 0;
-  flex: 1 1 240px;
+  flex: 1 1 220px;
 }
 
 .climate-header .climate-bar-title {
@@ -124,7 +133,7 @@
 .climate-header h1 {
   font-size: 20px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   line-height: 1.2;
 }
 
@@ -137,7 +146,8 @@
 .climate-header__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
   flex: none;
 }
 
@@ -236,6 +246,11 @@
   background: var(--cl-card);
 }
 
+.climate-btn--sm {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
 .climate-icon-btn {
   width: var(--cl-tap);
   height: var(--cl-tap);
@@ -246,13 +261,15 @@
 
 .climate-page select,
 .climate-page input[type="text"],
+.climate-page input[type="email"],
+.climate-page input[type="password"],
 .climate-page input[type="number"],
 .climate-page input[type="time"],
 .climate-page input[type="datetime-local"] {
   min-height: var(--cl-tap);
   min-width: var(--cl-tap);
-  padding: 8px 10px;
-  border: 1px solid var(--th-line);
+  padding: 6px 10px;
+  border: 1px solid var(--cl-border);
   border-radius: var(--cl-radius-sm);
   background: var(--th-bg);
   color: var(--th-text);
@@ -260,6 +277,33 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   max-width: 100%;
+  transition: border-color var(--ui-dur, 140ms ease);
+}
+
+.climate-page select:focus-visible,
+.climate-page input[type="text"]:focus-visible,
+.climate-page input[type="email"]:focus-visible,
+.climate-page input[type="password"]:focus-visible,
+.climate-page input[type="number"]:focus-visible,
+.climate-page input[type="time"]:focus-visible,
+.climate-page input[type="datetime-local"]:focus-visible {
+  border-color: var(--th-accent);
+}
+
+.climate-input {
+  width: 100%;
+}
+
+.climate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.climate-muted {
+  font-size: 12px;
+  color: var(--th-muted);
+  line-height: 1.45;
 }
 
 .climate-check-label {
@@ -467,7 +511,7 @@
   gap: 4px;
   padding: 2px 10px 2px 8px;
   border-left: 3px solid transparent;
-  border-bottom: 1px solid color-mix(in srgb, var(--th-line) 65%, transparent);
+  border-bottom: 1px solid var(--cl-border-subtle);
   background: transparent;
   min-width: 0;
   transition: background-color 120ms ease, border-color 120ms ease;
@@ -477,13 +521,15 @@
   border-bottom: 0;
 }
 
-.climate-zone-card:hover {
-  background: color-mix(in srgb, var(--th-accent) 4%, transparent);
+@media (hover: hover) {
+  .climate-zone-card:hover {
+    background: var(--cl-hover);
+  }
 }
 
 .climate-zone-card.is-selected {
   border-left-color: var(--th-accent);
-  background: color-mix(in srgb, var(--th-accent) 9%, var(--cl-card));
+  background: var(--cl-selected);
 }
 
 .climate-zone-card[data-tone="heat"] {
@@ -571,9 +617,47 @@
   color: var(--th-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  min-width: 54px;
+  min-width: 40px;
   text-align: right;
   flex: none;
+}
+
+.climate-dir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+  user-select: none;
+}
+
+.climate-dir--row {
+  width: 14px;
+  font-size: 14px;
+}
+
+.climate-dir--detail {
+  font-size: 20px;
+}
+
+.climate-dir[data-dir="up"] {
+  color: var(--th-flame);
+}
+
+.climate-dir[data-dir="down"] {
+  color: var(--th-info);
+}
+
+.climate-dir[data-dir="steady"] {
+  color: var(--th-faint);
+  font-weight: 500;
+}
+
+.climate-temps__primary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .climate-why-pill[data-tone="heat"] {
@@ -835,9 +919,9 @@
 
 .climate-provider-status {
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--cl-radius-sm);
   background: var(--cl-well);
-  border: 1px solid var(--th-line);
+  border: 1px solid var(--cl-border);
 }
 
 .climate-provider-status__row {
@@ -847,11 +931,50 @@
   gap: 8px;
 }
 
+.climate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  min-height: 22px;
+  border-radius: var(--cl-radius-pill);
+  border: 1px solid var(--cl-border);
+  background: var(--cl-well);
+  color: var(--th-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.climate-badge--ok {
+  background: var(--cl-ok-soft);
+  border-color: color-mix(in srgb, var(--th-ok) 55%, var(--th-line));
+  color: var(--th-ok);
+}
+
+.climate-badge--warn {
+  background: var(--cl-warn-soft);
+  border-color: var(--th-busy);
+  color: var(--th-busy);
+}
+
+.climate-badge--bad {
+  background: var(--cl-bad-soft);
+  border-color: var(--th-bad);
+  color: var(--th-bad);
+}
+
+.climate-provider-sync-out:empty {
+  display: none;
+}
+
 .climate-provider-sync-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 0.82rem;
+  font-size: 12.5px;
   color: var(--th-muted);
+  line-height: 1.45;
 }
 
 .climate-policy-grid {
@@ -1320,8 +1443,8 @@
 .climate-table-scroll {
   overflow-x: auto;
   max-width: 100%;
-  border-radius: var(--cl-radius-sm);
-  border: 1px solid var(--th-line);
+  border-radius: var(--cl-radius);
+  border: 1px solid var(--cl-border);
   background: var(--cl-card);
 }
 
@@ -1347,16 +1470,28 @@
 .climate-table td {
   padding: 6px 10px;
   text-align: left;
-  border-bottom: 1px solid var(--th-line);
+  border-bottom: 1px solid var(--cl-border-subtle);
   white-space: nowrap;
 }
 
 .climate-table th {
-  font-size: 11px;
+  font-size: 10.5px;
+  font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--th-muted);
   background: var(--cl-well);
+  border-bottom-color: var(--cl-border);
+}
+
+.climate-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+@media (hover: hover) {
+  .climate-table tbody tr:hover {
+    background: var(--cl-hover);
+  }
 }
 
 /* ---- Dialogs (z-index > 30 above .thermite-shell) ------------------------ */
@@ -1368,10 +1503,11 @@
   max-height: calc(100dvh - 32px);
   margin: auto;
   padding: 0;
-  border: 1px solid var(--th-line);
-  border-radius: 16px;
-  background: var(--th-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius-dialog);
+  background: var(--cl-card);
   color: var(--th-text);
+  box-shadow: var(--cl-shadow-float);
   overflow: hidden;
 }
 
@@ -1381,7 +1517,7 @@
 }
 
 .climate-dialog::backdrop {
-  background: color-mix(in srgb, var(--th-bg) 76%, transparent);
+  background: var(--cl-backdrop);
 }
 
 .climate-dialog__head {
@@ -1437,13 +1573,14 @@
   background: var(--cl-well);
 }
 
-.climate-dialog__foot {
+.climate-dialog__foot,
+.climate-dialog__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding-top: 8px;
-  border-top: 1px solid var(--th-line);
+  padding-top: 10px;
+  border-top: 1px solid var(--cl-border-subtle);
 }
 
 /* ---- Toast (z-index > 30, below narrow shell bar) ------------------------ */
@@ -1483,7 +1620,7 @@
 
 @media (max-width: 819px) {
   .climate-page {
-    padding: 8px 10px 24px;
+    padding: 10px 12px 24px;
   }
 
   .climate-header {

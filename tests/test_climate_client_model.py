@@ -691,18 +691,41 @@ const Admin = require(path.join(TUI, "administration"));
 
   // Verify identical snapshot emits 0 change events and preserves the exact DOM <article> reference (zero flash).
   const firstCardBefore = doc.querySelector(".climate-zone-card");
+  const detailBefore = doc.querySelector(".climate-detail");
+  const detailSvgBefore = doc.querySelector(".climate-detail svg");
+  assert.ok(detailBefore && detailSvgBefore, "detail pane and 24h SVG chart rendered");
   let changes = 0;
   const unsub = app.session.subscribe((ev) => { if (ev.type === "change") changes += 1; });
   await app.session.refresh();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(changes, 0, "identical snapshot must not emit change events");
   assert.strictEqual(doc.querySelector(".climate-zone-card"), firstCardBefore, "zone card DOM node preserved in place");
+  assert.strictEqual(doc.querySelector(".climate-detail"), detailBefore, "detail pane DOM node preserved on refresh");
+  assert.strictEqual(doc.querySelector(".climate-detail svg"), detailSvgBefore, "detail chart SVG preserved on refresh");
 
-  // Mutating temperature updates text in place without replacing the <article> node!
+  // Mutating temperature, banners (write_state/stale), hold, and setpoint updates in-place without rebuilding detail pane or SVG!
   mock.simulateFault("great_room", { air_temp: 71.5 });
   await new Promise((r) => setTimeout(r, 10));
   assert.strictEqual(doc.querySelector(".climate-zone-card"), firstCardBefore, "in-place patch preserves DOM card node");
+  assert.strictEqual(doc.querySelector(".climate-detail"), detailBefore, "in-place patch preserves detail pane node");
+  assert.strictEqual(doc.querySelector(".climate-detail svg"), detailSvgBefore, "in-place patch preserves detail SVG");
   assert.ok(firstCardBefore.textContent.includes("71.5"));
+
+  mock.simulateFault("great_room", { write_state: "pending", stale: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(doc.querySelector(".climate-detail"), detailBefore, "banner appearance patches detail pane in place");
+  assert.strictEqual(doc.querySelector(".climate-detail svg"), detailSvgBefore, "banner appearance keeps SVG chart intact");
+  assert.ok(detailBefore.textContent.includes("stale") || detailBefore.textContent.includes("awaiting"), "detail banner rendered in place");
+
+  mock.simulateFault("great_room", { write_state: "confirmed", stale: false, hold: { kind: "permanent", until: null } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(doc.querySelector(".climate-detail"), detailBefore, "banner clear + hold change patches detail pane in place");
+  assert.strictEqual(doc.querySelector(".climate-detail svg"), detailSvgBefore, "hold change keeps SVG chart intact");
+
+  app.session.stepSetpoint("great_room", 1);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(doc.querySelector(".climate-detail"), detailBefore, "setpoint step keeps detail pane in place");
+  assert.strictEqual(doc.querySelector(".climate-detail svg"), detailSvgBefore, "setpoint step does not rebuild 24h SVG");
   unsub();
 
   // Initializing & unavailable statuses produce honest banners, NOT "Thermostat offline".
@@ -843,6 +866,186 @@ const Admin = require(path.join(TUI, "administration"));
   await adminUi.open("security");
   await adminUi.activate({ kind: "access-action", action: "toggle-guest-cameras" });
   assert.equal(guestCams, true, "in-TUI Security screen toggled guest cameras");
+
+  app.stop();
+  process.stdout.write(JSON.stringify({ ok: true }));
+})().catch((err) => { process.stderr.write((err.stack || String(err)) + "\n"); process.exit(1); });
+"""
+        self.assertEqual(_run_node(script), {"ok": True})
+
+    def test_gateway_sse_heartbeats_never_cause_reconnect_flash(self) -> None:
+        script = r"""
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const [REMOTE, _TUI, TESTS] = process.argv.slice(1);
+const read = (name) => fs.readFileSync(path.join(REMOTE, name), "utf8");
+const DOM = require(path.join(TESTS, "remote_dom"));
+
+const tick = () => new Promise((r) => setImmediate(r));
+const origin = "https://site.example:13601";
+const csrf = "C".repeat(32);
+const HEARTBEAT = '{"type":"heartbeat"}';
+const overview = {
+  version: 1,
+  units: "F",
+  permissions: { can_read: true, can_control: true, can_manage: true },
+  buildings: [{ id: "main", label: "Main", provider: "tekmar_cloud", online: true, stale: false, status: "ok", outdoor_temp: 32, zone_ids: ["living_room"] }],
+  zones: [{
+    id: "living_room", building: "main", room: "living_room", label: "Living Room",
+    provider: "tekmar_cloud", model: "553", address: "01", scale: "F", step: 1,
+    emitter: "forced_air", air_temp: 71, heat_setpoint: 70, mode: "Heat",
+    modes: ["Off", "Heat", "Cool", "Auto"], fan_mode: "Auto", fan_modes: ["Off", "Auto", "On"],
+    demand: "idle", heating: false, cooling: false, online: true, stale: false,
+    has_error: false, status: "ok", write_state: "confirmed", writes_enabled: true,
+    hard_min: 45, hard_max: 85, participation: "normal", schedule_owner: "observe_only",
+    hold: { kind: "none", until: null, target: null }
+  }],
+  presets: [],
+  schedules: {},
+  events: []
+};
+const history = { version: 1, window: "24h", outdoor: [], zones: { living_room: { air: [], floor: [], target: [], demand: [] } }, plant: {} };
+
+const answer = (val, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => val,
+  text: async () => JSON.stringify(val),
+  clone() { return answer(val, status); },
+  headers: { get: () => null, getSetCookie: () => [] }
+});
+
+(async () => {
+  const clock = { now: 1_000_000, mono: 5_000 };
+  const timers = new Map();
+  let nextId = 0;
+  const setT = (fn, ms) => { const id = ++nextId; timers.set(id, { fn, at: clock.mono + Math.max(0, Number(ms) || 0) }); return id; };
+  const clearT = (id) => { timers.delete(id); };
+  const advance = async (ms) => {
+    const until = clock.mono + ms;
+    await tick();
+    for (;;) {
+      const due = [...timers.entries()].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+      if (!due) break;
+      timers.delete(due[0]);
+      clock.now += Math.max(0, due[1].at - clock.mono);
+      clock.mono = Math.max(clock.mono, due[1].at);
+      due[1].fn();
+      await tick();
+    }
+    clock.now += until - clock.mono;
+    clock.mono = until;
+    await tick();
+  };
+
+  const opened = [];
+  class FakeSource {
+    constructor(url) { this.url = url; this.readyState = 0; this.closed = false; this.protocol = "http/1.1"; opened.push(this); }
+    open() { this.readyState = 1; if (this.onopen) this.onopen({}); }
+    send(data) { if (this.onmessage) this.onmessage({ data: typeof data === "string" ? data : JSON.stringify(data) }); }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+
+  const fakeFetch = async (url) => {
+    const route = new URL(url, origin).pathname;
+    if (route === "/api/v1/security") return answer({ bootstrap_required: false, setup_available: false, guest_text: true, guest_cameras: false, csrf });
+    if (route === "/api/v1/session") return answer({ csrf });
+    if (route === "/api/v1/me") return answer({ id: 1, username: "admin", admin: true, can_edit: true, is_guest: false, permissions: ["climate.read", "climate.control", "climate.manage"] });
+    if (route === "/api/v1/climate") return answer(overview);
+    if (route === "/api/v1/history/climate") return answer(history);
+    if (route === "/api/v1/telemetry") return answer(null, 204);
+    return answer({ error: "not_found" }, 404);
+  };
+
+  // Load access.js in a clean non-DOM context (just like client_liveness_harness) so we inject our controlled client.
+  const accessCtx = vm.createContext({
+    URL, URLSearchParams, Headers, AbortController, Blob, console,
+    performance: { now: () => clock.mono },
+    setTimeout: setT,
+    clearTimeout: clearT
+  });
+  vm.runInContext(read("access.js"), accessCtx);
+  const access = accessCtx.ThermiteAccess.create({ base: origin, fetch: fakeFetch, now: () => clock.now });
+  const AuthorizedEvents = access.eventSource(FakeSource);
+
+  const doc = new DOM.Document(read("climate.html"));
+  const pageCtx = vm.createContext({
+    document: doc,
+    window: null,
+    location: { search: "", origin, protocol: "https:", pathname: "/climate/" },
+    URL, URLSearchParams, AbortController, console,
+    EventSource: AuthorizedEvents,
+    fetch: fakeFetch,
+    performance: { now: () => clock.mono },
+    setTimeout: setT,
+    clearTimeout: clearT,
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    addEventListener() {},
+    removeEventListener() {}
+  });
+  pageCtx.window = pageCtx;
+  pageCtx.globalThis = pageCtx;
+  pageCtx.__climatePageMounted = true;
+  pageCtx.ThermiteAccess = Object.assign({}, accessCtx.ThermiteAccess, { client: access });
+  for (const name of ["dom.js", "sse.js", "hold.js", "climate-backend.js", "climate-session.js", "climate-page.js"]) {
+    vm.runInContext(read(name), pageCtx);
+  }
+
+  const backend = pageCtx.ClimateBackend.create({
+    backend: "gateway",
+    access,
+    base: origin,
+    fetch: fakeFetch,
+    eventSource: AuthorizedEvents,
+    setTimeout: setT,
+    clearTimeout: clearT
+  });
+  const session = pageCtx.ClimateSession.create({
+    backend,
+    access,
+    now: () => clock.now,
+    setTimeout: setT,
+    clearTimeout: clearT
+  });
+  let disconnects = 0;
+  backend.subscribe((ev) => { if (ev && ev.type === "connection" && ev.connected === false) disconnects += 1; });
+  const app = pageCtx.ClimatePage.mount({ document: doc, window: pageCtx, backend, session, access });
+
+  for (let i = 0; i < 10 && !opened.length; i++) await tick();
+  assert.equal(opened.length, 1, "climate SSE opened once");
+  opened[0].open();
+  opened[0].send({ type: "snapshot", view: "climate", climate: overview });
+  await advance(50);
+
+  const alertEl = doc.querySelector("[data-climate-alert]");
+  const cardBefore = doc.querySelector(".climate-zone-card");
+  const detailBefore = doc.querySelector(".climate-detail");
+  assert.ok(cardBefore && detailBefore, "initial climate view rendered");
+  assert.equal(alertEl.hidden, true, "alert banner hidden while connected");
+
+  // Send 5 s server heartbeats for 90 s (well past old 25 s duplicate watchdog!).
+  // AuthorizedEvents swallows {"type":"heartbeat"} before onmessage; climate-backend must NOT disconnect/reconnect!
+  for (let beat = 0; beat < 18; beat++) {
+    await advance(5000);
+    opened[0].send(HEARTBEAT);
+    assert.equal(opened.length, 1, "healthy stream must not reopen on beat " + beat);
+    assert.equal(disconnects, 0, "no false disconnect on beat " + beat);
+    assert.equal(alertEl.hidden, true, "alert banner must stay hidden on beat " + beat);
+    assert.equal(cardBefore.querySelector(".climate-card-banner"), null, "no disconnect banner flash on zone card");
+    assert.strictEqual(doc.querySelector(".climate-zone-card"), cardBefore, "zone card node preserved");
+    assert.strictEqual(doc.querySelector(".climate-detail"), detailBefore, "detail pane node preserved");
+  }
+
+  // Now stop heartbeats for 15 s: access.js's authoritative watchdog must still detect a genuine stall and reopen!
+  await advance(15000);
+  assert.equal(opened.length, 2, "genuine 15 s silence is detected and reopened by access.js watchdog");
+  assert.equal(opened[0].closed, true, "stalled stream closed");
+  assert.ok(disconnects >= 1, "genuine stall surfaces connection loss");
 
   app.stop();
   process.stdout.write(JSON.stringify({ ok: true }));

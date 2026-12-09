@@ -11,12 +11,11 @@ import oh_brand as brand  # noqa: E402
 
 def reference(palette, mode: str, size: int, samples: int) -> list[bytes]:
     """The icon's RGB rows, every sample tested against every outline."""
-    colors = brand.mark_colors(palette, mode)
+    colors = palette.modes[mode]
     left, top, side = (float(value) for value in brand.TILE)
     count, total = size * samples, samples * samples
     step = side / count
-    shapes = [(brand.rgb(colors[role]), shape) for role, path in brand.TORCH
-              for shape in brand.stroke_shapes(path, brand.STROKE_WIDTHS[role])]
+    shapes = [(brand.rgb(colors[role]), brand.polygon(path, 16)) for role, path in brand.TORCH]
     rows = []
     for row in range(size):
         sums = [0] * (size * 3)

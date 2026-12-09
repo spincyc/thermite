@@ -7,6 +7,19 @@
 (function (global) {
   "use strict";
   const house = global.REMOTE_HOUSE, rooms = document.querySelector("[data-home-rooms]"), notice = document.querySelector("[data-home-status]");
+  const roomScroll = document.querySelector(".thermite-room-scroll");
+  function syncRoomScrollCue() {
+    if (!roomScroll) return;
+    const overflow = roomScroll.scrollWidth > roomScroll.clientWidth + 1;
+    const next = !overflow ? ""
+      : (roomScroll.scrollLeft > 2 && roomScroll.scrollLeft + roomScroll.clientWidth < roomScroll.scrollWidth - 2) ? "both"
+      : roomScroll.scrollLeft > 2 ? "left" : "right";
+    if (roomScroll.getAttribute("data-more") !== next) roomScroll.setAttribute("data-more", next);
+  }
+  if (roomScroll) {
+    roomScroll.addEventListener("scroll", syncRoomScrollCue);
+    if (typeof global.addEventListener === "function") global.addEventListener("resize", syncRoomScrollCue);
+  }
   const switcher = document.querySelector("[data-home-modes]"), what = document.querySelector("[data-home-what]"), note = document.querySelector("[data-home-note]");
   const access = global.ThermiteAccess?.client, system = document.querySelector("[data-home-system]");
   if (access && system) access.ready().then(() => {
@@ -96,6 +109,7 @@
     });
     rows.forEach(showLock);
     rows.forEach(mark);
+    syncRoomScrollCue();
   }
   // An icon of the page's sprite whose label says what it stands for.
   function icon(name, symbol) {

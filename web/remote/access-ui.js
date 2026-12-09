@@ -12,6 +12,34 @@
     Object.entries(attrs || {}).forEach(([key, value]) => item.setAttribute(key, String(value))); return item;
   };
   function button(label, action) { const item = node("button", label, { type: "button" }); item.addEventListener("click", action); return item; }
+  function syncOverflow(box) {
+    if (!box || typeof box.scrollLeft !== "number" || typeof box.clientWidth !== "number" || typeof box.scrollWidth !== "number") return;
+    const left = box.scrollLeft > 2, right = box.scrollLeft + box.clientWidth < box.scrollWidth - 2;
+    if (left || right) box.dataset.more = left && right ? "both" : left ? "left" : "right";
+    else if (box.dataset) delete box.dataset.more;
+  }
+  const overflowBoxes = new Set();
+  let overflowQueued = false;
+  function scheduleOverflow() {
+    const run = () => {
+      overflowQueued = false;
+      overflowBoxes.forEach((box) => {
+        if (box.isConnected === false) overflowBoxes.delete(box);
+        else syncOverflow(box);
+      });
+    };
+    if (typeof global.requestAnimationFrame !== "function") return run();
+    if (overflowQueued) return;
+    overflowQueued = true;
+    global.requestAnimationFrame(run);
+  }
+  function watchOverflow(box) {
+    if (!box) return;
+    overflowBoxes.add(box);
+    if (typeof box.addEventListener === "function") box.addEventListener("scroll", () => syncOverflow(box), { passive: true });
+    scheduleOverflow();
+  }
+  if (typeof global.addEventListener === "function") global.addEventListener("resize", scheduleOverflow);
   function input(label, name, type, value) {
     const box = node("label", label), field = node("input", null, { name, type: type || "text" });
     if (type === "checkbox") field.checked = Boolean(value); else field.value = value == null ? "" : value;
@@ -115,7 +143,7 @@
     revealActions.append(copyBtn, dismissBtn);
     reveal.append(revealHead, revealCode, revealActions);
 
-    const createForm = node("form", null, { class: "access-form", "data-token-form": "" });
+    const createForm = node("form", null, { class: "access-form access-form--token", "data-token-form": "" });
     const labelBox = node("label", "Token label");
     const labelInput = node("input", null, { name: "name", type: "text", required: true, maxlength: 80, placeholder: "e.g. Terminal remote", autocomplete: "off" });
     labelBox.appendChild(labelInput);
@@ -127,12 +155,14 @@
 
     const listWrap = node("div", null, { class: "access-table-wrap", "data-tokens-list": "" });
     host.append(heading, intro, reveal, createForm, note, listWrap);
+    watchOverflow(listWrap);
 
     async function refresh() {
       try {
         const items = (await client.tokens()).filter((item) => item && !item.revoked);
         listWrap.replaceChildren();
         if (!items.length) {
+          if (listWrap.dataset) delete listWrap.dataset.more;
           listWrap.appendChild(node("p", "No active personal tokens.", { class: "access-note" }));
           return;
         }
@@ -143,9 +173,9 @@
         const body = node("tbody");
         items.forEach((item) => {
           const row = node("tr");
-          row.appendChild(node("td", clean(item.name || item.id, 80)));
+          row.appendChild(node("td", clean(item.name || item.id, 80), { class: "access-table__primary" }));
           row.appendChild(node("td", formatDate(item.expires_at)));
-          const actions = node("td");
+          const actions = node("td", null, { class: "access-table__actions" });
           const revoke = button("Revoke", async () => {
             revoke.disabled = true;
             setNote("Revoking token…");
@@ -158,12 +188,14 @@
               setNote(error.message || "Could not revoke token.", true);
             }
           });
+          revoke.className = "access-danger";
           actions.appendChild(revoke);
           row.appendChild(actions);
           body.appendChild(row);
         });
         table.append(head, body);
         listWrap.appendChild(table);
+        scheduleOverflow();
       } catch (error) {
         setNote(error.message || "Personal tokens are unavailable.", true);
       }
@@ -339,17 +371,21 @@
     const host = $("[data-policy]"); host.replaceChildren(policyStatus(answer, config));
     if (!editable) host.appendChild(node("p", "Only administrators can change this schedule.", { class: "access-readonly" }));
     const form = node("form", null, { class: "policy-form" }), fields = node("fieldset", null, { class: "policy-fields" }); fields.disabled = !editable;
+    const toggleCard = node("div", null, { class: "policy-card" });
     const enabled = input("Use a schedule", "enabled", "checkbox", config.enabled); enabled.className = "access-check access-switch";
     enabled.firstElementChild.setAttribute("role", "switch");
-    fields.append(enabled, node("p", "Times use " + (config.timezone || "the site's timezone") + ". A lock that ends earlier than it starts runs overnight.", { class: "access-note" }));
+    toggleCard.append(enabled, node("p", "Times use " + (config.timezone || "the site's timezone") + ". A lock that ends earlier than it starts runs overnight.", { class: "access-note" }));
+    fields.appendChild(toggleCard);
     const sources = [["off", "Off"], ...(room?.sources || []).map((id) => [id, house.sources[id]?.label || id])];
     const ruleIds = new Set([...(config.daily_off || []), ...(config.locks || [])].map((rule) => rule.id));
     const groups = {};
     function group(kind, title, addLabel) {
       const section = node("section", null, { class: "policy-group" }), head = node("div", null, { class: "policy-group__head" });
+      const body = node("div", null, { class: "policy-group__body" });
       const list = node("ol", null, { class: "policy-rules" }), empty = node("p", kind === "locks" ? "No lock windows." : "No daily off times.", { class: "policy-empty" });
       head.append(node("h2", title), button(addLabel, () => add(kind, {})));
-      section.append(head, list, empty); fields.appendChild(section);
+      body.append(list, empty);
+      section.append(head, body); fields.appendChild(section);
       groups[kind] = { list, empty };
     }
     const refresh = (kind) => { groups[kind].empty.hidden = groups[kind].list.children.length > 0; };
@@ -404,13 +440,29 @@
       const section = $("[data-users]"); section.replaceChildren();
       // The page's heading names it: a second "Users" here would only repeat it.
       section.appendChild(node("p", "Anyone can use unlocked rooms without an account. Accounts can also view camera media; administrators manage locks, schedules, users, pairing and the system.", { class: "access-note" }));
-      const bar = node("div", null, { class: "access-toolbar" }); bar.appendChild(button("Add user", () => editUser())); section.appendChild(bar);
+      const card = node("div", null, { class: "access-card access-card--table" });
+      const bar = node("div", null, { class: "access-toolbar access-card__head" });
+      const addBtn = button("Add user", () => editUser()); addBtn.className = "access-primary";
+      bar.append(node("span", userList.length + (userList.length === 1 ? " account" : " accounts"), { class: "ui-card__title" }), addBtn);
+      card.appendChild(bar);
       const table = node("table", null, { class: "access-table" }), head = node("thead"), titles = node("tr"), body = node("tbody");
       ["Username", "Access", "Status", "Actions"].forEach((title) => titles.appendChild(node("th", title, { scope: "col" }))); head.appendChild(titles); table.append(head, body);
-      userList.forEach((user) => { const row = node("tr");
-        [user.username, user.admin ? "Administrator" : "Account", user.active ? "Active" : "Disabled"].forEach((value) => row.appendChild(node("td", value)));
-        const actions = node("td"); actions.appendChild(button("Edit", () => editUser(user))); row.appendChild(actions); body.appendChild(row);
-      }); const scroll = node("div", null, { class: "access-table-wrap" }); scroll.appendChild(table); section.appendChild(scroll);
+      userList.forEach((user) => {
+        const row = node("tr");
+        row.appendChild(node("td", user.username, { class: "access-table__primary" }));
+        const roleCell = node("td");
+        roleCell.appendChild(node("span", user.admin ? "Administrator" : "Account", { class: "ui-pill", "data-tone": user.admin ? "accent" : "muted" }));
+        row.appendChild(roleCell);
+        const stateCell = node("td");
+        stateCell.appendChild(node("span", user.active ? "Active" : "Disabled", { class: "ui-pill", "data-tone": user.active ? "ok" : "bad" }));
+        row.appendChild(stateCell);
+        const actions = node("td", null, { class: "access-table__actions" });
+        actions.appendChild(button("Edit", () => editUser(user)));
+        row.appendChild(actions);
+        body.appendChild(row);
+      });
+      const scroll = node("div", null, { class: "access-table-wrap" }); scroll.appendChild(table); card.appendChild(scroll); section.appendChild(card);
+      watchOverflow(scroll);
     }
     function editUser(user) {
       const existing = user || { username: "", admin: false, active: true };

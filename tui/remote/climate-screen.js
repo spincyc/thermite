@@ -142,8 +142,8 @@ function fmtTemp(v, scale, decimals) {
 function glyphFor(meta) {
   if (!meta) return { glyph: "\u25cf", style: "dim" };
   switch (meta.code) {
-    case "heating": return { glyph: "\u25b2", style: "tone.busy+bold" };
-    case "cooling":
+    case "heating": return { glyph: "\u2191", style: "tone.busy+bold" };
+    case "cooling": return { glyph: "\u2193", style: "badge" };
     case "freeze_guard": return { glyph: "\u2744", style: "badge" };
     case "error":
     case "offline":
@@ -378,9 +378,13 @@ function drawZonesList(g, w, h, ctx, cs, kit) {
     g.fill(0, y, w, 1, rowStyle);
     if (rowStyle === "row.current") g.put(0, y, "\u258e", "row.mark");
 
+    const dir = typeof cs.zoneThermalDirection === "function"
+      ? cs.zoneThermalDirection(z)
+      : (z.heating ? "up" : z.cooling ? "down" : "steady");
+    const arrow = dir === "up" ? "\u2191" : dir === "down" ? "\u2193" : "\u2192";
     const airStr = fmtTemp(z.air_temp, scale);
     const tgtStr = fmtTemp(cs.zoneDisplayTarget(z), scale, 0);
-    const rightStr = airStr + "\u2192" + tgtStr;
+    const rightStr = airStr + arrow + tgtStr;
     const showWhy = w >= 48;
     const whyStr = showWhy ? " " + fit(meta.text, Math.min(18, Math.floor(w * 0.3))).trimEnd() : "";
     const rightBlock = rightStr + whyStr;
@@ -389,7 +393,19 @@ function drawZonesList(g, w, h, ctx, cs, kit) {
 
     g.put(1, y, gl.glyph, rowStyle === "row.focus" ? rowStyle : gl.style);
     g.put(3, y, fit(z.label, nameW), rowStyle);
-    g.put(Math.max(3 + nameW, w - rightW - 1), y, fit(rightBlock, Math.min(rightW, Math.max(1, w - 4))), rowStyle === "row" ? "base" : rowStyle);
+    const rx = Math.max(3 + nameW, w - rightW - 1);
+    const maxR = Math.min(rightW, Math.max(1, w - 4));
+    if (rowStyle === "row" && length(rightStr) <= maxR) {
+      let cx = g.put(rx, y, airStr, "base");
+      const arrowStyle = dir === "up" ? "tone.busy+bold" : dir === "down" ? "badge" : "dim";
+      cx = g.put(cx, y, arrow, arrowStyle);
+      cx = g.put(cx, y, tgtStr, "base");
+      if (whyStr && cx < rx + maxR) {
+        g.put(cx, y, fit(whyStr, rx + maxR - cx), "base");
+      }
+    } else {
+      g.put(rx, y, fit(rightBlock, maxR), rowStyle === "row" ? "base" : rowStyle);
+    }
     g.hit(0, y, w, 1, {
       kind: "climate-zone",
       zone: z.id,

@@ -12,9 +12,9 @@ ed90ef80da36c1b21b20b5fdb3aef723f5b86f050be478337dbb840d0e7e157e  */conf/html/re
 
 95541188a8176337e44da10981780509b294fc48e162715b976d7bf2ddabe2eb  */conf/html/remote/access-mock.js
 
-82d4dc47271432e4f94188f02f42e671d0f84043b69d0d92c2dc0f912b193f15  */conf/html/remote/access-ui.js
+08fa86842bc363b28d56f9f859393049040b9b1d3993f514fb884c5d8a278ceb  */conf/html/remote/access-ui.js
 
-f2fd809c242a70bd404e81f78d204ed31c5bcd383e369572c9a1657fc35cda1b  */conf/html/remote/access.css
+79883bba1dfa2b2ef4a9d245c51046efc3801894e531712cacb63a03899d275a  */conf/html/remote/access.css
 
 e82a4fb6d985b7de9b42b19316f0a1822f8bce2d4836b76cb0007af67a0a3078  */conf/html/remote/access.js
 
@@ -26,7 +26,7 @@ e82a4fb6d985b7de9b42b19316f0a1822f8bce2d4836b76cb0007af67a0a3078  */conf/html/re
 
 8c6046bddca4a03e2719ba3322bd84136895e6f515d13da0075899547feaf855  */conf/html/remote/appearance.js
 
-e9141bf543dbe1bdd7069ce0b009d1d6e084c26c2c1d0a750913e62b75b0c06c  */conf/html/remote/apple-touch-icon.png
+829459f570edc7ecbc329a9e531046666156642a33d76700c941818ed3a60b9f  */conf/html/remote/apple-touch-icon.png
 
 dfabc2d2c7ce5e1d4e7c09184210b7419ed52bd6f4a1ef70ccd7ed029cc7f02c  */conf/html/remote/audio-session.js
 
@@ -34,23 +34,23 @@ fb753ef96365e217578792362a9047947ba250b456e8960bdfe45c91f56e571a  */conf/html/re
 
 e9e0758feca0acac387a7f9e117525d7ea1fd970b3cfe2e8ba0f01017514f0f3  */conf/html/remote/backend.js
 
-09bfc6082bef2a0f397d812f0d6caea5ea4e3d2c5ec814e25d725e37fc4a39fe  */conf/html/remote/cameras.css
+d86049f248b7a974824898e4dd7ccb962e88036930d36333ff9ca0575b36738e  */conf/html/remote/cameras.css
 
-a87fc8b7bba8b14f7bf44786112365332b19f12a58312f9005656e1ca02572f7  */conf/html/remote/cameras.js
+2782f3ca7ab6ad2c8d51128efe9079e321610fa3344513049a760cb36c0d1520  */conf/html/remote/cameras.js
 
 b2cf29ca1d4897b35d33dd6cf044c3f73403a118017b19cbcb50d2601a853727  */conf/html/remote/climate-backend-mock.js
 
-a9781670bf1470c3b007f56f367270cb8eed8a3ecc85a36544c065e37ddb25d2  */conf/html/remote/climate-backend.js
+8e816ae98b9e0b8b9ad70096acc10ef6fc01f32138c6eb9fecfd364d0f4c5909  */conf/html/remote/climate-backend.js
 
-d08e0fd101a5fe17fe7ee852358a22cce446e074e01db4674d4089d8dc82e25e  */conf/html/remote/climate-page.css
+95321a151807aedd0b071620563857bac84c662e93ed32d3210f44385e7fb9e7  */conf/html/remote/climate-page.css
 
-15c8063beafbb664fd7815f146f0541d4202f98f26c5447d518a257c27a413f1  */conf/html/remote/climate-page.js
+69dd57f9474ddd30fd7e3d22e8107175583b6a91057bde91ca5dadb57737c091  */conf/html/remote/climate-page.js
 
-fe6b8f2e63d9a4e0033253752c05da0edfd1e293632ee318e073ba068e453776  */conf/html/remote/climate-session.js
+7889853c2b1b1d8afc9832877cd2368d9b278fd3843600011b99e6ca4beb17c2  */conf/html/remote/climate-session.js
 
-047ee460829359a37be406c08bd88c2240b2d7f1027a22095c06cea66d2f24fd  */conf/html/remote/climate.css
+1555895969c0bb05e6b52401305b44f2acfcd79f0dc03f60792cbcf6eaa962f7  */conf/html/remote/climate.css
 
-ad7384c8516e975a02ce6c4b87f85c3f27867c7b4e30de5228e2c31e81ae7999  */conf/html/remote/climate.js
+59072b96e67eb29cd1bbb0487a68fa9c1991e0cbcad88ef4e0f2d93cac4fe773  */conf/html/remote/climate.js
 
 f010574e3f43de8365047b535225bab91ee785ca3db4eb1ae86e735e2b621611  */conf/html/remote/diagnostics.js
 
@@ -58,25 +58,25 @@ eb961c95799f443783d0d4d2dc0f198dcb545d6594eded1d95d83532963217bb  */conf/html/re
 
 0a5bcfe3ee5185f8770c7dd99fb3d357ae6eb6ff8b43b4bd7698775d05334017  */conf/html/remote/hold.js
 
-e6adce8d6af0a9048b52ad27f72ca2040a290b5ad0057e07afd6c45866b7b174  */conf/html/remote/home.css
+866dcea935072dbf555058f9be6a273b7ce1c5019461dac61e95b3029386a7a9  */conf/html/remote/home.css
 
-c547568db3088cbc9860eac6f2d5cb6a919cc621ad05cab60ba2189c42e92b07  */conf/html/remote/home.js
+e54fc3fbc458c449efe83442cbb77ddc91e765979c8e500b2bd1baf5ad6ff0af  */conf/html/remote/home.js
 
-fb2264fa60f74fb7d6eeb20be57c923bb3ae9b11e505c9a52b3cdb1bf391b0ba  */conf/html/remote/icon.svg
+56c0050047a379d1864c8a3d4bd7ccd6c552856009ba8c402d8b052858da6091  */conf/html/remote/icon.svg
 
 47333bbb858a11219c88de2b1f100fc23d6add99889bbcc9a9d52390a89657bf  */conf/html/remote/listen-session.js
 
-d76ddb26acedc2f5442e10ca0bfddc198b62015125e9cbb92520a4d1ce66d980  */conf/html/remote/listen.css
+427f8578878d5c83f8904a653a8069cdc585fd7099c48456cdc283e1b43a2e27  */conf/html/remote/listen.css
 
 9594ee32e09d6dc3a4cb81a629d591a73494b09b1f13bac974664fc3bc9b64dc  */conf/html/remote/listen.js
 
 9c9acd1abbc859eb09448ebf0185661215b2d0d63aa59d812153bba22f2a0511  */conf/html/remote/log.js
 
-85487ab918ac81103be94678d0bb3a19b69be12452c8e9a31cf80046f4e8a38e  */conf/html/remote/manifest.webmanifest
+b938d64ba4a06e7e692b86687a092fb414b4b831448afb0029a5589f5f4f0aef  */conf/html/remote/manifest.webmanifest
 
-1343c51c2a962608e335b9e1f1d0ce0b3123e18289e7e672bfbdf0c82272c52c  */conf/html/remote/mark-light.svg
+a7b0ad83ec7cd0ae9260d966220889f434344d8399c97369a754e32fe30667ab  */conf/html/remote/mark-light.svg
 
-8eb710bff88f7cce40913dc1bcf81eec2713481d1f7c196584b7b207df97b0b2  */conf/html/remote/mark.svg
+69cc86dd2537ec9aa84f1bde1ec9d58571286a86b8a680df108959755d69a115  */conf/html/remote/mark.svg
 
 4530d1b45637c3e339e00032f5102c68fb77ea58edc5fb817bf0fb607cb4a4a1  */conf/html/remote/music-backend-mock.js
 
@@ -88,11 +88,11 @@ d76ddb26acedc2f5442e10ca0bfddc198b62015125e9cbb92520a4d1ce66d980  */conf/html/re
 
 e5ca27740293682e30ebe39ecb53564d813a359f397ad5944ff7e929c8e93d5b  */conf/html/remote/pair-mock.js
 
-d9b8fd2382172c795e07d06447a1def811d44f6c06b16f9dfc4ce82a997244f1  */conf/html/remote/pair.css
+8973a98e53f3062e00fce6f2a28c2756a9a0e37b523bf71f183778b3e2016f5c  */conf/html/remote/pair.css
 
-047631c112ccb67c7af10063290d19c54b9eec1e406c373dcee5d10dcca654dc  */conf/html/remote/pair.js
+db05f15767d39fcb14e108deba7eb6aaa981bb460253672d80420253a24e5d69  */conf/html/remote/pair.js
 
-34e5842ea518c8ecf421624bee6e092277fd8dbe1a203262d7e29e92d32d041b  */conf/html/remote/remote.css
+884bb12f268ac25e320743b68345459b47ab4d98d8ce8fae5a3ace1da44ede64  */conf/html/remote/remote.css
 
 ddf80f0cd8756f635ca8f26cef61b581a0745064c4144d483f3e0e6065e39f48  */conf/html/remote/remote.js
 
@@ -100,19 +100,19 @@ aa5ea267ba567b0ed1a7805c71dee4224a0d7e65bad56fd628bf1c05f27b791e  */conf/html/re
 
 8cb7fa9bc17d199b4d11946e4e256b1e15656b4d5f4063c4442a08a02362fefc  */conf/html/remote/session.js
 
-6a2f70b59e02df1a0f30cf065a4e6689a064eb499c0a3d5c0bac48685cab84a2  */conf/html/remote/shell.css
+2d4974652061ad0e8e8e0f5bb0528b775cd1b9818833c8f937774c14db4c1455  */conf/html/remote/shell.css
 
 27a156ab9cfffcbd6990c388fde61f758ee53b43ac8fd2f3e8ad435fd2fa4ebb  */conf/html/remote/shell.js
 
 77faeb47410f5ba75e466f8b6c82f5ce188bc9deb86811a28ea2dabf74f7f9d2  */conf/html/remote/sse.js
 
-183437d102d22f64c957d7e51dcc8fa5b4063639d15011fc85ef2acf18f85a61  */conf/html/remote/system.js
+2133924833be53d913496904d2206219a4717772665678750d453bb8906553a3  */conf/html/remote/system.js
 
 a9a01a4f2e717bc9bf38ce3cbd687a00a307914e2661aa2a949df3bfd06be383  */conf/html/remote/system.json
 
 fbf9f17b2f7be6719f261bb62a1cc9af20e7b6fd73582330775772551845e5a8  */conf/html/remote/theme.css
 
-4ac3aeacd44d0ef63794d325825fd6f31ecdf3dcd149b881ff199346ae6dcf9c  */conf/html/remote/topology.css
+973339b572fddcc3234e8589112fab0a2e2bbfc184577b8fe30630b5e75dc62e  */conf/html/remote/topology.css
 
 461986f99a4de8113e1014edb32f544a1924de9621a0c8e85b1d52f61223c59e  */conf/html/remote/topology.js
 
@@ -162,37 +162,37 @@ ecb85552f40db3b75f0a434d7b33375dda6d7a2501f0dffffa611a5a7a5475fe  */metrics/graf
 
 73a4bb6aba4c94f0ac29ca9023255950518258af953a4dbe88f45ef22a8ad509  androidtv_googletv.control/conf/automation/js/thermite_handler_pool.js
 
-ef4c9df338ab1bbc8bb3c5a42859fd10b32437c70a10ebcfe7f9c8e23ce74eb8  androidtv_googletv.control/conf/html/remote/access.html
+5fabd502ed3cc634101f1c8121fb73c8ac020b7590f995203bc106b2c3917a3d  androidtv_googletv.control/conf/html/remote/access.html
 
 6d2852223353e71f87a30887feec460c914cad387a0244abe3a264b9304fcd28  androidtv_googletv.control/conf/html/remote/activity.json
 
-0f232fd4f849f40949c2dc55380266ffa60b89467b54ffcb5ae9b0c80b18678e  androidtv_googletv.control/conf/html/remote/cameras.html
+f3b26c038155f14c2595ffb8b502b34dd6600562bbb156a0cba96379f5710184  androidtv_googletv.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  androidtv_googletv.control/conf/html/remote/cameras.json
 
-bb36ef46481e6e619974b52ad7be22842aaa0bb1bcc80eef9e5c836f8294c10f  androidtv_googletv.control/conf/html/remote/climate.html
+c9f56c316af3ab09f1280cba5719869092801c3198ccba77e7aaa10c7e1e593a  androidtv_googletv.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  androidtv_googletv.control/conf/html/remote/diagnostics.json
 
-5561c767922d3c1246c69c436e2dce124819313fb9635f2d616a1a70a03f2ec0  androidtv_googletv.control/conf/html/remote/home.html
+49b59cc969923ea14061ff2c31a035a3d39ca6b7fbbf02ee203d840d81d5db59  androidtv_googletv.control/conf/html/remote/home.html
 
 3d215ab305b18fbaab4df934ec3e68ffe7fcc0047801a601170704b48e41f45e  androidtv_googletv.control/conf/html/remote/house.js
 
-f1dba8ecd49821502c958514147b885c45301591401a567cd61a297daf17190b  androidtv_googletv.control/conf/html/remote/index.html
+e54fef1925c4539c53d8dcf9e3082997a50df4fca706ac39e9916ad040900335  androidtv_googletv.control/conf/html/remote/index.html
 
-d8899db9e2d374bf78d20c37a5caddddf253fb0fc07dec96b3f3fc1084df0b01  androidtv_googletv.control/conf/html/remote/pair.html
+a0954e8985087d4fad1944946639862eee0f996b5b65ca8958720b160e744f86  androidtv_googletv.control/conf/html/remote/pair.html
 
-26f7ff4698396aea289fa68cb8c2190f3c1285581674177dc778c2ec16eb9c1e  androidtv_googletv.control/conf/html/remote/security.html
+380ae0e6dd53254f920e118bed4c5bfb54a9ea5028b791baf02ee77e117d9f36  androidtv_googletv.control/conf/html/remote/security.html
 
-661ca1d1f48ce24823f22d0b852be05c731aee7488f3cf4f02ac423287231fb9  androidtv_googletv.control/conf/html/remote/settings.html
+99f29f00632dfffd7ded2a809f1bad54842b0b0b1970cdcc4631e3729dfb8ee6  androidtv_googletv.control/conf/html/remote/settings.html
 
-72b136b72ca841fccf7ea8a933dcc26e0cf7a8949964a3caa2a44eb80e34f498  androidtv_googletv.control/conf/html/remote/system.html
+6da35ab010d2685884e181216a14aa34c2496cc750753efc245fb486158ba8c8  androidtv_googletv.control/conf/html/remote/system.html
 
-b360b45475dc23cf75ce39142976855e56389218186a7bff27b70f50e2cb9999  androidtv_googletv.control/conf/html/remote/topology.html
+c0437c5f57e7312b761149ac029aba4737f8af79022c891ee6382ff48fdada8c  androidtv_googletv.control/conf/html/remote/topology.html
 
 88460c5892080637a2c0f936b18d3dd26c629e1a322e8936c94f754eb5cb5a83  androidtv_googletv.control/conf/html/remote/topology.json
 
-858a3450bbbca41654f2c8cdf15402960cd590a34deceb192e6b95333298f686  androidtv_googletv.control/conf/html/remote/users.html
+13e904601e6caef6a1f223b5f26a467ad9662ae786d5c41b05bfe718c148432e  androidtv_googletv.control/conf/html/remote/users.html
 
 4e8d9fe16276f6a680b2725f35972b3edd73fc585cc08fca6e2ffa0c5d650270  androidtv_googletv.control/conf/services/addons.cfg
 
@@ -232,37 +232,37 @@ b0a40f4d99385537d49a9e1b4f5cf391fb32288f9383290b424c8bb2ab463e44  avpro_telnet.c
 
 88bdd353a2063c735a8f31991f75d86738339f64c309656fdd992aa8b39809f6  avpro_telnet.control/conf/automation/js/reboots.js
 
-8b34de5c1b3917e7c8006580ebbabeda40da36a8a5246f74fc779e14d51cec9c  avpro_telnet.control/conf/html/remote/access.html
+26edb79cdb0a961c0cb4a3eb03be744b8fa1c07567508bf2f3eac2e4fa5ad61a  avpro_telnet.control/conf/html/remote/access.html
 
 9471f7d65a54814746854865e1eb4eff76de0030f60ea58f94771caf326ca5e0  avpro_telnet.control/conf/html/remote/activity.json
 
-b85e090611aa654bd7654f9cd7eb5b78046caafa529850c0d827f945a1ba9084  avpro_telnet.control/conf/html/remote/cameras.html
+503f50bd776a389ebd864ee0bf8bb87cf2e607004dd8293ad8df104e150c03c5  avpro_telnet.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  avpro_telnet.control/conf/html/remote/cameras.json
 
-ceee2a4e0d21cccafe54f6dc47f732bdf4f4f7552d2470100ebe5a30e0f48d86  avpro_telnet.control/conf/html/remote/climate.html
+1f4693fca7c20b6c59222965c2af4bd0cd074a7fd864a6160ae071054039a7e8  avpro_telnet.control/conf/html/remote/climate.html
 
 65b5bf9c7e4fc76b0b4149d45736b7cb9a01eb95365d64bb3cd7e734165a39fc  avpro_telnet.control/conf/html/remote/diagnostics.json
 
-2285ce954d49c125e1c3c919e9b885a4f8aec62ef9eb26e40f9c44ee60f8f7ba  avpro_telnet.control/conf/html/remote/home.html
+020d33ed6c9ccfe6bf16ef90758bc3fc51bb45d8e330a6d17214572010117134  avpro_telnet.control/conf/html/remote/home.html
 
 01ee36f6573e92c9680916a879e5985fdaa1d26d6eed4a97f6b062311f45bf48  avpro_telnet.control/conf/html/remote/house.js
 
-5981104ce9a91a31f3fb8c18d3b669fec2e248a365d546ca61fadbcdb1f85c48  avpro_telnet.control/conf/html/remote/index.html
+d737b344baf7fc9cc4c0aa37c29b41e3f4f439ae69aad6da35ab263e84867846  avpro_telnet.control/conf/html/remote/index.html
 
-8c5f49c311bdc2e5ca95bf5305ea1e0b04cfab352ed4db2b696e4b4a91de3007  avpro_telnet.control/conf/html/remote/pair.html
+730676c7315231b7fab5c9ca84b70d198b87e2f00636413301862ea59ed45db7  avpro_telnet.control/conf/html/remote/pair.html
 
-f3dc635672969f9630adca81280a82dbd6a80b1052fe71614866dfdd52fb0b2d  avpro_telnet.control/conf/html/remote/security.html
+1f4b19f7bd998d0c78515ffb5db32af6dc40853b8e086f7bbfa0f00c685e92fe  avpro_telnet.control/conf/html/remote/security.html
 
-909178782a9d983b26b71bd83f2cd0fc78b96827e082dc07f4429ffcc3e8a7ad  avpro_telnet.control/conf/html/remote/settings.html
+c1f51f80ef9c1713275b2c8a74008f410a53926dd21f0103989f55c9e3c196d3  avpro_telnet.control/conf/html/remote/settings.html
 
-bffa3a8857c68c8976ef899282d9ea37d3fe51d9e65f5dcbaa89154b327c3436  avpro_telnet.control/conf/html/remote/system.html
+e31a6816b06058ace29fa487c67d3decb7b0cb01f72bf1d0d06fc31269ed39a6  avpro_telnet.control/conf/html/remote/system.html
 
-3dd2fc2a8d6a9e5d68be2bab3af7598b6d209913562ceeb96e4643c723ab1de3  avpro_telnet.control/conf/html/remote/topology.html
+20683c2d24a8ec8568f1fdd43cba7f118281e146d0aaa45308032144146ef203  avpro_telnet.control/conf/html/remote/topology.html
 
 9af41de665fd4c7e9c5717a7d0c0b241ee2387ca59d75d74ceaf4be842201667  avpro_telnet.control/conf/html/remote/topology.json
 
-c3f01ad57c60ba17eb2257234de328b07efee9bb8a10b5bfac9bff1680e5359f  avpro_telnet.control/conf/html/remote/users.html
+28adddb30e4f02e2f583ae776b3dc2190c888ad8eaa51935e36a929072034954  avpro_telnet.control/conf/html/remote/users.html
 
 ad499a5a71e825e102c9ce983b271da1a1060fe8307203d20e32eae67edd1044  avpro_telnet.control/conf/services/addons.cfg
 
@@ -304,37 +304,37 @@ fb7539782d41e4697c3ceb119c5d951637241db597f51b5aaa695f591a789bec  bk808_cec.cont
 
 6fae1ea257b026f92ae383891bcf0876abb86e841afcb2fd62f77a147e735e66  bk808_cec.control/conf/automation/js/thermite_routing_io_den_matrix.js
 
-45e5d069d9f5dd2d11770cd2d08cdbf7459aaceb78971977c8e101b4c3ef1576  bk808_cec.control/conf/html/remote/access.html
+30b990ff8459ec65e60e2ab4e0ed632dba126c480138e7673d6160d4b20a9c57  bk808_cec.control/conf/html/remote/access.html
 
 e110a97098638cd1cf4465da7b939c8ce5b1a9943e40cd9cc97f7fa49f10ade3  bk808_cec.control/conf/html/remote/activity.json
 
-2c8778c26b8934497a772680721e83ec7fd4c71db6aef200a422f53210d2bd14  bk808_cec.control/conf/html/remote/cameras.html
+a7432be801824190bbfe06ff47cbe74ef8d3da8c542c6044eb120c43a6eb6ba3  bk808_cec.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  bk808_cec.control/conf/html/remote/cameras.json
 
-b93fab7005cf9351ef18451bcf896f93555ea5c212887c9b7e3c46c925941400  bk808_cec.control/conf/html/remote/climate.html
+62b12a94ae7588a91ba2b123c053998edb8531cd9baf86a4d82c003731557546  bk808_cec.control/conf/html/remote/climate.html
 
 c7fba1fb0b84b156aa16c20275d280873989be83258f5b7a11055278541a8217  bk808_cec.control/conf/html/remote/diagnostics.json
 
-da3a76756393b4f7e454f3dee4eee013a9a357813ecb3290df82a38e7c7b493d  bk808_cec.control/conf/html/remote/home.html
+1cbad083683609e71f6e95cd283e99f9391557991e2b8dbc1dc4bb6561676df7  bk808_cec.control/conf/html/remote/home.html
 
 127500174b426413ed0545321457bda2d8ed921fd716dd184b24dfeb565c89a5  bk808_cec.control/conf/html/remote/house.js
 
-f3b1dec11e65cc813fd0d8a0c26efa66116a00df395cb7d92eecda839c91f9c4  bk808_cec.control/conf/html/remote/index.html
+ffc91b111aa0cd53f8d49b57c919ff0cfa4f2b34efca4adb141723a743bef56a  bk808_cec.control/conf/html/remote/index.html
 
-98a61e81736fe7a2c4111abc77c190b4a4d05b6cdb38da020dcfdc7dd8c486e9  bk808_cec.control/conf/html/remote/pair.html
+eb597b4b9bee9d50b1f94c857c3beb9e4fe9eb9bac9db36c2d65f2977434432e  bk808_cec.control/conf/html/remote/pair.html
 
-7c6ee66ab1d4c6d333d0256d53e30e003c63636051d103c18c96d2b23fc754e2  bk808_cec.control/conf/html/remote/security.html
+25c5650bed16e95c41fb117d83f7852ab8c54951d05ce6be6db6e23444e98c0a  bk808_cec.control/conf/html/remote/security.html
 
-e40f7f50c8d32f50f79d9c326270ca3c63a18e7f4ce23bad79a53905d3bfc0dd  bk808_cec.control/conf/html/remote/settings.html
+d3b1d45823108ca7dbf57ce479e34387e9c67e7ba39327f18a64dea90ea01b23  bk808_cec.control/conf/html/remote/settings.html
 
-b2254ed0a58eb56766d980fbe2c6efffcc484ed4578ed86c3e671db2764e81a1  bk808_cec.control/conf/html/remote/system.html
+06a9cd6b05379053851c90d5c85ecea5f733e6920f7ec79a2036bef753a9972b  bk808_cec.control/conf/html/remote/system.html
 
-eb4b82149926539235f4342e6061c1b0e3c78474641a9f3bcb9afbdfb0c957fe  bk808_cec.control/conf/html/remote/topology.html
+053a8767ed708ed89a8897cdf9a7cde79c3fda185c0eaeb2a1a114f11d5b1ca3  bk808_cec.control/conf/html/remote/topology.html
 
 225a227920630bc6936a58aa2b1c8791eff36a3e3128bfe96b6b7a51d02b19d9  bk808_cec.control/conf/html/remote/topology.json
 
-9967aac8946a7ecb15bc5a3b0d531a651c6bcd9d71411f00300e9c0dcbd15318  bk808_cec.control/conf/html/remote/users.html
+6ca00fd8900861a09251bfe53e4d71275b409bfbd9b9c0b6db76595c46475ea7  bk808_cec.control/conf/html/remote/users.html
 
 fd061afe74072b84e27f886706fa5f864994851675a71251fbc9cb5800edfb42  bk808_cec.control/conf/services/addons.cfg
 
@@ -374,37 +374,37 @@ f41d1d8cd76f3c49614326b08772722cbf0e45d52badd87f01a8f973776e4c1c  bk808_cec.cont
 
 f742690baec3b817bded421b34192c2d9f2289c4e26fb1f61d485f4cc00b5d22  bk808_cec.control/metrics/prometheus/prometheus.yml
 
-8ab72a587b76ca7198333eeee8c866a3aded5dbf8912930d6b8526b4f69b414f  bk808_http.control/conf/html/remote/access.html
+fe32177a22048a7e6d7c8089553e5e702b7e5da931fbed6805c17e5a69c3aad0  bk808_http.control/conf/html/remote/access.html
 
 3a75834bf80564af109110576e8e40afe4f4aaaa51f1aa083a52225801f1c80e  bk808_http.control/conf/html/remote/activity.json
 
-4de8c7cf4c52235f1dea94071b69b63495d872cc601f16492645863e07875599  bk808_http.control/conf/html/remote/cameras.html
+b3ddbb2ecfec9b4ebb262b00e9f3285a50baf61ab4d997ad8ecceead974b930f  bk808_http.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  bk808_http.control/conf/html/remote/cameras.json
 
-ac5b94c1a6cd014fe2f75e1735ee3222c17723b88c253b27fdc8340849da967b  bk808_http.control/conf/html/remote/climate.html
+5f38452ade6133594c26d8748bf120f6457b518dead802809d6d8f909a9a2f52  bk808_http.control/conf/html/remote/climate.html
 
 31bcf7063925dcd6f1d5a9657dd41bf137d1c1653981e72fd96d98be1295673e  bk808_http.control/conf/html/remote/diagnostics.json
 
-7dfa8b5b9f2c259bb13f120815c2ec7051da0f39fdc0a7dc80e1b96755bd1064  bk808_http.control/conf/html/remote/home.html
+ccb69e4e75838c5162ab43cbef7ff9531c539e6e5cd15ed852c5962fd7b415b6  bk808_http.control/conf/html/remote/home.html
 
 7f0c26a0a1486261de88fe66dc2157947bb91be4d888d367ed18733474373ecf  bk808_http.control/conf/html/remote/house.js
 
-80a2d25c96105a2c5014a18616e65ce4f4fea641191ff711737fe3330c5587c4  bk808_http.control/conf/html/remote/index.html
+f3b26a4b4a77f698d4494ca7705471d9d803c4e9149e8131c752ab41d843c85c  bk808_http.control/conf/html/remote/index.html
 
-45c296eed8dabd01acbc1b9945ac833245625926348b2058a5551650fb5210b9  bk808_http.control/conf/html/remote/pair.html
+efdc3535543260e1b3651bed8701dc9c41fa11a2621bb6ab959470c815432683  bk808_http.control/conf/html/remote/pair.html
 
-4dedcad3cf52abb8e4986aa3d84dd2c57dcc90754885a1430ac1e22e11849155  bk808_http.control/conf/html/remote/security.html
+8910c81454484215c31dcb2a7508cf487898cf0f6263501459aad32a9317e553  bk808_http.control/conf/html/remote/security.html
 
-69851ebb35f14f2b41370ffdd6726ef93a61a88ea359c751db7c1c82a0cb6d99  bk808_http.control/conf/html/remote/settings.html
+47e7298d2392f0a9fa25b52c1bb348cdac8c4e1cc52f1552c6a79534a994fbfa  bk808_http.control/conf/html/remote/settings.html
 
-5054412549043b71c9c726e3df53378c7a3893c92af60d28b747cdb3f1e19d6a  bk808_http.control/conf/html/remote/system.html
+a6fb518bd7734f3f8dff0c6cd093a4f7f96a1e640ca825586167bd59465fd61e  bk808_http.control/conf/html/remote/system.html
 
-172fb2b7f5fce598957a961ded97ef42870cff00ba1e7a3fde6c7084a77cad7a  bk808_http.control/conf/html/remote/topology.html
+269f81764101e960f51463ccab4b2a24264b3513b7124612789c007f787bf21b  bk808_http.control/conf/html/remote/topology.html
 
 bbf4adc9c1ddbd59e1ded2a9d7c9d2b439a2933e95c8c531e3803e53cbec5e9c  bk808_http.control/conf/html/remote/topology.json
 
-f58329e59f0e1c253cc7499fc5a53734dc554c89280abdb04ad1432628c66835  bk808_http.control/conf/html/remote/users.html
+2288652081d2ef1e4c757fc84e54b0c4a4362d7b407ec79e128da0e61c102640  bk808_http.control/conf/html/remote/users.html
 
 5c0e6c2bb3fde454e5cde214a8712b8e7487ede3612c01195a22f2378d7c46a8  bk808_http.control/conf/services/addons.cfg
 
@@ -438,37 +438,37 @@ abe9972c0754f18e9b5a936f55086aa4abbfc5437367d29ef27e3479e1c11d50  bk808_http.con
 
 a0fdb3eb5a4f345adbf72a25c91b7f149eaa92ca0da439aedd6cd3c7ec7278d9  cast.observe/conf/automation/js/playing.js
 
-3ff6a5b1945b0e9e070174b8229e2883a02939be602a708c0f6169cbe8347595  cast.observe/conf/html/remote/access.html
+3235afac5a06f73ee24dd1981cc0657f6372a01f8349504aa86baab471391adf  cast.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  cast.observe/conf/html/remote/activity.json
 
-994168ef929f029fb30decf869924c24c3950de9621a4d89f8fcaa43a8468c4a  cast.observe/conf/html/remote/cameras.html
+0276e793f2bb15ac590abec2d553fd3ad7ba0c043d69c7b9767e7247039aaf54  cast.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  cast.observe/conf/html/remote/cameras.json
 
-c344cb6936c5ba320eccd862545cfe8e639ab1df7b992ddfa5458cf9855ae5b8  cast.observe/conf/html/remote/climate.html
+11a0ea19f945aa0d2249397418193f5ab8018b872a61200fe9dbd6da21ca9c02  cast.observe/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  cast.observe/conf/html/remote/diagnostics.json
 
-3ff5cc32a7ec8d3fe09ccbf65a03cd86a33e7af8d7814474e04559f2f853574f  cast.observe/conf/html/remote/home.html
+231080a2201f50199ef9234636436c0072de28dea3e7607a4d1b60833c2e93c2  cast.observe/conf/html/remote/home.html
 
 98d433df01daa3603b525c4c2b6b48478c76657eac4828e1270634880bb5ccea  cast.observe/conf/html/remote/house.js
 
-7eb8a6fd2a6ae7ab817bb3141e322d6bfd81db32d18d1e9885dadb4a5713a737  cast.observe/conf/html/remote/index.html
+64ef2622287d29f22a71f37e1c98b3dd0cfa8a25f84895a65f0343b9c55651d1  cast.observe/conf/html/remote/index.html
 
-ac887381bdb4210c07f1c68f70603b7825bf9b16fef7fd6eca763a29c4514201  cast.observe/conf/html/remote/pair.html
+2de211f824d5251e58264b03e673186893af60ae5844456512d28fd034211d75  cast.observe/conf/html/remote/pair.html
 
-daf9aa37b449fdfc102c3eae1d68d1b7aac100f2a4d93fe99c94fd1c34d4472e  cast.observe/conf/html/remote/security.html
+dc3c20e4e8df9cf975770c986e1731037974423b23ebafcb3318d4a5f60d63b6  cast.observe/conf/html/remote/security.html
 
-1aaab561e884cea734962737bfe1f0608722e72556e2d2ec692d719eb85a94b8  cast.observe/conf/html/remote/settings.html
+5aa105b66074129bd3d2489e607e82c54dbf651d906bc066f9088a7b74e70eb0  cast.observe/conf/html/remote/settings.html
 
-56eaf7aa8bc6c113f275ad8c59204e96483ee11b0351413a9a707030d59a840b  cast.observe/conf/html/remote/system.html
+1d46dfd2fe1a81948a3ea57d433a6e47529864b9eef5a12b485204c8a6a64a2b  cast.observe/conf/html/remote/system.html
 
-101a31c58e6caa4f571c316f3a6e29c896e3b61ca2a3b44291da40713a65f453  cast.observe/conf/html/remote/topology.html
+f7a1a973a7706070ff2a512dcb6fff6db2a6a6c7d3cf0ce5e00559eb7a256458  cast.observe/conf/html/remote/topology.html
 
 adcab692ed96ee51fee95ecd85daec8942d54f398fdb10534bde8ed3530eff45  cast.observe/conf/html/remote/topology.json
 
-46f31d73d36235b7af780265ff90ceeb7fe493d3aba09fc85d90ff0838352388  cast.observe/conf/html/remote/users.html
+685aabe5ecf34ad8419959b2d84847822af64bc54926c4ac3893cb098129af82  cast.observe/conf/html/remote/users.html
 
 1243ecef6e8070ed5256a8b818d9ada030eef41bf9b280b343cd51e9963814ec  cast.observe/conf/services/addons.cfg
 
@@ -502,37 +502,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  cast.observe/m
 
 4eecb4803c898f4c08962d0bab8a47ff405d7add8180a5f4bcefc8edfeea6bcd  denonmarantz_http.control/conf/automation/js/denonmarantz_http_den_device.js
 
-9a4501af2c61b536c9d6ce2b1bbec7f82853fc3d18acafb389e59494a5c2a1b2  denonmarantz_http.control/conf/html/remote/access.html
+f29acbed497bcab8f24b8c59f8204c5671b623450380b60e493f38bd147c5514  denonmarantz_http.control/conf/html/remote/access.html
 
 d34badf5622b5cca16a86724d0979a35da7db1313dbd846058de1232ae511a4b  denonmarantz_http.control/conf/html/remote/activity.json
 
-84c8fdc25453b0522ecfe46c264ce9419408d9a2591e81a5420aac041956bc06  denonmarantz_http.control/conf/html/remote/cameras.html
+2807d7e040f7e8cdc2147170cde2f601a2d514c70bd01c993009c87fed6dafac  denonmarantz_http.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  denonmarantz_http.control/conf/html/remote/cameras.json
 
-f774c07159c0f88fbe41d6e69d055a66013a2164eba02597266f5e333281dc3a  denonmarantz_http.control/conf/html/remote/climate.html
+69c5db2443dae5a87500412cbd2c95065d07777f8ff138314dabc53447d436f0  denonmarantz_http.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  denonmarantz_http.control/conf/html/remote/diagnostics.json
 
-b3bbdb076f52532c08f7728561c5925ae483edcfc9cf99f246259a7447024d9e  denonmarantz_http.control/conf/html/remote/home.html
+779403b95944babfa941fa0a37eb1188095b40467b00cb356904d154a41e4916  denonmarantz_http.control/conf/html/remote/home.html
 
 7f50f1bf531f672de017a50e3af525db42ba7fc54aff3768b68cb1ed52f2a260  denonmarantz_http.control/conf/html/remote/house.js
 
-ba5094ce6367b9758131dc058f5b8312753c369da29277fa2985d4b19791e7e1  denonmarantz_http.control/conf/html/remote/index.html
+d92bbd0b768f78b6dd45f10cae41a90d192b859c57c1f7a31561e6b3e621a4ef  denonmarantz_http.control/conf/html/remote/index.html
 
-d86aa800626e5072f3a22de21356b34f2db3386899d5ce2bcaeb6676bdf9a436  denonmarantz_http.control/conf/html/remote/pair.html
+32532ef09cb961a60cc65d2a9923641c51833506e10f7a96f717790798d6fe1c  denonmarantz_http.control/conf/html/remote/pair.html
 
-5895fdd94d94436ad5d7230aad627bbf1bae4782af7f5b670ddcd747847a0421  denonmarantz_http.control/conf/html/remote/security.html
+fc64a3e0ae4c3cae9bcd9fa77aae2fd500966079411e62acc600ef89ad321658  denonmarantz_http.control/conf/html/remote/security.html
 
-85e6df1f0e29104515430e8f7f8f228962370086b9eb0a7451af852a5ed9139a  denonmarantz_http.control/conf/html/remote/settings.html
+18c924b907e972f75def73e6911b06d4f6d724235cd056425c168596c43112e6  denonmarantz_http.control/conf/html/remote/settings.html
 
-e21407268024d23cec7542699a627e89b33c3be44bb408ab25c8672340c1f284  denonmarantz_http.control/conf/html/remote/system.html
+d266ef78f44d77a802629547303c16b7f0a3420d395e8c53da91bdb239c61e2f  denonmarantz_http.control/conf/html/remote/system.html
 
-1719e27c39cc3ae1a860ba9ead29bcfca9fd28705f01a539eadd19f468a8cd8b  denonmarantz_http.control/conf/html/remote/topology.html
+1d52178b7329df636199da4c4a481160128c82c871bc39c165442dbac0f107be  denonmarantz_http.control/conf/html/remote/topology.html
 
 b55f7b6f47a6561450c56fecd57befdb6825b1cac29fd822e20c6d2899d21bd2  denonmarantz_http.control/conf/html/remote/topology.json
 
-08b4887d0be6e987025e1ce1af87c7ac3de6b62f234e5fe29d5bf34c7a4d5eb6  denonmarantz_http.control/conf/html/remote/users.html
+82dfe61bd77db31b9648107a3d374b19a3d1e2307042243236e6cd0b912b2339  denonmarantz_http.control/conf/html/remote/users.html
 
 b9cb3f6f83046b811e44199cbae13da7cefd231ccbe5da91d0c0b653ca82994f  denonmarantz_http.control/conf/services/addons.cfg
 
@@ -562,37 +562,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  denonmarantz_h
 
 85b48ce481ace5d5eca0519438faf2eb62b869e036c0b401ccf9d2307067d9f3  denonmarantz_http.control/metrics/prometheus/prometheus.yml
 
-390f1c2017a1e27fce441cab7fc601b23ee7d32e1fc793503b3a70ca954bbd0a  denonmarantz_http.observe/conf/html/remote/access.html
+bebd89ad50f2811a2b56fce438d05dcc073f106553426ae321acd14125ba3630  denonmarantz_http.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  denonmarantz_http.observe/conf/html/remote/activity.json
 
-985453bc4a3e2cc9bfa31ab016a6b95d91e8161d18cad131dc3114203a515ad4  denonmarantz_http.observe/conf/html/remote/cameras.html
+04cf159b3571a9b4ac294dacb1929cfb29c2a4a99ff9262bcd0d247398bbd732  denonmarantz_http.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  denonmarantz_http.observe/conf/html/remote/cameras.json
 
-28bc03952aad40ed5373fbdc87d2c6b92b646c95172484865791409b17b76aaa  denonmarantz_http.observe/conf/html/remote/climate.html
+3e5d34308b8ed8de4d4322befb27a01b751aae4577311e8f1605a69ccececc11  denonmarantz_http.observe/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  denonmarantz_http.observe/conf/html/remote/diagnostics.json
 
-fdfbc64d2c8561fc9db27465d0e7ba63a8f4736633587ddba49fd3250f77395e  denonmarantz_http.observe/conf/html/remote/home.html
+10e6ebb98d490b1325e25d000247c7b6875b259af6ced80fdd40251a0f72f2b5  denonmarantz_http.observe/conf/html/remote/home.html
 
 ccbfc9d77523b139063dacdcf7c187786cd0514bf4d14bfad2a19977f23203cb  denonmarantz_http.observe/conf/html/remote/house.js
 
-ce892aad8412cd374258f8bfc9f3cda6f1bf94496523fff9fc2315f908b19440  denonmarantz_http.observe/conf/html/remote/index.html
+9e032173b5e39c43e7f789ffd2d1a5c601932165a37f9cf014f58489b3ff3fa6  denonmarantz_http.observe/conf/html/remote/index.html
 
-831045639391e95348959097ae21e826aa2c2dd283262ca054e9268bb5bb7f07  denonmarantz_http.observe/conf/html/remote/pair.html
+6a655ccc6b7529b7252ef525aa01d5b79a5787ccf1cbb4d5a00268729aa777be  denonmarantz_http.observe/conf/html/remote/pair.html
 
-023ec310ba4fc0e45fb087a9b7e3aea198fbdc58296e9b4714b009619bfc1469  denonmarantz_http.observe/conf/html/remote/security.html
+52331bca2618a9076e00f863544543921e5cd5308ea707b2b39ff1deb211b1c9  denonmarantz_http.observe/conf/html/remote/security.html
 
-9454f96c059db03db499b561f7ca95c9d1154cd01d5b8b49c338a81a61958b44  denonmarantz_http.observe/conf/html/remote/settings.html
+6bc1b5664bfc16d1c0f0a1ce4f4f8dec49d34dbf44bb60205710d237f3d40099  denonmarantz_http.observe/conf/html/remote/settings.html
 
-f143413434ed1180dc580ba83df8c4886221faef79217a704df939243d68054e  denonmarantz_http.observe/conf/html/remote/system.html
+1d1e950224ee878ed901b411344348923a9c45c6a490e3793ece60b30a1ca14d  denonmarantz_http.observe/conf/html/remote/system.html
 
-cf7e640b39d2ee6c905d03975035b77c3ffbfa36df3864a80aaf53d0a1ed6dc0  denonmarantz_http.observe/conf/html/remote/topology.html
+07ab97569a940fa77fc04d50c253b3e2c5b6636d5851151e9786c92c68c6b58b  denonmarantz_http.observe/conf/html/remote/topology.html
 
 b55f7b6f47a6561450c56fecd57befdb6825b1cac29fd822e20c6d2899d21bd2  denonmarantz_http.observe/conf/html/remote/topology.json
 
-c44997052002f41703e386e32c5b267ced19285016409876c95d90f2e6f09512  denonmarantz_http.observe/conf/html/remote/users.html
+bd578b17d493e8265f4b596f648d73c5478a9a4ea15c5c6410e811210c34d3b9  denonmarantz_http.observe/conf/html/remote/users.html
 
 04da13b6f6a05106bec1e66e38cf68173f71d098e3fed02857dd2b4117f3a488  denonmarantz_http.observe/conf/services/addons.cfg
 
@@ -620,37 +620,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  denonmarantz_h
 
 85b48ce481ace5d5eca0519438faf2eb62b869e036c0b401ccf9d2307067d9f3  denonmarantz_http.observe/metrics/prometheus/prometheus.yml
 
-fca87ccc1e9b30dbd56e4b6e427865379ebc47b79df99bb24d8ba1a6ae861c67  drhdmi_http.observe/conf/html/remote/access.html
+79775b291edf2950603e6ac7c6f10478fb3f80a6d75e264ba66fddfa1ac4f5e3  drhdmi_http.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  drhdmi_http.observe/conf/html/remote/activity.json
 
-e23907f0cfa1a9ab18723e04645488eb7a2f8b2034f386666cb6890436e03486  drhdmi_http.observe/conf/html/remote/cameras.html
+a4b98fc3f69c52d869fffe7801d443775fb123b90c0b23aeb2c54c7477ea63db  drhdmi_http.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  drhdmi_http.observe/conf/html/remote/cameras.json
 
-dc38609d3e653d2d4635c4e0892887057a28843bd422a7886450e502d4010466  drhdmi_http.observe/conf/html/remote/climate.html
+46cbbe1a9c094bcedac89a84537552521241839a423c4e36bebec647fbaf71f5  drhdmi_http.observe/conf/html/remote/climate.html
 
 902571591d6c6987b7581fc71eb7ab3af9150ed6a489cb7e6462d091f27bc891  drhdmi_http.observe/conf/html/remote/diagnostics.json
 
-0ed98b6cf196e7d94b5d6c59d35012a6a2e0a8935ebf62242a046d56d684fd83  drhdmi_http.observe/conf/html/remote/home.html
+4bdef05ea222e4ddd5c18a73f8fe11f57977701aabd610635f5b3f7198d7aa66  drhdmi_http.observe/conf/html/remote/home.html
 
 d3e4ba56ff76772c87275df3fa8d778068a98a7b6ff8c928d6978ea111f60d12  drhdmi_http.observe/conf/html/remote/house.js
 
-90f8b5c1aca62ce3b85efe501addad79b9d240dd51f4c17fdca09065ac6a970a  drhdmi_http.observe/conf/html/remote/index.html
+09918413a8864144840ec0a61d4887bd73f63401eb069c48c758f75d6677feee  drhdmi_http.observe/conf/html/remote/index.html
 
-a9e35f7519b3727917b192701c95e945788895a74c7c3989cbbf04c10408720f  drhdmi_http.observe/conf/html/remote/pair.html
+bee54d4a42a69c597f2bdc7f0e01e6f68b74aa65061b9609dc45d7e12babc525  drhdmi_http.observe/conf/html/remote/pair.html
 
-3b8b875039bd96eb643b0b90c9b2a1e69756e5f4ff17cb075310b6512dfeab57  drhdmi_http.observe/conf/html/remote/security.html
+88b06417d3a1ec1ee3c1e0d19d326f1040f038f8527840067950af94af28dbb2  drhdmi_http.observe/conf/html/remote/security.html
 
-c56fd6f6327249baa7e6a6e69c929a24a3e662acfa1b096d8c565106054c7f64  drhdmi_http.observe/conf/html/remote/settings.html
+b64532644b2e35e2243bdfd772b44ca5072e1ccdb05c66737d9ab0d2933b5b94  drhdmi_http.observe/conf/html/remote/settings.html
 
-f4cfeb50d641feaf3d06db2b7929c3abd9ceba14a5b7282d903631a1e6cbc1ec  drhdmi_http.observe/conf/html/remote/system.html
+8f22e120c6d3142e5b15387588d2cfd271543f8b2ccde720c429378ebbde13ec  drhdmi_http.observe/conf/html/remote/system.html
 
-ad28088434373a3bb5e9cee2ae1eee3bd58a688679070b097d37cead3f17876d  drhdmi_http.observe/conf/html/remote/topology.html
+d022f2892bcb3d6ee03d32918b954313e28237c8fed1b6406015a3b0553d93b1  drhdmi_http.observe/conf/html/remote/topology.html
 
 bc88d02f314117c8ca6f30bafeb92c199acc2d3266cb424ffeb8c8bb68af5b53  drhdmi_http.observe/conf/html/remote/topology.json
 
-8acfd45fe0e1e7a22b9b6e5279e3cf369a39d0aadbd41bbc428e7ded41421429  drhdmi_http.observe/conf/html/remote/users.html
+2c4b07d6ea3f3d45b0f1d4582a2702e2aef98a61cac36a4715f1c5342123482c  drhdmi_http.observe/conf/html/remote/users.html
 
 afb1dfe9e85ec618efdd859ec41282502a360eea62106e8bfae29a132e9ad7ae  drhdmi_http.observe/conf/services/addons.cfg
 
@@ -696,37 +696,37 @@ ec0910ced11385841296993bae6c2aec937301537100069eb2e63915b637e3be  example/conf/a
 
 855a9b15f36ce3bcbfb8963775dc01531c75c2713738a4031e32c69b5a662c39  example/conf/automation/js/thermite_routing_io_example_matrix.js
 
-a4b21459014616a24594069de788dab7b410063e88e60b71b10d7b6e6e17500c  example/conf/html/remote/access.html
+b427788b2fd37d35ad2869f452a462a9a2d9f0f87aee4e8442dddb1585c30ba2  example/conf/html/remote/access.html
 
 4d5da283615fbfec9b62d0201dbda46812a510cdd5b4a6998b5c0337d8a51809  example/conf/html/remote/activity.json
 
-6a102c88aac71db22bb95b8aebde451ed2916afa1c721b5d41524d4fc0fe0a71  example/conf/html/remote/cameras.html
+3f4264100b9334435fbdc1f445314d29cc1bc23cc158821a1596edccef20ac36  example/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  example/conf/html/remote/cameras.json
 
-9e3f119907a8614b6560860675692a9949df0dfd9745200236e789631744e6ac  example/conf/html/remote/climate.html
+ca1f1531012b3550abc6a16199c4e3ef45d4400946832f4007f3671d0ce92afd  example/conf/html/remote/climate.html
 
 86c5455f736b9f75c218f1cb98be25e3f046099631dcc557ce94898f7854b335  example/conf/html/remote/diagnostics.json
 
-16fae93c2218f78fc6b233fab01bb040b5d45d7aae46722d50781144e21c88ac  example/conf/html/remote/home.html
+60bfdfc1479d8356cc23f7d9fa3382c29b7fac787039dbc9a59ac6b089ceac80  example/conf/html/remote/home.html
 
 7598f5c1b8ec87ddb2707704eb7e710bc68b30e3aaba6f50a00a24a0769bc62b  example/conf/html/remote/house.js
 
-d6893e76d4608019b21e681468f333ae126fcb9a68307649264d58fb2a087bcf  example/conf/html/remote/index.html
+50a5b25ea05b84d81c709fce961d7931d0a689352451e67dc7091dc99722179a  example/conf/html/remote/index.html
 
-71511555968140454767f3f20b57a8bd7b9c64e7b6558858072507dd312631c8  example/conf/html/remote/pair.html
+2db2efafa636ad0bd3246b448ab8cc8c3a1d02a4130680f2934e476172b49a1b  example/conf/html/remote/pair.html
 
-2a4098c30561841e0b9b0950f9db72aca1072f506ae0c23b4c6d9ec2283585d9  example/conf/html/remote/security.html
+15baeb391938c6dd8a6080b164c0b592745c4c8ff9f51d3884e475ee24ccfd43  example/conf/html/remote/security.html
 
-974e798d5957efe198d2d60ba91c706994fac5cb891ecb37eba13481436b679d  example/conf/html/remote/settings.html
+5603793f9bc024defe390419d80f370209586e52adfdea72abd143a80370133b  example/conf/html/remote/settings.html
 
-73e3859d32c1d74c01ec4b41b91b954b903c90e13d60678c2fde76ddfec468c1  example/conf/html/remote/system.html
+d0117960f166b1969b6d026bd0790cdcf0c27befaad58b71664e12676b969af9  example/conf/html/remote/system.html
 
-b2dd9a8e17393809424eb514b5c5dad04a9b75fdbfe2dc6797dac4e8f12ea350  example/conf/html/remote/topology.html
+718a25e34cf960cf83849b90673ce327adb2d2bea4dcac5bf3ede986f482336c  example/conf/html/remote/topology.html
 
 060d14f385353f948af51101c607294670dc23adc480e80a2312e289640eb124  example/conf/html/remote/topology.json
 
-dda05c65d36bf920e9d1172adda88bfd2ce083b86b4b46c33ac17190ede30c8a  example/conf/html/remote/users.html
+521e9a103fbcf7a7ab55a86abeff824021ad32113b2179108faa592adf365987  example/conf/html/remote/users.html
 
 91b8a8fa2746d28f50c0d4918dffb5d0a35c7b3414c165213d4cf0e8a3c2830b  example/conf/services/addons.cfg
 
@@ -782,37 +782,37 @@ dd50d4cbe5258e54ae403ab619829cf6c975d1bcc5b85d045198af607d3a4ab6  heos.control/c
 
 8e6ee5056286fcf7a2e3b864382d993818543200e25343902e1ba10451a76c4f  heos.control/conf/automation/js/reboots.js
 
-5eb5f801f38b7a079e3e6a825a772324cf0474e6062493839b3555241849125d  heos.control/conf/html/remote/access.html
+41a5b062e26a1958274b06dd2ddd0638cdee704b8ce36450e33ffb1035880242  heos.control/conf/html/remote/access.html
 
 bc146679f21fd40013c7f65c6b4b70e5c615ff0b242e9d85f5b0aa20789544bf  heos.control/conf/html/remote/activity.json
 
-86590861ec369d1d92a12bb5b23f321cde180ca8c11c1a4f56231cfad36e0e20  heos.control/conf/html/remote/cameras.html
+ee964e31cf1d2b383d0984d720e273e59c89640ab58453d3d5c999b4b445f160  heos.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  heos.control/conf/html/remote/cameras.json
 
-eb62cb2252eba81fc4e387f588a87d43d3804e7760f5a1ae4f60f008214e8a44  heos.control/conf/html/remote/climate.html
+89dacc7a26f7b54daa245aa9ae457ca6e16cf6c2684b7d0ead1315d80dbf0861  heos.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  heos.control/conf/html/remote/diagnostics.json
 
-70a214f61d232a652964f1623e6d32526a3c669dea3748850e6033606eb836fe  heos.control/conf/html/remote/home.html
+b2e0bf878bda231951a59fd774845b06add451470b0b907c35517fd2fc9f5e9a  heos.control/conf/html/remote/home.html
 
 2eca9bdb61b6292971733d1da4624ffd0d968c583f616d852c36feacde5c3f0f  heos.control/conf/html/remote/house.js
 
-c74ed58671672ac90cd553139f5bd05e2ebc630ad68fc2269851722b24046e8a  heos.control/conf/html/remote/index.html
+83b43e595d61e624e2ce7c5f7c4f5ab677bcf1e63a8935d26a20e47155e3626a  heos.control/conf/html/remote/index.html
 
-42b849846c01c43ca9628d7583b7a1ffbd458f88c516388b58ac9b785cf8aaa4  heos.control/conf/html/remote/pair.html
+d40c84f9f4c5bf86348bd42272c260756993d5ee4d97dc0e807ee46bd6cc0424  heos.control/conf/html/remote/pair.html
 
-29358930dcf5f993db9be774de90efc7d3d73ab829b65fcd3cb6f4d63a0fc43e  heos.control/conf/html/remote/security.html
+9b2a1de894d24e36c3ea88d8e1510ddd6e0fcd3a30c3b2f5a82a2b8a3751c3cd  heos.control/conf/html/remote/security.html
 
-d27dcf96b3da99d202259ff8f559e58a8b4dc4b7590a90f8b5f182d0ae149534  heos.control/conf/html/remote/settings.html
+cd5a0043eefb95a2fcf6f77f90faef9eb759c128134f20c27d33012b5c039a39  heos.control/conf/html/remote/settings.html
 
-94c3381d44a1261fd360e9b6a79217970885d45b4fc7a8557475b21bcc7dcf60  heos.control/conf/html/remote/system.html
+de7f8d21ca4ddd3cbfd4cc5243716403471752841d1f6b6339f9237d8b27fe16  heos.control/conf/html/remote/system.html
 
-5566698c85401c8c1b60fc2578e6fad03ddba23061aa032f0a30f8a61a5eacfc  heos.control/conf/html/remote/topology.html
+fb55419133d335e81ec9a7cac662d49c40df7bea7962725fa99e8edbe22741b1  heos.control/conf/html/remote/topology.html
 
 b55f7b6f47a6561450c56fecd57befdb6825b1cac29fd822e20c6d2899d21bd2  heos.control/conf/html/remote/topology.json
 
-e99c32782dabc292e43dc08deef6ac9a008c3602d109604fb05c94bbcf5a3198  heos.control/conf/html/remote/users.html
+71547ac9ff825f2fd481825e9e09bcc4b51dc0047cf44a8f2a50b2b4dd723e89  heos.control/conf/html/remote/users.html
 
 7ecca3b98e4335f219bd75de8343899d710ad1e017154473db2b6401ac5d3c77  heos.control/conf/services/addons.cfg
 
@@ -846,37 +846,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  heos.control/m
 
 85b48ce481ace5d5eca0519438faf2eb62b869e036c0b401ccf9d2307067d9f3  heos.control/metrics/prometheus/prometheus.yml
 
-626488064625c3edda666343d931d60590a93f98f84752e1cc04cdbe884a514f  ir.control/conf/html/remote/access.html
+0210797219ca8ea16ee7f248b01c695a5427a7f3a7ae9697e0f5bf07cb868d92  ir.control/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  ir.control/conf/html/remote/activity.json
 
-83899a3ff699a8fd2bc9a2f8f0b6b31574f4f5db3e065eb0a27b800f43e12433  ir.control/conf/html/remote/cameras.html
+d8698bc7baed197330cec79da463ae23266cd4a93dc35c4f5b33299353a4744b  ir.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  ir.control/conf/html/remote/cameras.json
 
-3043a2a68311749a56912f3b85450acdda0202c53fa5087a9e2a758f3919711b  ir.control/conf/html/remote/climate.html
+805df6ac805dedcd0c859fac7a7559a175fdba2e8b8db93eb64fd2243eb65504  ir.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  ir.control/conf/html/remote/diagnostics.json
 
-f87f53cc5b033513acbe33eb946588ec466cf5cb3086aa95a90fecfbeb7ed4cc  ir.control/conf/html/remote/home.html
+19257c1aab9cae3012a9344f277d537ce694affc81009ab79112d7abd7c46525  ir.control/conf/html/remote/home.html
 
 b13a655263dd7b1a1ba4724ca0f9a038966e4378d7fb0afd267a1a9213d9b4e3  ir.control/conf/html/remote/house.js
 
-eb80e2a747a723c0791d61b49cbed4c983f96429df5b7c8571c1b54933909725  ir.control/conf/html/remote/index.html
+8e9b17a3f2949d2f5fd5116b88b3b32146ac46919bec57d0e0c0eb27bff5e62a  ir.control/conf/html/remote/index.html
 
-ea3a647357cb2234d2d2c06076513c62855ed54294ca4004025190f8f8bc3fbb  ir.control/conf/html/remote/pair.html
+6b1d69442e7e0ae0d07f0a64856dc23c0c49004478ef3eee102d67e96422298e  ir.control/conf/html/remote/pair.html
 
-6d777a13ad843c2ceea3a88b454ede60ab92e889556e464590edcd3e04d2a85b  ir.control/conf/html/remote/security.html
+a5df04aa400a69a578b823f779eb062ea6c25ee53ff61cd8798c90a106c854d4  ir.control/conf/html/remote/security.html
 
-b25e1d67f222a20efa8c4de7666f9b28c755ec61e939703d31185a476f0995a3  ir.control/conf/html/remote/settings.html
+5bc6757307b789a1096ca01fd4594b07ee00b219a5b3fb06340b6f0bbbe3ab55  ir.control/conf/html/remote/settings.html
 
-445ebf9e7c9c419a98973146a92262a32572959e79a45f2e1d908a40b43cdade  ir.control/conf/html/remote/system.html
+89fc4aec0c82d442cb72ee202095ca8bfdc05b718cca3387dbbe990918fa699a  ir.control/conf/html/remote/system.html
 
-99c4602c70ec45e299e3e3b934f87663b62987e758566277f53a2f80a6ca46aa  ir.control/conf/html/remote/topology.html
+95fc45bc376d8b79c501401587106f73a1867509dd91e370ed7f420ad3518227  ir.control/conf/html/remote/topology.html
 
 7b75761c92334314c621770df0b7db26f18985934658c9fa0d2e737bb0bcfa79  ir.control/conf/html/remote/topology.json
 
-30c9b63e543008238bdd9bc85dbf48e39caca09bf9e59f45cd310b36b7761be9  ir.control/conf/html/remote/users.html
+d158f2404ca72791f9859e68cb59e9e6b183a6f25baf6f804a8a03d550df34d4  ir.control/conf/html/remote/users.html
 
 09aa0a4e93a419a59f15006b66181cb91583d6216d39cf70243d76d57d3faf3a  ir.control/conf/services/addons.cfg
 
@@ -904,37 +904,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  ir.control/met
 
 59cb92c6cfa924dc9487915bd0375d6a621d72e29943200a63869c4de31ce866  ir.control/metrics/prometheus/prometheus.yml
 
-c7af5e086988c6ce3d91bf9479c10a59c54e731644f5ce7ebf4370d362524f5a  network_ping.observe/conf/html/remote/access.html
+ef6273f6dfae179f506f7461f501219961a7dd426486d2a61cabe3e737020452  network_ping.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  network_ping.observe/conf/html/remote/activity.json
 
-5562d957753a648762b13ee481878513153cc33d0b1386008cb589f9b6a34a34  network_ping.observe/conf/html/remote/cameras.html
+c2fdd8ea1131bcc19f4637c766d64941d8bb8151f27478cea5f7c369880d19e7  network_ping.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  network_ping.observe/conf/html/remote/cameras.json
 
-cb55215702b75bdbc1bee958ee73975f981e0e93de06dd821a7649cf201c87cf  network_ping.observe/conf/html/remote/climate.html
+57ce5eda2e8b4c66c7bb1ee341fc53f4d1fa94ff62999ef52a8fa1529e9ae490  network_ping.observe/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  network_ping.observe/conf/html/remote/diagnostics.json
 
-c305343e05332763811cf11002e06e120847f2bb2f1283e6fc3b787d4a2cb948  network_ping.observe/conf/html/remote/home.html
+a576e9fe285fc10e0310e228c3265e4aac4db6b17501bffc2f2b7d0bf8de115f  network_ping.observe/conf/html/remote/home.html
 
 0c8a0ac5c4579e7393d49ba8d4e4fab07f6347ac2b766cb2527b2f1044f12abc  network_ping.observe/conf/html/remote/house.js
 
-4f475521de54de67c4ca9cb29d8e8d27a3f85b8c2dfbf104165f498faec2b67e  network_ping.observe/conf/html/remote/index.html
+09f18639541c4c94ad461a7b68629abda05864dd82a660c90dbca40a81c05984  network_ping.observe/conf/html/remote/index.html
 
-ec8a8996c2d592be5f2db3d3b83a649b98946474cb17db3b7b96abc113af27ef  network_ping.observe/conf/html/remote/pair.html
+37f33ddc61d6cfa6bab65ba9e804d9250641d79f14d0848de441b6ef291c7385  network_ping.observe/conf/html/remote/pair.html
 
-044bf196c3b23c1127e6ceeb33b98015ffb6a1e5178ed1d9cc955c1f5bd511f9  network_ping.observe/conf/html/remote/security.html
+0c46f0b47aa87d44943a9d8979f5faa43b78fcbebb787d6a77aff18b394eed3d  network_ping.observe/conf/html/remote/security.html
 
-13d4ff5c08bb6853b95201fbe1c8fd4dc0768b39320de930861cc7346a81d6e8  network_ping.observe/conf/html/remote/settings.html
+0bfc3211daf818fe4a7e715c4b910c0951ab206981e4b65526ed837bc855e982  network_ping.observe/conf/html/remote/settings.html
 
-033f11f46638003896f8c8cad869c96cf83c07ac01bea2712bf3a65c782539b7  network_ping.observe/conf/html/remote/system.html
+8920552873c4773020ff59c6ca5d5051c404beb93632bc06669b66429f780b18  network_ping.observe/conf/html/remote/system.html
 
-fa473d81cabd8e3b43d51828a41f95956c974ad4b39584456faa6be52547e2c5  network_ping.observe/conf/html/remote/topology.html
+c52181b8e6ee65f6c81bd1ef283bcfb1bf02b12e2acc2801129f01fb5d4b19f9  network_ping.observe/conf/html/remote/topology.html
 
 ddbebd68686f23370e61b6c778cc3d1fbf582385cf0a045b666b3b0f3cbe5f5e  network_ping.observe/conf/html/remote/topology.json
 
-5759064c67aeba91567f074a71d7f5a53a0b43cf2792edfa41d251d42cf0b05e  network_ping.observe/conf/html/remote/users.html
+f20c986c4c3578d7812028f7d43e0b8c3b8dc294e179fafc118d03a0800b8aa3  network_ping.observe/conf/html/remote/users.html
 
 6e8d179ddc5380a67fbce09a08ecf635c8be3b238e3b222358a6c4f46d1565a6  network_ping.observe/conf/services/addons.cfg
 
@@ -964,37 +964,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  network_ping.o
 
 a063d3fb281761515d8ee43443aab39df0e65583efb96f21f3ae5c6c1678fa2a  nuheat_http.control/conf/automation/js/nuheat_http_den_device.js
 
-25390d3e6fd751f009d5616d2649d6cc71dc2c88bad5d6cb1499413799a7d051  nuheat_http.control/conf/html/remote/access.html
+427fef76c34576a6efca0db4c33cc4113ab25bea81f892078cef0a9292d54def  nuheat_http.control/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  nuheat_http.control/conf/html/remote/activity.json
 
-080d760d6db6b25036cb37a7eebcb6be026d7f64308baa4a63de161afb5de403  nuheat_http.control/conf/html/remote/cameras.html
+0260129b6bc310b8ab9f33a1112e5f4cef469a474e4a38cb31ee733bbc15609e  nuheat_http.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  nuheat_http.control/conf/html/remote/cameras.json
 
-488d2662d6c71f7af2bbc6dbbb107901bdfc17ea267759d15112848617de1d8a  nuheat_http.control/conf/html/remote/climate.html
+379259b6e4297aeabcb139933167f4a19c728971bdf9f5a82cf3cfe568ed3846  nuheat_http.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  nuheat_http.control/conf/html/remote/diagnostics.json
 
-a61f2cd93806917197bdb03fde9ddb6640b2dc01873bae731fecc166582dbc34  nuheat_http.control/conf/html/remote/home.html
+2d77ff7cb12162c478bf58201b544eedc33370dda8af597557040c07e935eecf  nuheat_http.control/conf/html/remote/home.html
 
 0c5e5cfd4c79291548e250a17be0e719f3e75171591f8ff68a71a72e75a5ac63  nuheat_http.control/conf/html/remote/house.js
 
-0ca4354d033c9cede9b871ef27f9b0fe7c63d3e81c838766dceff8eb663c92ce  nuheat_http.control/conf/html/remote/index.html
+8a7a3ff1902dfbe660f054b662ff82707365ccf02b31cc94c6dbbc2befe1bff7  nuheat_http.control/conf/html/remote/index.html
 
-a99d26a585c803a0bf8dfe1ce0a0476fef296e8fe42196360ad57c6a11e6fc05  nuheat_http.control/conf/html/remote/pair.html
+f67373cf8a37c3188c496256c72d1b202195ca4155bf11e8e78bce0a51835eff  nuheat_http.control/conf/html/remote/pair.html
 
-9048b685baef9ba367f0a4b3a9b9322ab8775ddbf2da0a98e7c0edb6b9f122ad  nuheat_http.control/conf/html/remote/security.html
+742d7b9078c62baf5eb7282a41e7b6253cadeee30af8298727040b04f21b507c  nuheat_http.control/conf/html/remote/security.html
 
-50a2b567d4fef65d168fee9f2a140be46848b54ddc39bba4de224dcc9dddc4ec  nuheat_http.control/conf/html/remote/settings.html
+f8ead0cebfbdf5dfa44d50a4ac09ec54389bebee4cb7544d7b0da487d3044adc  nuheat_http.control/conf/html/remote/settings.html
 
-16d42b1c83fa6adf64a6a8f2563b4afd919d10fd9a97de239ad38a1ae7aaafbc  nuheat_http.control/conf/html/remote/system.html
+1bf0f0d5bc2bd8eaf24f3719fbda564df2192b628b7bf119d72f15a0a719860c  nuheat_http.control/conf/html/remote/system.html
 
-739d36cfdfc97f796a8d190c3097d874c7a49565bd73ea29431726b573359f48  nuheat_http.control/conf/html/remote/topology.html
+ef04f8bda75864291c29a3691fc3aa221eeb6bbc8d315cd3739184f025eb3240  nuheat_http.control/conf/html/remote/topology.html
 
 83de6d4c0d23f9354dde72683e538be8bddeb877bd5d971816bf58516533f85a  nuheat_http.control/conf/html/remote/topology.json
 
-ad1c7371da07cac428b81a09bccc67900e578995e1e19f7d964f8eb085ba670a  nuheat_http.control/conf/html/remote/users.html
+2116aa98ef06725a8a6955570b212d09b86c0f7076302643355ea5ee5e69d79d  nuheat_http.control/conf/html/remote/users.html
 
 0ca1355abfa1edd909c0a91433b68acec71170ffa89c109359b427226e22fea2  nuheat_http.control/conf/services/addons.cfg
 
@@ -1032,37 +1032,37 @@ fd7717fd907cabd9b2b4e2942d114ad79c9501e0b7ac68fca3d9ca8fbf7dc2bb  nuheat_http.co
 
 65a6311da1a77616e52b64ae1b1a38f18d26c418ff69c6e2e7701c49a1a09662  pyatv_http.control/conf/automation/js/pyatv_http_den_device.js
 
-41bfa7c7ba099cf2bb4343f7dd009c4b3d5ea8b6f90d52b6464784547067d83d  pyatv_http.control/conf/html/remote/access.html
+a01e7e24a71424b813691c41781b292f2aacf04d4aad25db50010f7c7571fc3a  pyatv_http.control/conf/html/remote/access.html
 
 d0e78c1ab175b33f1612d4a0ab6474b1095c76bff3a82d881130ff12ab93098c  pyatv_http.control/conf/html/remote/activity.json
 
-422c9447c894843a4c2157d2ece0e0625cf93dddeb30f7f9205739db7f4dfb07  pyatv_http.control/conf/html/remote/cameras.html
+5781f612e98b99adc62041ddbc624dc1aa68786d59d2b93c44319818e4bec7a5  pyatv_http.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  pyatv_http.control/conf/html/remote/cameras.json
 
-438532f8527fc4e90c662bbf7877258fae6ab0cad6134dbe1f7b9b306cc7ca7e  pyatv_http.control/conf/html/remote/climate.html
+ccf1808f9cac7a9a6a0ba682c38acb54b0bbcb4f5d56209ebeae55c09a41dfc8  pyatv_http.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  pyatv_http.control/conf/html/remote/diagnostics.json
 
-af836821cb98dcb2c372c0877f4625d64a84bb92ce076aed8958480d17ebb755  pyatv_http.control/conf/html/remote/home.html
+87d2146ddcef17a9b106b3f1676ca892c07dbea19b9682d8bd8501d703b12e9c  pyatv_http.control/conf/html/remote/home.html
 
 055099f65fbf7b76710523bdc54f14a4f42d1b0f98560d8da1938701e5275f75  pyatv_http.control/conf/html/remote/house.js
 
-8c11f797663f98f43d3003b84890d2c58a3b776e0408d0e1ae119630832dc214  pyatv_http.control/conf/html/remote/index.html
+885d6a48fbbdc86072761131423361b43a6626973cd77eddb32e275a611a9669  pyatv_http.control/conf/html/remote/index.html
 
-92e6892139e226660b02e4fc5391c3a6003f4c0256cfd5bad4f066de82a4325a  pyatv_http.control/conf/html/remote/pair.html
+711b33163acf050c9880af06e7010be7ca6ad22932c23b3936ab4c3184491b23  pyatv_http.control/conf/html/remote/pair.html
 
-7201d89887f13cc9d5944a37f3e8ab0bce1b943e5e9a75f0a15f7747f323908d  pyatv_http.control/conf/html/remote/security.html
+f1ace23bc6d1dc045a7036a095c6cdf4f2d9b3c3c4ac54c346acc32fee96d620  pyatv_http.control/conf/html/remote/security.html
 
-3b8f3ec491cbdfb8647f7983c34661f3bad45193773a3a8d4794caf561e6acbc  pyatv_http.control/conf/html/remote/settings.html
+7f83c92c1a8e72749cd085b718e61d7dc6db970a332426c08d827d6ac5cf2b26  pyatv_http.control/conf/html/remote/settings.html
 
-2ebbff4fcf0e1bb5545a343daa3dd63c150305a843f12f6a7fe07adc0b0fe098  pyatv_http.control/conf/html/remote/system.html
+e1096c004acc7cb09596a4065862a39309d283c040016a2724c6224321723e65  pyatv_http.control/conf/html/remote/system.html
 
-9a8a3cba0cbc21dc9a7cb368a882ddaa64a93d714a98e06295a168690006dcd2  pyatv_http.control/conf/html/remote/topology.html
+da5ab510f80bb57bea092170c478dd1d5d35a63bf3b00ff59c090ed5f4117355  pyatv_http.control/conf/html/remote/topology.html
 
 360dd28a98f42e5ecceda5bc2ceb450101a43812e401c690e008a888e1c1a499  pyatv_http.control/conf/html/remote/topology.json
 
-615a0e7c5d66da3b1bf027c73cd05fd9bbc9ee8a5a04371e1dcf1713d57e91cc  pyatv_http.control/conf/html/remote/users.html
+55aa3a52e56a897cf093e43151ef3995ec1cab42f33e8656fc3693a696852141  pyatv_http.control/conf/html/remote/users.html
 
 fbf90287ef5ebc4c37f68906d4a2c0c9fc2ceaa57b3e1cafba9cd79334f8a0c1  pyatv_http.control/conf/services/addons.cfg
 
@@ -1124,37 +1124,37 @@ cb7a5ca3e703a8c76c74c23e91cd7109f0651b8c36a418a705a5d51d8d4d33c0  routed/conf/au
 
 47620743749f687bcc74ea5cbef0acf10cd470d98a444407bf582d912614d0ff  routed/conf/automation/js/vrroom_telnet_example_switch.js
 
-aa2ea414e4a378fe493dac1907ad79c7947cec1644d8d29810106dd7b4c81dc8  routed/conf/html/remote/access.html
+937a944a3cb183a0f3a6a8daf1cbbb9f4a4d4252abdba9ecd7ebeed75bc7664e  routed/conf/html/remote/access.html
 
 610bd52c35823b3cf023e197920e683068feb5643bc8687b687bf9e5fe6c6905  routed/conf/html/remote/activity.json
 
-68d9f3af9627853de8e56afe02d001a16538085555901b85930460cef658e271  routed/conf/html/remote/cameras.html
+fed78b997f3401a940a10993fedbe84e729577c218949e39d2d6493ac6011b7b  routed/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  routed/conf/html/remote/cameras.json
 
-6bd9d96a019d720c0af29cac4c56d6283fe22d47bd136ee19a30af8eb6bfa76c  routed/conf/html/remote/climate.html
+863546398fff91315153bbc634aee13953f67d0745f7ca1610adae982a544a0d  routed/conf/html/remote/climate.html
 
 b4122c9c2c29143e90961431ddc30b41f10be114f220932bb9dfb1bb46555339  routed/conf/html/remote/diagnostics.json
 
-efc0fb412338c4357d42b1d9351f5d0eec96373d12ccf570fced2bef8045a780  routed/conf/html/remote/home.html
+aa12a8ed48f2709bb3081735009a43fac08965e201ac0594770883e0d8894457  routed/conf/html/remote/home.html
 
 214ef24d9cf1edb5ef7923e3e3473c370b51db45bbc84597dec5867b5ffe75f4  routed/conf/html/remote/house.js
 
-84014e4f210e7c793b7bfcc96fda265bb2f2aadb8d87b4fcd39b8e1ba5ac1342  routed/conf/html/remote/index.html
+92061090975d5824aa6f3d8abb75c3d8f4cfbdc1ee6fbdb73ee248567c44de90  routed/conf/html/remote/index.html
 
-e1239e378987fdf72e0bfb79fa178031b48988fd38dce00899c4dea75bfa4919  routed/conf/html/remote/pair.html
+c1361e43d6feabd27e7517e82d7561c0c6d8656d837e5fd4abb44d8597621600  routed/conf/html/remote/pair.html
 
-999ed45dfa1f7ad4fecaf8ffa08e5adf6bc3a5d36f54eadd2fa7e9f200ab45a8  routed/conf/html/remote/security.html
+81498335013582dddd29c3173fe464c020d4df351275955bb8a65eade108297a  routed/conf/html/remote/security.html
 
-ee9372729b2b5c05fec0eda439dc9067b703b5a54a9f21edb96bec65e490098e  routed/conf/html/remote/settings.html
+13e38097a263795364eb13c6b4f699436c6b35af6381af1cc200da05caa3ad55  routed/conf/html/remote/settings.html
 
-16fd266e1512807830d76f895eeffd53acac307f920d01a5a642797af9e698f8  routed/conf/html/remote/system.html
+d4ac648abd24562bf1e0024555cacc643f9f77caa6ed0283a628847a011184aa  routed/conf/html/remote/system.html
 
-4a3c3330f019a5710b8f6e62a113217daed6c5e5d6012e879a93604b0ce5b478  routed/conf/html/remote/topology.html
+a0212f6e8357c5d0ba0178a73d41b2fafa65636456b21432993ca271f7c67641  routed/conf/html/remote/topology.html
 
 5b1fbaa02732c50715fdd3ed7f92580c36b023815401a1818a61433f387fd417  routed/conf/html/remote/topology.json
 
-e80892d55fbc2d630d816e3c50f738a4f9f0b27c149fc33e5a63c4ba28db42cb  routed/conf/html/remote/users.html
+bf292b9ccce1a4cf196a9b696979976c220d9c8db4a83235a0c683ee99170d8d  routed/conf/html/remote/users.html
 
 6b36e4c1b80c597aae62203f1dcea9c3745dac25d63f8a86b426b87482e72a79  routed/conf/services/addons.cfg
 
@@ -1230,37 +1230,37 @@ d15ff4513c7ad9793c3ec4a804803bd178cb4529eccaed98b14fed4707d25634  routed/metrics
 
 b54f14b7b66d98c7ecfdebc1f42386aeaadc95b91735eced8a17762808dc9341  sonos.control/conf/automation/js/sonos_control.js
 
-22a22c5c9b1a36fecbd66c9a61d080c7870991aeb78b8fd505f4cbb38bcebc65  sonos.control/conf/html/remote/access.html
+effc0195b94ee1ebd084a1e6efc732555e2c604a005fadd33feb36981527fa65  sonos.control/conf/html/remote/access.html
 
 c19ff419c1b5ffed1c8f1894d75f6edd243f64f7afd7f42b1df25383cde23572  sonos.control/conf/html/remote/activity.json
 
-4dea989edbb3f61613b0798aff1f131f4830886d133fd66c05ad69448f1488a2  sonos.control/conf/html/remote/cameras.html
+295b395c47e383277d67dcf9bb042a1e756737eae1587afa68834c563d62c23e  sonos.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  sonos.control/conf/html/remote/cameras.json
 
-7b0fa901208594114d03ad5ca54db90e5462a391d67666a447c84d7deec74f7b  sonos.control/conf/html/remote/climate.html
+23d1ee011620f8884f40fee623a3e5a660b08f6041d9a23973044632f0ff89a7  sonos.control/conf/html/remote/climate.html
 
 2bcef3fec00dcfd9cc001ef51677abfd2bce3531ec0615f7cc43a9f9d19ef349  sonos.control/conf/html/remote/diagnostics.json
 
-8c46801549cab9b43ea31c26ada4cd439bc47cda1817d97a295a2de87ee273cb  sonos.control/conf/html/remote/home.html
+2a2d2f55dbefa4baf9f863814567d544d26d9c307fffa11c8dd8919cf51de3e2  sonos.control/conf/html/remote/home.html
 
 2d2f94371fcb5e0a5d226b70c7cdd66a577053c5a494a51f46a2bf70e49202af  sonos.control/conf/html/remote/house.js
 
-debb521f12ee8bdc3475abd5411f8970f3022ef43793bdf1d81049a1ca2f60dc  sonos.control/conf/html/remote/index.html
+4276111c3325e0b5d55fa8dc5bef25af408725f05114b189b79e3c16aafdc665  sonos.control/conf/html/remote/index.html
 
-9b18c11d4736a986d00b49fe68b14b854e26e755c0c946957d64df913b78d76f  sonos.control/conf/html/remote/pair.html
+bc2c27028f5b292995c65f150be144de505145d27fc3f9a1670edb9ad8ce06e7  sonos.control/conf/html/remote/pair.html
 
-dd6f98f5b2ab6d08947ba031c6be65b7449fe0d5b7f6a0a5f916f040ff8ea67d  sonos.control/conf/html/remote/security.html
+30b3e064589e2cd2a093174bd8377e79de86e7f098942320831e8cb584491694  sonos.control/conf/html/remote/security.html
 
-160e8026a943c32c1396bf17a6ec467da8ff96055ba690921bf629c54cb63c88  sonos.control/conf/html/remote/settings.html
+a61d89de9e91e60b95deaa6246aad3d1ba909ff406e9b84f012169f1ba7f61d2  sonos.control/conf/html/remote/settings.html
 
-f8a84dd868aa91638c876620269d37b544dae279110dd1cb3799a103e79322af  sonos.control/conf/html/remote/system.html
+23948bd8e7541077ce73c8ee0cf7347b8793c77762d2daab8c1c6c66edd89075  sonos.control/conf/html/remote/system.html
 
-b9fa746d094f21f15794c2a6f2f481bf70e529af477fd094a68cd0aed1498eb3  sonos.control/conf/html/remote/topology.html
+2c7295d4d297aa45c1189801de1c232cba34b34e87c4799dfa096d6e232c97ea  sonos.control/conf/html/remote/topology.html
 
 0ab6b8e3fe4a073472a48cdb643b613153e67921015eeed008e57d5f321f7a5c  sonos.control/conf/html/remote/topology.json
 
-e2a1702f6feaac0b24e0a7ca825ac2f21f0a9da9eb5258eed0261c77a97dd00a  sonos.control/conf/html/remote/users.html
+e4d39be70a2c7d486beaaa4598b793ac93caa3ab115a237c3a0a7137dd50eef8  sonos.control/conf/html/remote/users.html
 
 6045f6bdf5359ffa9090ba821ae030f34000d78272bf3d3cba8b210b3f803352  sonos.control/conf/services/addons.cfg
 
@@ -1294,37 +1294,37 @@ d60080512f7575e769f558066ad9feda4d2412ae081508a5403dc8d6bb57a49e  sonos.control/
 
 5e224febf6db7ea4284ffe423a1a8d1cb3e43add0fd515645424aa6e848e1171  sonos.observe/conf/automation/js/playing.js
 
-9251709ac6346df6aa538840880d50b5cda4a0d05b731e19bab8214a94c5d121  sonos.observe/conf/html/remote/access.html
+3f0f46362a97ae135151ef73cdd34c79538caafe91f8185d7ff4d6d4794575dc  sonos.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  sonos.observe/conf/html/remote/activity.json
 
-495d685c94a2a4c802509e5cb5ea5b66a084cca6c4c4e60674a511b06601fa26  sonos.observe/conf/html/remote/cameras.html
+98d11befe1c6fd92d40ad9d33e4704d29d5da8b855fd7d16530099bd02e2116a  sonos.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  sonos.observe/conf/html/remote/cameras.json
 
-f0dc2fbfcbec670a24c559c884525c192f689686c84307f4529750e4b2637655  sonos.observe/conf/html/remote/climate.html
+cb3461466d7aea35ecb031fb0d6dfd83dca0b4ae51f9ac93f402730bdf0339f4  sonos.observe/conf/html/remote/climate.html
 
 2bcef3fec00dcfd9cc001ef51677abfd2bce3531ec0615f7cc43a9f9d19ef349  sonos.observe/conf/html/remote/diagnostics.json
 
-f2c37890f4fb52b782f9c6800ab64390280cd0e23a2867045838e8b496536dc2  sonos.observe/conf/html/remote/home.html
+9d6075032ead4f792939b37b53ebf2359912e1e5e993c331281a24f7758700e7  sonos.observe/conf/html/remote/home.html
 
 69c139e63a500cbadce56075f445959dd392ed09a41b080eb7e586c94e748fb7  sonos.observe/conf/html/remote/house.js
 
-855e97f8ac4dc1afc821118a83a8f69dc1d9db4bcc461d420d809d62db83d5c8  sonos.observe/conf/html/remote/index.html
+9380d8b3836420e4657ddd1354f3150d31cdde4d64f7cbc6bf3e45363f41c9fc  sonos.observe/conf/html/remote/index.html
 
-39a634bd2c0a7e96e5473bf6e52489c66e00d7cab0168f04c11d473e8d06c9a1  sonos.observe/conf/html/remote/pair.html
+1cb71744aadd1f2b6b61fb81cf4a51672d6bda709e259f64d8fa458a06371d33  sonos.observe/conf/html/remote/pair.html
 
-9f571e676f9303cda083ac2486871d7e7c188a180f081f9c1eeba9af6f72c888  sonos.observe/conf/html/remote/security.html
+f3c77d6e9da4d5bfc13b7e698d655fd7fb41c8bd539124197ef1f86c40085bc7  sonos.observe/conf/html/remote/security.html
 
-679b4a9a8004894d638fcd449df18d8ee0336ec9cca2c70c782f0992adc8b07a  sonos.observe/conf/html/remote/settings.html
+cdf8793f3faf7fad8ae5afa687c6d4b38aee3d9f3a892c55f0040142bc823331  sonos.observe/conf/html/remote/settings.html
 
-43d0c400634258cef3ec6a4b52540a7c484ffa1b1d5c60ca3f48b68d332b88d6  sonos.observe/conf/html/remote/system.html
+d4c66b77a28439eedba4526bb4c3d10a7a74fe94339c6a6d8e9d672ba2cf3b6e  sonos.observe/conf/html/remote/system.html
 
-69f7ed6abc8659b3750db474f6b30fbf766c55306347002d97771d896765a60d  sonos.observe/conf/html/remote/topology.html
+181cc6e79cd4bd15c76ededff191ac1e178e3047ddbf2b9579ab921a2113659d  sonos.observe/conf/html/remote/topology.html
 
 0ab6b8e3fe4a073472a48cdb643b613153e67921015eeed008e57d5f321f7a5c  sonos.observe/conf/html/remote/topology.json
 
-5080400cc8a002c7477ec46e47330514e5838e9ca0a73f92b1153bf0c4d22ee8  sonos.observe/conf/html/remote/users.html
+d301d1833330bc0f893e27f46875134d49bed159c0f1e451dc79e8ad6a3eca06  sonos.observe/conf/html/remote/users.html
 
 2486d50c8b65890c24b7eabe1dbc5459fdbb64af0ef4b44c000aad010b94dece  sonos.observe/conf/services/addons.cfg
 
@@ -1360,37 +1360,37 @@ d60080512f7575e769f558066ad9feda4d2412ae081508a5403dc8d6bb57a49e  sonos.observe/
 
 ab379ed31e3e4df909befad9504225e14ecab5efd42285bc12637e36d112a38c  sony_adcp.control/conf/automation/js/sony_adcp_den_device.js
 
-3dbd041f9e669898570156c17a95888ec5c630957bd85ee057307daa048fdd05  sony_adcp.control/conf/html/remote/access.html
+7de544a0bb2a8dff90459db0fbcdda36ae5f46bee4a2867168063367fa332698  sony_adcp.control/conf/html/remote/access.html
 
 cdaa8af9e54cb350cfa4f36d04912f75e3c6e687104b01e7684b604d1807cc96  sony_adcp.control/conf/html/remote/activity.json
 
-590608e531722e1d1b050468cc2b95193b4e0843ef05b5fd7eddbc688dacd80d  sony_adcp.control/conf/html/remote/cameras.html
+a865d8943bdba6780d5ac4c0ae1e62f8c16a355e37cfd8c2edac91469d66d893  sony_adcp.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  sony_adcp.control/conf/html/remote/cameras.json
 
-7e82c55a299cc4d6bb543b58c044faa2511c0d92e0a540ee9ee586e0a3186631  sony_adcp.control/conf/html/remote/climate.html
+b04135404534791730c8e53962be7b876cce5e03106f5b0ca16e33416f289a23  sony_adcp.control/conf/html/remote/climate.html
 
 e48e5f0bc06d45f237a3d69e3ce3fc147438f2d491817f0031483e8ab3c8ea90  sony_adcp.control/conf/html/remote/diagnostics.json
 
-d3b22ba52722bb06554c5dd536dd9cf93d45befb3d12a518a1d2453dacf21de4  sony_adcp.control/conf/html/remote/home.html
+0f295c21f8b60e2ef42e35143fbff15898a20a81a18ef92687b18392d0973ac3  sony_adcp.control/conf/html/remote/home.html
 
 5ae7484b80d5e2ad6159b98cf8a95bc9db06b0a820494436dae5e1a431dcfbe4  sony_adcp.control/conf/html/remote/house.js
 
-d0149b002e4c0ae79ed9d020e2fb073f5b95f7152e7df1862573ad55f6fe058e  sony_adcp.control/conf/html/remote/index.html
+fc471de5e0bb547ecb040987f81f13b6ef56a614db27b1fd37e8e611b9802661  sony_adcp.control/conf/html/remote/index.html
 
-aba53c629ec34ba3673ac7eb49b09fbeb41440b2159908a52ab20e8c1eaf7634  sony_adcp.control/conf/html/remote/pair.html
+bbaaee2df115b96b4ab49666ee9d5a22291b5f427833bd7a63c1dcd4a54f5354  sony_adcp.control/conf/html/remote/pair.html
 
-48276be4ec360b640f243290edf30cc84ab1028823779aaea9f889da79663212  sony_adcp.control/conf/html/remote/security.html
+4da712b8eaf9dd505b3b07dd98885df87cf65082cdc0f603b08155dc8dd3cc95  sony_adcp.control/conf/html/remote/security.html
 
-893cf4521daa8d251161574250707653ee0667f97a7d8b52894276911082b585  sony_adcp.control/conf/html/remote/settings.html
+ee4e224c3b77bee06812e5adda01d980919ca134036655dd7a573f9f14f22a6b  sony_adcp.control/conf/html/remote/settings.html
 
-94b4bf5511b6310d404e451c8742799fb7a7b7ed8ec48699fc530e2020e911ea  sony_adcp.control/conf/html/remote/system.html
+e8ba106d0acbbf70ec584076e027995e7e417b48d83be1b0d3e196fe6b8ba85e  sony_adcp.control/conf/html/remote/system.html
 
-0e349c0f41e15fbb502780a8d7854e2f58c9078fbf583c0ea5861dd1d15ad598  sony_adcp.control/conf/html/remote/topology.html
+a9669b3a9e6cffa66d660adf2c5bcdf2aea7a33f3c069ca725225dfed0869010  sony_adcp.control/conf/html/remote/topology.html
 
 614b1d923af0ae8da9d37a76ed4b8fb77a1dfa751dcf7cd8a18bf6ddd210e6c8  sony_adcp.control/conf/html/remote/topology.json
 
-d3a14f64bff09096400d42d072f17786ff1eebaa4757cbe7125f56ca6058994e  sony_adcp.control/conf/html/remote/users.html
+9b28836c707da79bf7fd5e430f0fa124357176526dc485e09c8388dbd1373784  sony_adcp.control/conf/html/remote/users.html
 
 938292655d7be7024680ae77967c0de086b95719c828a9b193af2776c3881b65  sony_adcp.control/conf/services/addons.cfg
 
@@ -1422,37 +1422,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  sony_adcp.cont
 
 1286885f2760bd61670f5940318f74a68336b52fb8e6fc43af54fdef13b433f2  sony_adcp.observe/conf/automation/js/sony_adcp_den_device.js
 
-69d03f459d4f34e12a5a24ef2b9d6d4640ef8eb17a142381aaa1817782ea2118  sony_adcp.observe/conf/html/remote/access.html
+0c6edf0b090e6de661aa98df4778120f9d84aea7aed3ee940ac5421ee0a9570a  sony_adcp.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  sony_adcp.observe/conf/html/remote/activity.json
 
-df821bb18596478c4324b18cc5d9fbfbe021904e4809b3c688e2d1089bf7bdf1  sony_adcp.observe/conf/html/remote/cameras.html
+557fa2c38925d9bddbf442e500193e2ba1513933e35c1ab7165965c81652cc20  sony_adcp.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  sony_adcp.observe/conf/html/remote/cameras.json
 
-03e7941256642e575b6148e161abd1175d23e1518f1fcd2ab4602809f3595267  sony_adcp.observe/conf/html/remote/climate.html
+d974e0c1030a0dccb0897440e07c6843f3fb82ea81f0266d34e6c5d77a53ecc3  sony_adcp.observe/conf/html/remote/climate.html
 
 e48e5f0bc06d45f237a3d69e3ce3fc147438f2d491817f0031483e8ab3c8ea90  sony_adcp.observe/conf/html/remote/diagnostics.json
 
-13e909a5ff55f9bfb34e18adaee724b9c10f8941fa46482227e2de0f62f7984f  sony_adcp.observe/conf/html/remote/home.html
+7742efa5f98c9781dc0d6471a6555d9c319c1972af500f9cba96e29f67a26d28  sony_adcp.observe/conf/html/remote/home.html
 
 b949272d511ea392e4c4c2f44852ee349f42c506652d9467cf6d06ed7d284290  sony_adcp.observe/conf/html/remote/house.js
 
-ba199692c8a71350ebd3e837f98bc6d03732750f93cef8d315ccfd9ec85c3bf3  sony_adcp.observe/conf/html/remote/index.html
+7469bb26b4881cee328e4dd1fada8b089e8088b6d51ee8a8d373d0475ad4a74d  sony_adcp.observe/conf/html/remote/index.html
 
-1754217200f20c03fea88194484e5fb1237344013181dc0382b6ee7b06baf66d  sony_adcp.observe/conf/html/remote/pair.html
+337ef51c7bf40361db3e71dbd3f52b327f2ebff88b2fdf5373024e1739834617  sony_adcp.observe/conf/html/remote/pair.html
 
-e57940edd24a72c6bc02fecd8f7fb75a14cabfca9c08b7cb38d074cb0551df45  sony_adcp.observe/conf/html/remote/security.html
+43500262fac8f2621dc0bfab69cac0196cac50216f6d85855737c2759fdca3aa  sony_adcp.observe/conf/html/remote/security.html
 
-0bc4705cc1bdacd74cbd1a78610392788140246338e05e677c8162f7d644697f  sony_adcp.observe/conf/html/remote/settings.html
+a26c39f37ba15d09495d9998fa732893a8b78039e118eaa420d9d0294c254392  sony_adcp.observe/conf/html/remote/settings.html
 
-86568adb1d70193e3f84224906cbccfdff0e0be3814bb95a49b0654e49132fe9  sony_adcp.observe/conf/html/remote/system.html
+4cb48f5dd1694593f612727b495ca98a34fe79fe1934aee31a252c86211d422b  sony_adcp.observe/conf/html/remote/system.html
 
-facc2ad06316a5cdfd9cfdba2cf45669772f93c15cc3c9f84412c57288d7f59a  sony_adcp.observe/conf/html/remote/topology.html
+c7c15366e3d9f61cd3f9801b99cbf5e73e3065bf184047aa773e1c7a2d5b197d  sony_adcp.observe/conf/html/remote/topology.html
 
 614b1d923af0ae8da9d37a76ed4b8fb77a1dfa751dcf7cd8a18bf6ddd210e6c8  sony_adcp.observe/conf/html/remote/topology.json
 
-705b8756956f5c9aa05d2fe4fb30eaab5d8718ae1e6c4f4d2cb8d5ae1e3dc06d  sony_adcp.observe/conf/html/remote/users.html
+cd46119ca55f247d39a6e1f377526038c0c5659d53db2cb09f3f5d3fbaae4017  sony_adcp.observe/conf/html/remote/users.html
 
 ca3f7ddd932911e1b7ed837e47d14a39c9e391382df086b7fd7b8423c18896d2  sony_adcp.observe/conf/services/addons.cfg
 
@@ -1484,37 +1484,37 @@ e2efe93468fde2adf0779ab0f28bc39502e190de4f7b00c1e4aec550069bb3ea  sony_adcp.obse
 
 ea89b9e13c4bc60d9afd244df5f51decd043d099d1d5cd4d80f3994e0ae16eb1  sony_ip_control.control/conf/automation/js/sony_ip_control_den_device.js
 
-ac690b2c30ee9932158fd3f6fca66fb90460a877e12525ba2f0f3f721dd41c71  sony_ip_control.control/conf/html/remote/access.html
+c2835449fe96b0e8935b9ec28d3551d06ffaf67f7741307c769c66d3f217f749  sony_ip_control.control/conf/html/remote/access.html
 
 b488d809313773253953aec150df4a591f14d112643be0294e221ffdcfc61561  sony_ip_control.control/conf/html/remote/activity.json
 
-822bc03eaea18ee02f874730b5affbbbecd4cde484e9d811528b3fa58c6305b0  sony_ip_control.control/conf/html/remote/cameras.html
+abcf2ee4418c600eafbb1a4c5f413499eba1cebf8dd6d61bb71c794f7b759460  sony_ip_control.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  sony_ip_control.control/conf/html/remote/cameras.json
 
-9ce22eac436cfa7743cc5bbc2dd8631dc5e9dcf6884d02def87282cd674952b9  sony_ip_control.control/conf/html/remote/climate.html
+80d05080c7e120eac459490b5399bb074c3d636d9ed650b19780db1bd8f46467  sony_ip_control.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  sony_ip_control.control/conf/html/remote/diagnostics.json
 
-ee95ea5e2d16db6d13c844148fa355ef859c0e83c5f764ec92dd29278b6efb13  sony_ip_control.control/conf/html/remote/home.html
+6d5fa12d212101d16c88f57e12d6664da02e8e05be14f77053ba62c8b1d1c207  sony_ip_control.control/conf/html/remote/home.html
 
 41e009c68c71cec3a9f534259f2bda84876cba412b38ebe081ced44579730545  sony_ip_control.control/conf/html/remote/house.js
 
-e74421ea7d20c8586cc733b802d6eb78e9d6f530a9fbcf73023c8a826f2e2352  sony_ip_control.control/conf/html/remote/index.html
+7aa12de4f9209f96843d0e0a15ca3b00b82218009b59bb65e63331183632f732  sony_ip_control.control/conf/html/remote/index.html
 
-111191a17c7d0bafc89942a098180ea97456288f78c436d791771aed71e16889  sony_ip_control.control/conf/html/remote/pair.html
+aa25f008da6ab963af342d6ee37954120b07e467f8cbbc03ff29cf47c9efe88e  sony_ip_control.control/conf/html/remote/pair.html
 
-914bbd971ccca2b23cbd4a3bd5744b7611e35faf3284084cbf992bc5122b8523  sony_ip_control.control/conf/html/remote/security.html
+d2e0442a59cb7f34dd683e9281f2bfc7d48277a3104babc7615a78e25df4f067  sony_ip_control.control/conf/html/remote/security.html
 
-263cca735be689962e12f80afe95f0b1bb45181f6edfe896369fcbe2deafc1b6  sony_ip_control.control/conf/html/remote/settings.html
+abcd22e1b34332d1520fc52f0c04dc112ae3b953bc18e7902365067349515ee1  sony_ip_control.control/conf/html/remote/settings.html
 
-24ff5deca0f5f51a82a48149d3e31d2bf66803b902a4616d7ec425ac7622a6e7  sony_ip_control.control/conf/html/remote/system.html
+dd3a75e01ad4881bc83b6357bf2926e3ebe403ba4b7f682aa7ecfb57aeccbd9e  sony_ip_control.control/conf/html/remote/system.html
 
-e73db7cc6094b35ac4dea43bfdab8c6bd0934245babd5ca2093e84112567d1b1  sony_ip_control.control/conf/html/remote/topology.html
+0d7391b78c8033af5272d5d4efda28198896ae0dd2333bc796449554ad0198d2  sony_ip_control.control/conf/html/remote/topology.html
 
 88460c5892080637a2c0f936b18d3dd26c629e1a322e8936c94f754eb5cb5a83  sony_ip_control.control/conf/html/remote/topology.json
 
-0322f52d6ab557b2042ef92ccb28177b61d1470c74a6f0c4aff331ba9292b73d  sony_ip_control.control/conf/html/remote/users.html
+82bb8cd6e043ddd40781aefae359f9e8f73a62a130cb9b384160e49ea988011f  sony_ip_control.control/conf/html/remote/users.html
 
 34c58d8b1fdbf97dedd33b347c0d9d25fd1e0faf9e7e07f8cc33993b6b9382d6  sony_ip_control.control/conf/services/addons.cfg
 
@@ -1546,37 +1546,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  sony_ip_contro
 
 c2fa8bb395f6a187d17f0a657fcdffc3c5ec365a4915b3b347ebb8bcf6f1d64b  sony_ip_control.control/metrics/prometheus/prometheus.yml
 
-95dd217de38b14633e55c8f8fedb64942310e60d6f35f961613b3527076573b6  sony_rest.observe/conf/html/remote/access.html
+3372730abb24bda05f9a321e25ce2af13a8b73ac38909da2d33eeb7c3339c1ad  sony_rest.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  sony_rest.observe/conf/html/remote/activity.json
 
-89e4b00cce8425aec6a68986992f484b92e97d7f54aa459642b596605b03d76f  sony_rest.observe/conf/html/remote/cameras.html
+a82a42bd0c4bc31c5a42ca0bbd64b6599185075c8f8e8b3d073f714f4bf67cae  sony_rest.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  sony_rest.observe/conf/html/remote/cameras.json
 
-c30571667ef220c1f3ce3349abaf99d01f66c544ab845a030e89608bd2edd529  sony_rest.observe/conf/html/remote/climate.html
+abcad04bbf51ce1c0f141a8e3038c39b70e59bb1a6f0859d26de6b26ef6373a5  sony_rest.observe/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  sony_rest.observe/conf/html/remote/diagnostics.json
 
-0ccc7e1782f09d5cbd443d66794d552e49e7637b9895d35791be58369d216ee1  sony_rest.observe/conf/html/remote/home.html
+45f52219fb78fea1f487da81d15c77d490033ce1eb04008e64257650e4ad53b4  sony_rest.observe/conf/html/remote/home.html
 
 f954ade8090bc133e93e020219e38a4c632ec6cdb41a9d0de38290ee14ad574e  sony_rest.observe/conf/html/remote/house.js
 
-a92ff975a4c388c35f04dd3eddd2cd778fd897d6964824f37468f17d9888b800  sony_rest.observe/conf/html/remote/index.html
+fc17e97e1773cc159acd05bf39aea30f956eac416544ab9353aecaf7dfc95701  sony_rest.observe/conf/html/remote/index.html
 
-d86aca7d0a4edddfc3a8188a81b36b0fdb6204adaa5adb22192d5f481453eeb4  sony_rest.observe/conf/html/remote/pair.html
+4c14471bcc586df923081c30b231155bdf0ad8321918bc75daecf1d578b1e710  sony_rest.observe/conf/html/remote/pair.html
 
-91659e9eeb1ad6b1c37fe9e0ff4ef94200d136f93cb4626ba6f7214f1d69e4ef  sony_rest.observe/conf/html/remote/security.html
+c93c6b3aed6283edef1abb15adca023be6bc2804f8a49b6677d7e8ab2422dd03  sony_rest.observe/conf/html/remote/security.html
 
-0565b6e226aebc106a5cb6ba6a659e5fafd614edf11bc534898767ac12f37454  sony_rest.observe/conf/html/remote/settings.html
+4856d60a5527b7d8e8c1e23d0385444b45b03ddd975b68ec9b8cce84145eec73  sony_rest.observe/conf/html/remote/settings.html
 
-6d49116c1fd25ae4bee1b0b74bc677e2b09144b85672830acdbc3b763aced534  sony_rest.observe/conf/html/remote/system.html
+69eba60e1882d6bcd032f112b6665f961a5c0a7149e2ff0d3cf2912ee052bc92  sony_rest.observe/conf/html/remote/system.html
 
-a2d8449264da70e39fc94961e64c93216ef40c499a081edbad539a82c21e6559  sony_rest.observe/conf/html/remote/topology.html
+2aee80c62848c5b43d123c63d773302379cefce4a3df4cb35b168d281a1e45be  sony_rest.observe/conf/html/remote/topology.html
 
 88460c5892080637a2c0f936b18d3dd26c629e1a322e8936c94f754eb5cb5a83  sony_rest.observe/conf/html/remote/topology.json
 
-afc19f4a51698530132eee1ab0558656ff1f4a90dd453e9fab13235fdab45102  sony_rest.observe/conf/html/remote/users.html
+c38a57cece48370b5fcb2cb0571ab5f47775fcc3311e7c1f9d523a4e1d896ec7  sony_rest.observe/conf/html/remote/users.html
 
 6783dd54b121a658f819939f0d6da1c48da2ee47195551aad396e7ef9c2a30e5  sony_rest.observe/conf/services/addons.cfg
 
@@ -1606,37 +1606,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  sony_rest.obse
 
 ab83df8a7ec2b7f1fa4d94772452f3ab43d70a4747b77c397119cb7b0fb2c021  tekmar_cloud.control/conf/automation/js/tekmar_cloud_den_device.js
 
-445ce423a313c992022d300f33cbf414988d9cbbd21911c6529b444392e70bcd  tekmar_cloud.control/conf/html/remote/access.html
+3391dc7607a58643b8f2dd704877ccaab117b40e7c869b182f91c1833647ebb3  tekmar_cloud.control/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  tekmar_cloud.control/conf/html/remote/activity.json
 
-d128b9f2c91259d37d532391ccd5755c4c55d42676a4815474bdd076d9e1c817  tekmar_cloud.control/conf/html/remote/cameras.html
+eb0e46035e8c2dfb0e29cd191214fe7d57ae10552a68601cf73a927b613968dd  tekmar_cloud.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  tekmar_cloud.control/conf/html/remote/cameras.json
 
-893b2370b9a40a8e643644f598c9c089d5996f152252702a2a97f6bf4f795ae3  tekmar_cloud.control/conf/html/remote/climate.html
+b4ce00492c0bc0497d3886471ef550374ef3e372087c747da19363434ff7adb9  tekmar_cloud.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  tekmar_cloud.control/conf/html/remote/diagnostics.json
 
-9f7b5485785eec365074793508f67fe807dedfd687a0b4901773aa27712c5f77  tekmar_cloud.control/conf/html/remote/home.html
+c73a8d839c8626197e068109e4bf0448c1973975914e265ed36e77b7ef780ba7  tekmar_cloud.control/conf/html/remote/home.html
 
 0fccb746bbb294df56598518475e967f59ee5ed9f6e87c16308765a3d5b34482  tekmar_cloud.control/conf/html/remote/house.js
 
-07a4990a43f18824e79c26f89935e360d407d9f6a7d880127cb6c055c54f6666  tekmar_cloud.control/conf/html/remote/index.html
+3eb79299d479d1869170aa17b7b34b21e4293999e5205ee33a7401d55a21b1cd  tekmar_cloud.control/conf/html/remote/index.html
 
-069e8473ae9da8b16cde13ff67b0d89cd2f9c971c660407a750f3309ce19a22e  tekmar_cloud.control/conf/html/remote/pair.html
+5d502b157c2e90b89910bc256108e5c8316a4be24d22b7322108de55d0bcbfa3  tekmar_cloud.control/conf/html/remote/pair.html
 
-3697358bc81430e1fc403fde469055719a8a08a7808f65136b78492c3b825727  tekmar_cloud.control/conf/html/remote/security.html
+079f1583ebf2c478fd5bc63a625d9f1f857e571154fc96b05d78bc42f2ccc34e  tekmar_cloud.control/conf/html/remote/security.html
 
-fd92f0ea6f81b0e305807f3a11df1db6bf4e283e46337916bebbb3587ecb1f35  tekmar_cloud.control/conf/html/remote/settings.html
+adc273c9fd5ec197de6d230358b3da3f9ec3b826bfe535e1ac3a49ba0c9f8ee9  tekmar_cloud.control/conf/html/remote/settings.html
 
-c4b781b301320053671d92c19e7735c9385800232d8d3fd04a2a7d5d42fa22be  tekmar_cloud.control/conf/html/remote/system.html
+f1f205214a4220d8cbff45bc0256ef91538765db9df8ced654a76e94b77a67e4  tekmar_cloud.control/conf/html/remote/system.html
 
-6ed264eed12f7c326df1897a663b0c9c7778308b636072e2028aa9288d703746  tekmar_cloud.control/conf/html/remote/topology.html
+a3b1c6434cb5d748c097c4584e37abea5b714287314cbea12c740fd093bda1c8  tekmar_cloud.control/conf/html/remote/topology.html
 
 c663f7543ba1e2b5c9d39b5e49d1fa0433e5e7c554c1c05fff0d1774ce7c05fa  tekmar_cloud.control/conf/html/remote/topology.json
 
-ff34fe0545cfdd4dd97899da1bd27aae02b973d337a782b008e521cf14c1dfb8  tekmar_cloud.control/conf/html/remote/users.html
+f3e09f214ed35d260e1e81c9ea01f1e9199ad8fb2b20a3481bd76abeebaa3c7b  tekmar_cloud.control/conf/html/remote/users.html
 
 2feef07e78fde13500d861e975232920d411409d5e0316ddace2c720b73ade66  tekmar_cloud.control/conf/services/addons.cfg
 
@@ -1672,37 +1672,37 @@ f341f18cfdc95a1c38febb53cee44230c5050e0c3819833ce2d7030f07e76258  tekmar_cloud.c
 
 1caa2ee036138198a54e24a33725ee41f99b24268b0b9d78dde225d4789570b1  tekmar_cloud.observe/conf/automation/js/tekmar_cloud_den_device.js
 
-445ce423a313c992022d300f33cbf414988d9cbbd21911c6529b444392e70bcd  tekmar_cloud.observe/conf/html/remote/access.html
+3391dc7607a58643b8f2dd704877ccaab117b40e7c869b182f91c1833647ebb3  tekmar_cloud.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  tekmar_cloud.observe/conf/html/remote/activity.json
 
-d128b9f2c91259d37d532391ccd5755c4c55d42676a4815474bdd076d9e1c817  tekmar_cloud.observe/conf/html/remote/cameras.html
+eb0e46035e8c2dfb0e29cd191214fe7d57ae10552a68601cf73a927b613968dd  tekmar_cloud.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  tekmar_cloud.observe/conf/html/remote/cameras.json
 
-893b2370b9a40a8e643644f598c9c089d5996f152252702a2a97f6bf4f795ae3  tekmar_cloud.observe/conf/html/remote/climate.html
+b4ce00492c0bc0497d3886471ef550374ef3e372087c747da19363434ff7adb9  tekmar_cloud.observe/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  tekmar_cloud.observe/conf/html/remote/diagnostics.json
 
-9f7b5485785eec365074793508f67fe807dedfd687a0b4901773aa27712c5f77  tekmar_cloud.observe/conf/html/remote/home.html
+c73a8d839c8626197e068109e4bf0448c1973975914e265ed36e77b7ef780ba7  tekmar_cloud.observe/conf/html/remote/home.html
 
 0fccb746bbb294df56598518475e967f59ee5ed9f6e87c16308765a3d5b34482  tekmar_cloud.observe/conf/html/remote/house.js
 
-07a4990a43f18824e79c26f89935e360d407d9f6a7d880127cb6c055c54f6666  tekmar_cloud.observe/conf/html/remote/index.html
+3eb79299d479d1869170aa17b7b34b21e4293999e5205ee33a7401d55a21b1cd  tekmar_cloud.observe/conf/html/remote/index.html
 
-069e8473ae9da8b16cde13ff67b0d89cd2f9c971c660407a750f3309ce19a22e  tekmar_cloud.observe/conf/html/remote/pair.html
+5d502b157c2e90b89910bc256108e5c8316a4be24d22b7322108de55d0bcbfa3  tekmar_cloud.observe/conf/html/remote/pair.html
 
-3697358bc81430e1fc403fde469055719a8a08a7808f65136b78492c3b825727  tekmar_cloud.observe/conf/html/remote/security.html
+079f1583ebf2c478fd5bc63a625d9f1f857e571154fc96b05d78bc42f2ccc34e  tekmar_cloud.observe/conf/html/remote/security.html
 
-fd92f0ea6f81b0e305807f3a11df1db6bf4e283e46337916bebbb3587ecb1f35  tekmar_cloud.observe/conf/html/remote/settings.html
+adc273c9fd5ec197de6d230358b3da3f9ec3b826bfe535e1ac3a49ba0c9f8ee9  tekmar_cloud.observe/conf/html/remote/settings.html
 
-c4b781b301320053671d92c19e7735c9385800232d8d3fd04a2a7d5d42fa22be  tekmar_cloud.observe/conf/html/remote/system.html
+f1f205214a4220d8cbff45bc0256ef91538765db9df8ced654a76e94b77a67e4  tekmar_cloud.observe/conf/html/remote/system.html
 
-6ed264eed12f7c326df1897a663b0c9c7778308b636072e2028aa9288d703746  tekmar_cloud.observe/conf/html/remote/topology.html
+a3b1c6434cb5d748c097c4584e37abea5b714287314cbea12c740fd093bda1c8  tekmar_cloud.observe/conf/html/remote/topology.html
 
 c663f7543ba1e2b5c9d39b5e49d1fa0433e5e7c554c1c05fff0d1774ce7c05fa  tekmar_cloud.observe/conf/html/remote/topology.json
 
-ff34fe0545cfdd4dd97899da1bd27aae02b973d337a782b008e521cf14c1dfb8  tekmar_cloud.observe/conf/html/remote/users.html
+f3e09f214ed35d260e1e81c9ea01f1e9199ad8fb2b20a3481bd76abeebaa3c7b  tekmar_cloud.observe/conf/html/remote/users.html
 
 2feef07e78fde13500d861e975232920d411409d5e0316ddace2c720b73ade66  tekmar_cloud.observe/conf/services/addons.cfg
 
@@ -1738,37 +1738,37 @@ f341f18cfdc95a1c38febb53cee44230c5050e0c3819833ce2d7030f07e76258  tekmar_cloud.o
 
 c714030476e5684b2467ba50d871332600403398784a752b6b3740a6a021acf2  ukm404_http.control/conf/automation/js/reboots.js
 
-27dbbad107e3b407b7ae76196016ee663a7606a4138bb3de1f209ccd1e52103b  ukm404_http.control/conf/html/remote/access.html
+a04d73a48f9a7a8fb23269bc9632b7f5fe8d63f73f363ace216accc3b959f582  ukm404_http.control/conf/html/remote/access.html
 
 14134cc3432a3a248b973d8f16920c0d387f8b43f7eb94701bbdfe9f312baf70  ukm404_http.control/conf/html/remote/activity.json
 
-a4389a869d8df28f54e22e473a987c33825638fb71c3f57d0c9b6e31ca5b13de  ukm404_http.control/conf/html/remote/cameras.html
+82741ecccdd8e39aa6d5714e71796c6a46b3cfa1bb18781528db7ec3e20e7bf3  ukm404_http.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  ukm404_http.control/conf/html/remote/cameras.json
 
-c111f3772f55f863a9c4ab444e2a86b4928e6067f1d008ed4a8d64e67ea8643c  ukm404_http.control/conf/html/remote/climate.html
+bc51026e91bc4c3c2f32a2e23dc24e2640c9566ed7ece872c911059874ee4218  ukm404_http.control/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  ukm404_http.control/conf/html/remote/diagnostics.json
 
-4fcd5ea1a7139f5b8d590df07bd9de0e7bac3b0e58d97caba8c04a40e1b08235  ukm404_http.control/conf/html/remote/home.html
+a3a961a484515e905c025dd094518392ebde48d38f05dbb23f5cb18f44b91b9c  ukm404_http.control/conf/html/remote/home.html
 
 3b695d816498edb32b9de44e240e314fe50f07c55dc1eaeca73e03d031727651  ukm404_http.control/conf/html/remote/house.js
 
-6c8eed11f51f537871b6941029101b825f540c19b5be65f91c633c8c87eea4dd  ukm404_http.control/conf/html/remote/index.html
+f98c6e3fcb493fa8892765c0a3ee31ac8c80e4ab30481b701029f977eb754ae5  ukm404_http.control/conf/html/remote/index.html
 
-e64824e1f5870bf86818d5d0cc26a1c94a10a52be213747cb77407246f63124c  ukm404_http.control/conf/html/remote/pair.html
+eeed5d2b9dca59af35523db61308d450e32f57fd13d710d99acec6d108a3fb6c  ukm404_http.control/conf/html/remote/pair.html
 
-313d4a4d833517860af8b4e507aa1a98a2998b115b8cd5f574d5bd1913f1237a  ukm404_http.control/conf/html/remote/security.html
+76d176881e3b6d7f945f38c81ed33b889963657a1857d3b541f76777a8e71cee  ukm404_http.control/conf/html/remote/security.html
 
-ac2f7e307c6cd9945ae9ea4a93a1ad89e869a729ccbb11bb7ff96f4f4c292463  ukm404_http.control/conf/html/remote/settings.html
+71a0a6d6a24806299c100cfa9935a376754fc5c691df34d4a1d2d2cb7277f379  ukm404_http.control/conf/html/remote/settings.html
 
-5a0e5c3ccbb3b15d7366e9f4a2ef4b530163e0aff0be122818f90945fe4811fb  ukm404_http.control/conf/html/remote/system.html
+8e361e74308d2052b917520aa788557a8c04b3883f6a7ffbe75ac3709797ce2e  ukm404_http.control/conf/html/remote/system.html
 
-e38c6062ce3e171a50a17aadcf278c8a705b8638448cd2bc89eaaa39f68f800c  ukm404_http.control/conf/html/remote/topology.html
+6330ca87348c759ef848270af1f4dd759b3595632a49471e4437f5c2b8d241a2  ukm404_http.control/conf/html/remote/topology.html
 
 5c74eb89f77ae6750ebc93b2ae7ba01361b2f380fdc379f5eaaa2744bbd85e46  ukm404_http.control/conf/html/remote/topology.json
 
-8285ce1ab60984f692b65454544f7651e5ce22c783736efbfa260e65351db9fa  ukm404_http.control/conf/html/remote/users.html
+160c49050323661e791cf318533a8b8ab0575dc3b8a93c67e064660e334829f8  ukm404_http.control/conf/html/remote/users.html
 
 f53afd9284ef8a0777271730c773474b2c751166defa032bdb122b0ba74777f6  ukm404_http.control/conf/services/addons.cfg
 
@@ -1800,37 +1800,37 @@ f22ee40b095ec805d560e384d55e45654e9e7ce3373069a3b16541f7837c4b6d  ukm404_http.co
 
 a64850e2d7c4223f4140977a5a31af1b0eaf4a46764d792a3fa4f5ec6f965072  unifi_protect.observe/conf/automation/js/unifi_protect.js
 
-0cb1b71affed0b225915cfca9b0ae8ac812b80f977d22ffa4afe3fb859e9ed8a  unifi_protect.observe/conf/html/remote/access.html
+c06d2a3e8ce4a09301d3b7d58ea5161796bdff22578438be863dc8b28224bc5b  unifi_protect.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  unifi_protect.observe/conf/html/remote/activity.json
 
-f81a3f0ed1901510f979ee518d2a9adbab1a35ad65011472094c66b67913eb83  unifi_protect.observe/conf/html/remote/cameras.html
+1e30c2f7ba48a48e5ecee54d4788b9f67d116dbd0055313d7021b2567214fc32  unifi_protect.observe/conf/html/remote/cameras.html
 
 0e43b33e0684e6f93131d0eb5d79d5cead9bfefe07343fad7845b0b0222464a8  unifi_protect.observe/conf/html/remote/cameras.json
 
-7e9cb15cf621c35d08baa97a95a9b581f885a67500c7ed749e78d9c290d08898  unifi_protect.observe/conf/html/remote/climate.html
+417f847d4ac35fb4c9ad9d03cf8e2ba241ad408c251096d3106e544c8f59138b  unifi_protect.observe/conf/html/remote/climate.html
 
 68b065ec1d8cdabe5b7ba3254e81b5270f6ddf26214353f3235771b17ebb737c  unifi_protect.observe/conf/html/remote/diagnostics.json
 
-fce2daa9c3aac34964be01549634c783d448d42f662a6183ea62984761c5730b  unifi_protect.observe/conf/html/remote/home.html
+152398e48bc1c41fd93d4c35d3ec94fd8e4033f0793dbfee4bf6997f5db9fb7d  unifi_protect.observe/conf/html/remote/home.html
 
 3fdb7bfa6225a6d854df79aa7cb55f9d3c55a96808bbc08c08b90d49b914a4f1  unifi_protect.observe/conf/html/remote/house.js
 
-2362d8a4e8e4cc9802fd09ba583172159e2c576f22c71966c1372b38ae3f9afe  unifi_protect.observe/conf/html/remote/index.html
+f96b5d132b81ff973133c280f744521fcc09a655eb2051a14ef8b92deaaf4780  unifi_protect.observe/conf/html/remote/index.html
 
-686b75041d04ca4bc810d8c39dc3879d5ccf3f922d1fae0b88ea70ea841dc65f  unifi_protect.observe/conf/html/remote/pair.html
+b500a81b4d840da310e8a0f50b5f8a85be66f805550b1fef9086d9ca3981eeb9  unifi_protect.observe/conf/html/remote/pair.html
 
-12c40910406569975f38129d232f7871df31146398f9e158d4565206ad6f2b05  unifi_protect.observe/conf/html/remote/security.html
+1fbf8128e4f85081276d1fbf6cb7b4aa22b766a5677910bb019a1ec1cdcf13ee  unifi_protect.observe/conf/html/remote/security.html
 
-9b098a58bb35671e85e5983f61ebbde6b45ab1a7c128fcfd3b181ba202c00714  unifi_protect.observe/conf/html/remote/settings.html
+d6e7355a84d4921f00d338fcd1d381395b18a5b2c1d17f9d4f8704b3bcd4c126  unifi_protect.observe/conf/html/remote/settings.html
 
-37896031dde728a260fe3977b14d4d403acc9889f6b8b27c8664a1625f91df9d  unifi_protect.observe/conf/html/remote/system.html
+f922fc1122d72eb524912006383058dbe064356bc79ed598ec574892a6675e42  unifi_protect.observe/conf/html/remote/system.html
 
-31e7c973535f3d088064687e3621fb92081fa0e26c6d8533805565a42dfdb9d3  unifi_protect.observe/conf/html/remote/topology.html
+c6f9f685b2041d9e8d4a5c9a72c275cc19e56d96efa2044d2eb5eb676d473ac5  unifi_protect.observe/conf/html/remote/topology.html
 
 9b4155fc438c190803c419be18cd657c5188dbcda7051044767870d499e23fc8  unifi_protect.observe/conf/html/remote/topology.json
 
-5cfefea7e3a1245bc110f130342c3d105f9db214d746217bc06a0bc1b861d653  unifi_protect.observe/conf/html/remote/users.html
+21a11fdedf8dc141272fec15649761c3aefd139cce32945d773fa9aa23f43304  unifi_protect.observe/conf/html/remote/users.html
 
 41f70a1d5250524718c35ac830942490e154825178e1740052c0b92e32ac4623  unifi_protect.observe/conf/services/addons.cfg
 
@@ -1860,37 +1860,37 @@ acc7e516cd6bcb85154e961d3e28a358de195c8b3b4f8f96bf254af8d8c1b81a  unifi_protect.
 
 cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  unifi_protect.observe/metrics/prometheus/prometheus.yml
 
-cdb71c786fe7f510c2a0d07675e9dafae84789904dcb245b8fdb9a501fa46a27  vrroom_http.observe/conf/html/remote/access.html
+f39a40ce6dfdab735c1df6829b44261d96107dcef5baeedfca8195ad1a1f08ce  vrroom_http.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  vrroom_http.observe/conf/html/remote/activity.json
 
-942b0f7da6f6c8cb4773d7e0f585540dff8e6b7f0506b34966c31e4de702375d  vrroom_http.observe/conf/html/remote/cameras.html
+dd233c3727eddbc32092abe046709eb458eb510aeae6d803ad7789f3d4327704  vrroom_http.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  vrroom_http.observe/conf/html/remote/cameras.json
 
-edfc4c9884bd4c60d63b8a25f442384fca91e334d0f00fd373eaa7a9a8209146  vrroom_http.observe/conf/html/remote/climate.html
+360aa071c8a90da22296ee046f50621248868a088342fbf514a5d699ce9d6326  vrroom_http.observe/conf/html/remote/climate.html
 
 7cff1b5afb30e79debe0d500718fd439f2c14b173d126f9e2d59a84b2f5e21c7  vrroom_http.observe/conf/html/remote/diagnostics.json
 
-ebeee13a47a5a5290fc0e6215073a936a9f5a3db301ebf0f50652e343fcc5889  vrroom_http.observe/conf/html/remote/home.html
+1b3805ad2825eb9b13651f100455d854c13d670bedcca37584bea4fc92f4a3bc  vrroom_http.observe/conf/html/remote/home.html
 
 8e3cd932c10daf3467bc79625616cebbb009dbb843d742a5af52a881156d3d09  vrroom_http.observe/conf/html/remote/house.js
 
-ce377b62fcd5477916690f18606bb002f7f119a863dc2ea58062b1cfdd47c278  vrroom_http.observe/conf/html/remote/index.html
+ce4424012c5fbe9a712a7eedcd2f336eb1f0df94383a48385c1bed3886e00142  vrroom_http.observe/conf/html/remote/index.html
 
-a6d6823b6d91eb77205b904d2239e2745e1fce4b12328bac2424594fbf07a662  vrroom_http.observe/conf/html/remote/pair.html
+f14b1bba21ccb74129a367d42a9c22dc02151895b60d2560ff8cd1487f6b1c0f  vrroom_http.observe/conf/html/remote/pair.html
 
-0d2ed86c4b9fbaec8036f8db01478496acdf863a4bc4c85c85a8ef1725e6646d  vrroom_http.observe/conf/html/remote/security.html
+64431c57364f410c1bde4d78bca0d8e886272ee4dedbbec8b3338d3e0c087cbb  vrroom_http.observe/conf/html/remote/security.html
 
-efb5b4af8e3d3cc7512782faaea37a5e4851a022bca6a6ab1d8520c73f530699  vrroom_http.observe/conf/html/remote/settings.html
+017c905886af862877462e39f1eb8ea4ec91b73d5198717a21b9bd15c2c8b090  vrroom_http.observe/conf/html/remote/settings.html
 
-cfa1f11a2b35ba7317829aad7798311ad4cd776c38e89c2e3e9047e7877384b4  vrroom_http.observe/conf/html/remote/system.html
+a4f16dc63f22ca0e401081df3a34b74ab87cbd162cf7fcfa34232648403ae837  vrroom_http.observe/conf/html/remote/system.html
 
-0c2c8431becb9022734cbe7d6a35e9432ce005de6a9918042775f0ebdececeb8  vrroom_http.observe/conf/html/remote/topology.html
+cd7d0b34fb2ee679f0831d73540d8108edffd4e9956ae28c1525375cf4a27bc7  vrroom_http.observe/conf/html/remote/topology.html
 
 ececceab9c89220df352790c0fe6be7a5ec5fda06877f91e42909c89f29847e1  vrroom_http.observe/conf/html/remote/topology.json
 
-369716d874cf0ea0dabb4a9785735c34cf3c1a9815e6e09149b949d5c252391c  vrroom_http.observe/conf/html/remote/users.html
+13996629db096065cf808ab6dbf2aeb573b595f0323518e9170f5ce850cd8046  vrroom_http.observe/conf/html/remote/users.html
 
 774f3a6c4f6fb2ca3b98bbe72574976e953d6e0722752e46ea22c6d4ab4d02d7  vrroom_http.observe/conf/services/addons.cfg
 
@@ -1924,37 +1924,37 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  vrroom_http.ob
 
 70be72a67d29a7335cfee72408f6da4703dcb5f99431ee6eee391ebaf94cb80d  vrroom_telnet.control/conf/automation/js/vrroom_telnet_den_device.js
 
-bd8ae2bbcd25ee3edc27c8b606dc30022cf54f8dc28ba6ded6af0d307573925c  vrroom_telnet.control/conf/html/remote/access.html
+9be1ec824ce8e20dcc1c04de1e0e5c877ddb8a4a6b1f2728a561cdd82ae6d0ac  vrroom_telnet.control/conf/html/remote/access.html
 
 8ee8c5e8e611a7f789b32640195f61e9460bfc8ed6bb2ddc1bed256e69df76e4  vrroom_telnet.control/conf/html/remote/activity.json
 
-a9aa2e8b62e96f2f93feec943b7cbe73b17b7b949bded4e2a5d33811a48692c3  vrroom_telnet.control/conf/html/remote/cameras.html
+6cc4284ba3c11e20bdb961e72b2bad26c602649f873fa5001130b87b105ed10b  vrroom_telnet.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  vrroom_telnet.control/conf/html/remote/cameras.json
 
-719fff779baaceb722e1c12eb3cd25496a8a1704df99e4a352c6a666db0f7e5d  vrroom_telnet.control/conf/html/remote/climate.html
+aa32ea796071f204a3f733d784d7f8d804fcd529ff44e51329880e1b5351d6e2  vrroom_telnet.control/conf/html/remote/climate.html
 
 e15e5131492800aed1f82fc08a896c74515e02aa159f2f61d735062c7c54016d  vrroom_telnet.control/conf/html/remote/diagnostics.json
 
-af765b3bbdb04f849ee3bbd94930b7e24e606dbdb9bd4df45efcccd8b7e44f92  vrroom_telnet.control/conf/html/remote/home.html
+b2d75de95aaa7c15f26c26c0d5847fc593e9ca6a245b61dcf3eef5f35c47a362  vrroom_telnet.control/conf/html/remote/home.html
 
 8e3cd932c10daf3467bc79625616cebbb009dbb843d742a5af52a881156d3d09  vrroom_telnet.control/conf/html/remote/house.js
 
-c2126554a5638e0241e808db52335cbcb31fbd1a244700406df0e23eade4bab5  vrroom_telnet.control/conf/html/remote/index.html
+524051b4298d0fc2f611436f99fe267b69696eb40b1201b2263b59e97d9d4c14  vrroom_telnet.control/conf/html/remote/index.html
 
-438b44115de1956495dff3da19a56a1bae7c512736faafd832ea0b6050107acd  vrroom_telnet.control/conf/html/remote/pair.html
+d83adcc98782cd7851b34bce8197f8700d30d4f25fd03e6405dec433523dde40  vrroom_telnet.control/conf/html/remote/pair.html
 
-959b1a3f5940defc81d92a469a53e02ff18bfe137979d58e892f9a443e465703  vrroom_telnet.control/conf/html/remote/security.html
+066ab299749928d5ca22273995f250655b0389962c27e72beaaed869a237b04e  vrroom_telnet.control/conf/html/remote/security.html
 
-287ce647657e624d0b8fc8ac6d5f655cfd89e9e8dfaaede8be056cda56302da1  vrroom_telnet.control/conf/html/remote/settings.html
+ec596030b9a89a5ef0434e19d1a865708eaa3fdd3c2511e96c8b73a5775ffde5  vrroom_telnet.control/conf/html/remote/settings.html
 
-6f3f9d0f0ebebc45a20cad2ba6d9ba6339cf8a8430ad72cb1e1e94e315202ffe  vrroom_telnet.control/conf/html/remote/system.html
+577ca4db229b0d355369234e66642d2e251f85a6e70f8b9cd27a6171f19f0370  vrroom_telnet.control/conf/html/remote/system.html
 
-82fea3b160dbacc8559ef43336187233d8d6f28b1b9f652ceabd668ea2a4a585  vrroom_telnet.control/conf/html/remote/topology.html
+ea04d661b6c614f7e31cce0dae09827a6bdad3ae65b453440813b00da15847ea  vrroom_telnet.control/conf/html/remote/topology.html
 
 ececceab9c89220df352790c0fe6be7a5ec5fda06877f91e42909c89f29847e1  vrroom_telnet.control/conf/html/remote/topology.json
 
-9c561801ea4260c0548b1723f75d9c2be20aa8a0861b874fd39a188976ff8da4  vrroom_telnet.control/conf/html/remote/users.html
+81e70768f3398d82c3220bb7815d7b4ebde344eec3e29305afaf69a417bd346e  vrroom_telnet.control/conf/html/remote/users.html
 
 c429a7a60762ed693db6f05a33666f66f228d03796e3c21fb343a09bc152f888  vrroom_telnet.control/conf/services/addons.cfg
 
@@ -1986,37 +1986,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  vrroom_telnet.
 
 294ba9240a2a0a261c097c109e1a2f638581c62ef0c39a44f4ba60f47a70ba2a  wiim_http.control/conf/automation/js/playing.js
 
-474638683522ce42f92f97c886fd0fc591ea7df043daa4572343cad122799fee  wiim_http.control/conf/html/remote/access.html
+aab62ac12bfd15d11580dba5f54b28c3d487fa1c4645d20569ad85e0fac5b1bb  wiim_http.control/conf/html/remote/access.html
 
 9ccd5d2d31f2b3dfa9effb61d4323402828d90464ed6055b2376840814f6b6c1  wiim_http.control/conf/html/remote/activity.json
 
-f6de16b103b58b3591e411083c5a726c8aa3d292209892caf716abe0b86df0e9  wiim_http.control/conf/html/remote/cameras.html
+820ec405c5d0817bc72d5cc8ff9e42e25fdadcdc2d7b2f20a34af257f425fde3  wiim_http.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  wiim_http.control/conf/html/remote/cameras.json
 
-053a96b5e4f76c7a80ea7056a319166e26f945460bf8929b30b0d33fa3107377  wiim_http.control/conf/html/remote/climate.html
+a6ed10d0537eabd37e25d5406eaffc424f4324117d63ab08a4c01e62e4736a65  wiim_http.control/conf/html/remote/climate.html
 
 d9da648571696114d3af6517742ff2fa2e7a771a5661a234e236b1e2a455fc4c  wiim_http.control/conf/html/remote/diagnostics.json
 
-6044ef86fe6575b626b660a691a5899d9a260fc497fa483f58384e1848d3843f  wiim_http.control/conf/html/remote/home.html
+03584442c7af3ee2140003a989430a8a1ea9c091be23e47119c96387d7e23812  wiim_http.control/conf/html/remote/home.html
 
 6f7976eee9d93a0e06ad7e71a179010a137431f06621aaa65800b24ad434d17d  wiim_http.control/conf/html/remote/house.js
 
-2e5134473354d4faa8e50299889b4ead8f115039305dcfa36be73114880a8159  wiim_http.control/conf/html/remote/index.html
+0b39cddfac84e7454fa1ad91de150c8dbb3d1d8a13ab741eec694aa50365b88e  wiim_http.control/conf/html/remote/index.html
 
-f53eb60fe8ae83913fbbee948c936eb6a263eda9dfdac4856a4a35117902fe3f  wiim_http.control/conf/html/remote/pair.html
+863ff678c88b023e546d275db88ff9f4be3affd010d84584659f684c358ae0b8  wiim_http.control/conf/html/remote/pair.html
 
-8ed8673bfb54dfcbd305e79a4073ac7cc5cb6bcfc775e022dd35ff0b0323bbeb  wiim_http.control/conf/html/remote/security.html
+15eec14e3ffb4fe5c4065cdfb8f557b1e2bd7d847c89a7c75b1bebb5f6dc4d0c  wiim_http.control/conf/html/remote/security.html
 
-2adf92b798ab8abd30d52e956fe9bde1cf84776567faf147273a7cc746e131fb  wiim_http.control/conf/html/remote/settings.html
+1e1e29c6ca904dfb4b2e78d6d33bfaa9d12c6d3d2bb886816c8b95dbaf14b732  wiim_http.control/conf/html/remote/settings.html
 
-4810c20afbda583b5af363a851f8bae899d608f5a32d03a17471909e11590520  wiim_http.control/conf/html/remote/system.html
+931897d710544673e907a22a2213d6ae11b081d72244ebe7c0d3c3a9772ef0f9  wiim_http.control/conf/html/remote/system.html
 
-515789fd2e4dd936d1bd7018d8da284748fd21ca13c139db586cbbeedf7f2fea  wiim_http.control/conf/html/remote/topology.html
+afeb1c6fbbe20df808642a9259f5200e39fcdd32aeca52370d02cb2a6b7e65b1  wiim_http.control/conf/html/remote/topology.html
 
 25e4daf0f0b72961dbab845c0314397e775bffdf6132b7f5e554e05a0f7623c3  wiim_http.control/conf/html/remote/topology.json
 
-19706e56f0fc55156f9713b0ef9988fad91c4e1ff70b843e60a9dfd395525ec3  wiim_http.control/conf/html/remote/users.html
+c428b1ac1a02a141f455f87cad5a189fa749885d9e2afdf67b74843b74b61f2d  wiim_http.control/conf/html/remote/users.html
 
 694f9e91a114c05cf515ccb2bcc6cbac7d6997e6e899dc421becc731417edefb  wiim_http.control/conf/services/addons.cfg
 
@@ -2050,37 +2050,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  wiim_http.cont
 
 294ba9240a2a0a261c097c109e1a2f638581c62ef0c39a44f4ba60f47a70ba2a  wiim_http.observe/conf/automation/js/playing.js
 
-133c755cf2917dfd20967d2ed31460da286c0ca01f90b8dfb93a6076dd634d93  wiim_http.observe/conf/html/remote/access.html
+19a56840875921ff70afdb11c9f4a1a05d89997df0d193b29b0f25051bcab49c  wiim_http.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  wiim_http.observe/conf/html/remote/activity.json
 
-0320bf81a93e23c344f08317a5aa1029b6e285e985a9ad4b1deac6a9318f44b6  wiim_http.observe/conf/html/remote/cameras.html
+868035742451930f61ec5a28601f1d68e352c3bdfe52f7ff7b090aacdd8847f3  wiim_http.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  wiim_http.observe/conf/html/remote/cameras.json
 
-8eb2f7712ab952e6e24c4941f4cc8575657194d5bd8e0993339c53f09ecf0e7a  wiim_http.observe/conf/html/remote/climate.html
+c9261da1972d2d2f0fda58ef53c34f34fe2cc2403f3093d901be0c409f7ec9ea  wiim_http.observe/conf/html/remote/climate.html
 
 d9da648571696114d3af6517742ff2fa2e7a771a5661a234e236b1e2a455fc4c  wiim_http.observe/conf/html/remote/diagnostics.json
 
-e021ea9baedec7c15ff09a156b9c87145b797a4387fb0566351ac0696e0af1a0  wiim_http.observe/conf/html/remote/home.html
+6118c78bc539ae790702c4411b11f6a7caa3061418c1848f567cc730442e2f79  wiim_http.observe/conf/html/remote/home.html
 
 b96e91cc102c13ead28db57e7973dda472599fe28f07ac7630fb3b7ad309d44c  wiim_http.observe/conf/html/remote/house.js
 
-a9a843eb968bf6ca124de90153568df4b21e1c16efdf997f831f36bf36c858e6  wiim_http.observe/conf/html/remote/index.html
+2d449863959d89945d9023b1dc4f53f9d235098bf02b585c8f9947cd20af73b3  wiim_http.observe/conf/html/remote/index.html
 
-fee3388a14b102fabb9bd4530ac5fa1e20c2d63130113a8eac90b946d0dae8c4  wiim_http.observe/conf/html/remote/pair.html
+2990f4d71de85cbdb5f07333751c9b5087065b44883079f3a5f35f28b182ef03  wiim_http.observe/conf/html/remote/pair.html
 
-b3e4e685caa2b045a382322c83d56d461dc90bcc9f17e9d6d8c6e65ed193c472  wiim_http.observe/conf/html/remote/security.html
+a987e5267cb4e8f4f6b773627ccb5226815b76956d250fe3ea6ba1040b8640f3  wiim_http.observe/conf/html/remote/security.html
 
-5b9ef6e5ae3cfb2dfa49b08351885af6fe697cb345c52751002267c446950d92  wiim_http.observe/conf/html/remote/settings.html
+efe0e20f88498c47e3f4cd2f583ed6e759cf7d7b3766493952589c739a729db4  wiim_http.observe/conf/html/remote/settings.html
 
-ae4cc5544a1718512d0d27278d1f4b7595a71bf1cea1f66079ab0d203b93a759  wiim_http.observe/conf/html/remote/system.html
+6f9137b3ade40d3edab68234decfc400593f9afed94e78fe0f36cc51922cdb70  wiim_http.observe/conf/html/remote/system.html
 
-038b4b626125060f299de2053acad9fc05685c03e75ef4f7ea35e97454485b89  wiim_http.observe/conf/html/remote/topology.html
+bc3dca7d5240b91cee8b91545cdd81d1d9f532faf749c1030d574f680890ed17  wiim_http.observe/conf/html/remote/topology.html
 
 25e4daf0f0b72961dbab845c0314397e775bffdf6132b7f5e554e05a0f7623c3  wiim_http.observe/conf/html/remote/topology.json
 
-d6556837f7d8f2ab084474de281d5f3b1731e524db883a3fa16a270484abeac0  wiim_http.observe/conf/html/remote/users.html
+0b242f4ae3987855241894ecf897eabac37b021984e74de4bd39d20299472462  wiim_http.observe/conf/html/remote/users.html
 
 694f9e91a114c05cf515ccb2bcc6cbac7d6997e6e899dc421becc731417edefb  wiim_http.observe/conf/services/addons.cfg
 
@@ -2114,37 +2114,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  wiim_http.obse
 
 daedc037ec86b98c73e8623c8dee64abe2c5165f3716f6a30100129b7969f7c5  yoke_ywp.control/conf/automation/js/yoke_ywp_den_device.js
 
-3b4851ab7a62a0daa604a71e37e5a24ba92109f1d313e283add9b1e0cdb7ad42  yoke_ywp.control/conf/html/remote/access.html
+12efc075efb76b395578a9f81263aa5794f7695c12d74f94eb40f7616e407ede  yoke_ywp.control/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  yoke_ywp.control/conf/html/remote/activity.json
 
-f7522d98695c09ec2ac1883258a9086454b9799bc150908151f4bc1f418b16d4  yoke_ywp.control/conf/html/remote/cameras.html
+be2007ca2aea634773c9984c64e7928cc88be8d54779d462b83e3cca6537c265  yoke_ywp.control/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  yoke_ywp.control/conf/html/remote/cameras.json
 
-2ddea039463ac006c972ec2d62017aeefae486e8438c6e7c4a323fe2b0cb280b  yoke_ywp.control/conf/html/remote/climate.html
+41f2ce8a5f6ff40a4c6587736db13518edc2acd4727dc3d6bf00d7c7e2bfcdfb  yoke_ywp.control/conf/html/remote/climate.html
 
 34a2aaeee18266f611a66f04012b1f33ec8fa6b5beb514908dc1ad0cc692cd6d  yoke_ywp.control/conf/html/remote/diagnostics.json
 
-ed082ba721aa87ee26c72457390c2db35d1a5b8350c1204019a67f143597c96b  yoke_ywp.control/conf/html/remote/home.html
+3b3ded7373a1822ac2d6cd0520e939bed90c433f97de87f4e6712c9513c63ecb  yoke_ywp.control/conf/html/remote/home.html
 
 ee501e49b831709211a8587355d2976f3c116666745e5e16cc363fe490e2e05a  yoke_ywp.control/conf/html/remote/house.js
 
-4a47c93c6047c290da7aebbebd73db94b71d98f313785b9ffa8857e0054ad669  yoke_ywp.control/conf/html/remote/index.html
+6c1c80382b6cf50963ea4ba7e2b99f365983a4e5ec0dbc31ab09300b1c1604f9  yoke_ywp.control/conf/html/remote/index.html
 
-2d9e8e85d596baa88e531adce0d046ba9f27c9e8d76a3a07761cfea09bc51756  yoke_ywp.control/conf/html/remote/pair.html
+6fe67f4ad517ad5977948cdc5ea49bcb96b49be9a797bb7439a63783128b537b  yoke_ywp.control/conf/html/remote/pair.html
 
-6b8498358092be268721b8a230c98b4a32ae839fcd75dd0e601fb1c36c3d2504  yoke_ywp.control/conf/html/remote/security.html
+4628d8051a41501a60ebbbc04a2cfd0b6d1a1b5374753d524db9ab88f7d732f5  yoke_ywp.control/conf/html/remote/security.html
 
-24ee7514816bcaf3ed965fe1ac37c3b2f7672fc161a6a79f4dff065e2e28ec6b  yoke_ywp.control/conf/html/remote/settings.html
+c25bdd566e027a0611188b430802b4d5dd776324d8a37bbb18b8f323e04b71ce  yoke_ywp.control/conf/html/remote/settings.html
 
-f371f0926ac400cc641d5879003718c80f7c277ade43e9d29f936f23237fdc53  yoke_ywp.control/conf/html/remote/system.html
+15a08d1f9699cd38cb815e0881c78fc181c24ae6ba3575cb45c41c9acb0b7dc4  yoke_ywp.control/conf/html/remote/system.html
 
-9fabb77fd289e60d18685ce4082a26902d8b6b71a4c89a1de55e3a47bea37c78  yoke_ywp.control/conf/html/remote/topology.html
+b0c7cfabd277faa65d6ba844a94c7e6bf5eea6353f511ea00c52fa6e13e9b278  yoke_ywp.control/conf/html/remote/topology.html
 
 87d5414806d48f5891d4d07a29d92e7e13a84c51219ab3a5388d953ccdd56e93  yoke_ywp.control/conf/html/remote/topology.json
 
-868b213accb8509e3b5bbb48dcbe2ca546a11ddefb438ddade1743d4b2b7ad28  yoke_ywp.control/conf/html/remote/users.html
+a205e5ba95669fd3fbb3ba0c6d697bffafe671d8d92ef358a0ee1ce504fa645f  yoke_ywp.control/conf/html/remote/users.html
 
 4f2e5f46bc437a83949497617f17f068f3b4e3e590d452476c175903f75725bd  yoke_ywp.control/conf/services/addons.cfg
 
@@ -2174,37 +2174,37 @@ cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  yoke_ywp.contr
 
 52728290f943147c1e5f81c00b4a99e44873091e804befb3569557ab9fc9111a  yoke_ywp.observe/conf/automation/js/yoke_ywp_den_device.js
 
-3b4851ab7a62a0daa604a71e37e5a24ba92109f1d313e283add9b1e0cdb7ad42  yoke_ywp.observe/conf/html/remote/access.html
+12efc075efb76b395578a9f81263aa5794f7695c12d74f94eb40f7616e407ede  yoke_ywp.observe/conf/html/remote/access.html
 
 c66835325ad6fc2653a6df47767074316888f1abb8cfcb8240e33c193ccbe045  yoke_ywp.observe/conf/html/remote/activity.json
 
-f7522d98695c09ec2ac1883258a9086454b9799bc150908151f4bc1f418b16d4  yoke_ywp.observe/conf/html/remote/cameras.html
+be2007ca2aea634773c9984c64e7928cc88be8d54779d462b83e3cca6537c265  yoke_ywp.observe/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  yoke_ywp.observe/conf/html/remote/cameras.json
 
-2ddea039463ac006c972ec2d62017aeefae486e8438c6e7c4a323fe2b0cb280b  yoke_ywp.observe/conf/html/remote/climate.html
+41f2ce8a5f6ff40a4c6587736db13518edc2acd4727dc3d6bf00d7c7e2bfcdfb  yoke_ywp.observe/conf/html/remote/climate.html
 
 34a2aaeee18266f611a66f04012b1f33ec8fa6b5beb514908dc1ad0cc692cd6d  yoke_ywp.observe/conf/html/remote/diagnostics.json
 
-ed082ba721aa87ee26c72457390c2db35d1a5b8350c1204019a67f143597c96b  yoke_ywp.observe/conf/html/remote/home.html
+3b3ded7373a1822ac2d6cd0520e939bed90c433f97de87f4e6712c9513c63ecb  yoke_ywp.observe/conf/html/remote/home.html
 
 ee501e49b831709211a8587355d2976f3c116666745e5e16cc363fe490e2e05a  yoke_ywp.observe/conf/html/remote/house.js
 
-4a47c93c6047c290da7aebbebd73db94b71d98f313785b9ffa8857e0054ad669  yoke_ywp.observe/conf/html/remote/index.html
+6c1c80382b6cf50963ea4ba7e2b99f365983a4e5ec0dbc31ab09300b1c1604f9  yoke_ywp.observe/conf/html/remote/index.html
 
-2d9e8e85d596baa88e531adce0d046ba9f27c9e8d76a3a07761cfea09bc51756  yoke_ywp.observe/conf/html/remote/pair.html
+6fe67f4ad517ad5977948cdc5ea49bcb96b49be9a797bb7439a63783128b537b  yoke_ywp.observe/conf/html/remote/pair.html
 
-6b8498358092be268721b8a230c98b4a32ae839fcd75dd0e601fb1c36c3d2504  yoke_ywp.observe/conf/html/remote/security.html
+4628d8051a41501a60ebbbc04a2cfd0b6d1a1b5374753d524db9ab88f7d732f5  yoke_ywp.observe/conf/html/remote/security.html
 
-24ee7514816bcaf3ed965fe1ac37c3b2f7672fc161a6a79f4dff065e2e28ec6b  yoke_ywp.observe/conf/html/remote/settings.html
+c25bdd566e027a0611188b430802b4d5dd776324d8a37bbb18b8f323e04b71ce  yoke_ywp.observe/conf/html/remote/settings.html
 
-f371f0926ac400cc641d5879003718c80f7c277ade43e9d29f936f23237fdc53  yoke_ywp.observe/conf/html/remote/system.html
+15a08d1f9699cd38cb815e0881c78fc181c24ae6ba3575cb45c41c9acb0b7dc4  yoke_ywp.observe/conf/html/remote/system.html
 
-9fabb77fd289e60d18685ce4082a26902d8b6b71a4c89a1de55e3a47bea37c78  yoke_ywp.observe/conf/html/remote/topology.html
+b0c7cfabd277faa65d6ba844a94c7e6bf5eea6353f511ea00c52fa6e13e9b278  yoke_ywp.observe/conf/html/remote/topology.html
 
 87d5414806d48f5891d4d07a29d92e7e13a84c51219ab3a5388d953ccdd56e93  yoke_ywp.observe/conf/html/remote/topology.json
 
-868b213accb8509e3b5bbb48dcbe2ca546a11ddefb438ddade1743d4b2b7ad28  yoke_ywp.observe/conf/html/remote/users.html
+a205e5ba95669fd3fbb3ba0c6d697bffafe671d8d92ef358a0ee1ce504fa645f  yoke_ywp.observe/conf/html/remote/users.html
 
 4f2e5f46bc437a83949497617f17f068f3b4e3e590d452476c175903f75725bd  yoke_ywp.observe/conf/services/addons.cfg
 

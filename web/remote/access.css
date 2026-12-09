@@ -1,127 +1,1014 @@
-.access-page { max-width: 1100px; min-width: 0; margin: 0 auto; padding: clamp(16px, 3vw, 32px); font: inherit; color: var(--th-text); }
-.access-page h1 { font-size: 1.55rem; letter-spacing: -.035em; margin: 0 0 12px; }
-.access-page h2 { font-size: 1.05rem; margin: 22px 0 10px; }
-.access-page p { color: var(--th-muted); line-height: 1.5; }
-.access-page button, .access-page input, .access-page select { font: inherit; color: inherit; border: 1px solid var(--th-line); border-radius: 7px; background: var(--th-surface); padding: 8px 10px; }
-.access-page button { cursor: pointer; }
-.access-page button[type=submit], .access-page .access-primary { color: var(--th-accent); }
-.access-page button:focus-visible, .access-page input:focus-visible, .access-page select:focus-visible { outline: 2px solid var(--th-focus); outline-offset: 3px; }
-.access-page :disabled { opacity: .72; cursor: default; }
-.access-page fieldset:disabled { opacity: 1; }
-.access-page label { display: grid; gap: 6px; font-size: .9rem; }
-.access-page fieldset { border: 0; padding: 0; margin: 14px 0; min-width: 0; }
-.access-page legend { font-weight: 650; margin-bottom: 10px; }
-.access-page :is(input, select) { min-width: 0; max-width: 100%; }
-.access-page :is(label, .access-table-wrap) { min-width: 0; }
-.access-page :is(td, p) { overflow-wrap: anywhere; }
+/* Account, Users, Room Settings, and Security unified onto the --ui-* card-table schema. */
 
-.access-form { display: grid; gap: 14px; max-width: 440px; }
-.access-form--wide { max-width: none; }
-.access-actions, .access-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.access-toolbar { justify-content: space-between; margin-bottom: 16px; }
-.access-toolbar label { min-width: 200px; }
-.access-status { min-height: 1.5em; color: var(--th-muted); }
-.access-status:empty { display: none; }
-.access-status[data-tone=bad] { color: var(--th-bad, var(--th-accent)); }
-
-.access-table-wrap { overflow-x: auto; }
-.access-table { border-collapse: collapse; width: 100%; text-align: left; font: inherit; }
-.access-table th { color: var(--th-muted); font-size: .8rem; font-weight: 550; white-space: nowrap; }
-.access-table td, .access-table th { padding: 10px 12px; border-bottom: 1px solid var(--th-line); vertical-align: middle; }
-.access-table td:first-child, .access-table th:first-child { padding-left: 0; }
-.access-table td:last-child, .access-table th:last-child { padding-right: 0; }
-.access-table td { font-size: .9rem; }
-.access-note { font-size: .85rem; color: var(--th-muted); }
-.access-check { display: flex !important; align-items: center; gap: 8px; }
-.access-check input { accent-color: var(--th-accent); }
-
-.access-dialog { box-sizing: border-box; font: inherit; color: var(--th-text); background: var(--th-bg); border: 1px solid var(--th-line); border-radius: 12px; width: min(620px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; }
-.access-dialog::backdrop { background: #0009; }
-.access-dialog .access-form { max-width: none; }
-.access-dialog :is(button, input, select) { font: inherit; color: inherit; border: 1px solid var(--th-line); border-radius: 7px; background: var(--th-surface); padding: 8px 10px; min-width: 0; max-width: 100%; }
-.access-dialog label { display: grid; gap: 6px; }
-.access-dialog button { cursor: pointer; }
-.access-dialog fieldset { border: 0; min-width: 0; padding: 0; }
-.access-dialog :focus-visible { outline: 2px solid var(--th-focus); outline-offset: 3px; }
-.access-dialog .access-check { overflow-wrap: anywhere; }
-.access-dialog .access-check input { flex: none; }
-
-.access-login { max-width: 420px; margin: 8vh auto 0; }
-.access-tokens { max-width: 560px; margin: 28px auto 0; padding-top: 20px; border-top: 1px solid var(--th-line); }
-.access-tokens[hidden] { display: none; }
-.access-token-reveal { display: grid; gap: 10px; margin: 14px 0; padding: 14px; border: 1px solid var(--th-accent); border-radius: 10px; background: var(--th-surface); }
-.access-token-reveal[hidden] { display: none; }
-.access-token-reveal code { display: block; padding: 8px 10px; border-radius: 6px; background: var(--th-bg); overflow-wrap: anywhere; user-select: all; font-size: .85rem; }
-.access-readonly { color: var(--th-muted); font-size: .85rem; }
-
-@media (max-width: 650px) {
-  .access-page { padding: 18px 14px; }
-  .access-table td, .access-table th { padding-inline: 8px; }
-  .access-login { margin-top: 4vh; }
-  .access-toolbar label { min-width: 0; flex: 1; }
-  .access-dialog { padding: 18px; }
+.access-page,
+.thermite-content > .access-page {
+  max-width: var(--ui-page-narrow);
+  min-width: 0;
+  margin: 0 auto;
+  font: inherit;
+  color: var(--th-text);
 }
 
-/* Room settings: one status line, then a schedule of compact rule cards. */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-.access-page--settings { max-width: 760px; }
-.settings-head { display: flex; align-items: end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 12px; }
-.settings-head h1 { margin: 0; }
-.settings-room { min-width: 220px; }
-.policy-status { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid var(--th-line); border-radius: 10px; background: var(--th-surface); margin: 4px 0 18px; }
-.policy-status strong { font-weight: 600; }
-.policy-status span { color: var(--th-muted); font-size: .85rem; }
-.policy-status[data-tone=locked] { border-color: var(--th-accent); }
-.policy-form { display: grid; gap: 18px; }
-.policy-fields { display: grid; gap: 10px; margin: 0; }
-.policy-fields > .access-note { margin: 0; }
-.access-switch { font-weight: 600; justify-content: space-between; max-width: 420px; cursor: pointer; }
-.access-switch input { appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 1px solid var(--th-line); border-radius: 999px; background: var(--th-raised); cursor: pointer; transition: background .15s; }
-.access-switch input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--th-muted); transition: transform .15s, background .15s; }
-.access-switch input:checked { background: var(--th-accent); border-color: var(--th-accent); }
-.access-switch input:checked::before { transform: translateX(18px); background: var(--th-accent-ink); }
+.access-page--settings,
+.thermite-content > .access-page--settings {
+  max-width: 760px;
+}
+
+.access-page h1,
+.access-page h2,
+.access-page p {
+  margin: 0;
+}
+
+.access-page h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.access-page h2 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.access-page p {
+  color: var(--th-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.access-page a {
+  color: var(--th-accent);
+  text-underline-offset: 3px;
+}
+
+.access-page :is(section, form) > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-tap);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.access-page code {
+  display: block;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 6px;
+  background: var(--th-bg);
+  color: var(--th-text);
+  font-family: var(--ui-font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Unified controls (32px desktop / 44px phone & coarse) ---- */
+.access-page button,
+.access-page select,
+.access-page input:not([type=checkbox], [type=radio]),
+.access-dialog button,
+.access-dialog select,
+.access-dialog input:not([type=checkbox], [type=radio]) {
+  min-height: var(--ui-tap);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-ctl);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--th-text);
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color var(--ui-dur), background-color var(--ui-dur), color var(--ui-dur);
+}
+
+.access-page button,
+.access-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--ui-tap);
+  padding: 0 12px;
+  background: var(--ui-raised);
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.access-page select,
+.access-page input:not([type=checkbox], [type=radio]),
+.access-dialog select,
+.access-dialog input:not([type=checkbox], [type=radio]) {
+  background: var(--th-bg);
+  padding: 0 10px;
+}
+
+.access-page select,
+.access-dialog select {
+  min-width: var(--ui-tap);
+}
+
+.access-page button:hover:not(:disabled),
+.access-dialog button:hover:not(:disabled),
+.access-page select:hover:not(:disabled),
+.access-dialog select:hover:not(:disabled) {
+  border-color: var(--th-accent);
+}
+
+.access-page button[type=submit],
+.access-page .access-primary,
+.access-dialog button[type=submit],
+.access-dialog .access-primary {
+  background: var(--th-accent);
+  border-color: var(--th-accent);
+  color: var(--th-accent-ink);
+  font-weight: 600;
+}
+
+.access-page button[type=submit]:hover:not(:disabled),
+.access-page .access-primary:hover:not(:disabled),
+.access-dialog button[type=submit]:hover:not(:disabled),
+.access-dialog .access-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--th-accent) 88%, var(--th-core));
+  border-color: var(--th-accent);
+}
+
+.access-page .access-danger {
+  background: var(--ui-bad-soft);
+  border-color: color-mix(in srgb, var(--th-bad) 60%, var(--th-line));
+  color: var(--th-bad);
+}
+
+.access-page .access-danger:hover:not(:disabled) {
+  border-color: var(--th-bad);
+}
+
+.access-page button:focus-visible,
+.access-page input:focus-visible,
+.access-page select:focus-visible,
+.access-dialog :focus-visible {
+  outline: 2px solid var(--th-focus);
+  outline-offset: 2px;
+}
+
+.access-page :disabled,
+.access-dialog :disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.access-page fieldset:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.access-page label,
+.access-dialog label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--th-muted);
+  min-width: 0;
+}
+
+.access-page fieldset,
+.access-dialog fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.access-page legend {
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+
+.access-page .access-table-wrap {
+  min-width: 0;
+}
+
+.access-page :is(td, p) {
+  overflow-wrap: anywhere;
+}
+
+/* ---- Compact page headers ---- */
+.access-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.access-head__lead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.access-status {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--th-muted);
+  line-height: 1.4;
+}
+
+.access-status:empty {
+  display: none;
+}
+
+.access-status[data-tone=bad] {
+  color: var(--th-bad);
+}
+
+.access-stack {
+  display: grid;
+  gap: 12px;
+}
+
+/* ---- Framed 10px cards & tinted --ui-well headers ---- */
+.access-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--ui-card-pad);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+.access-card:empty {
+  display: none;
+}
+
+.access-card > h2:first-child {
+  margin: -12px -14px 2px;
+  padding: 8px 14px;
+  background: var(--ui-well);
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--th-muted);
+}
+
+.access-card--table {
+  display: block;
+  padding: 0;
+}
+
+.access-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  background: var(--ui-well);
+  border-bottom: 1px solid var(--ui-border);
+  min-height: 36px;
+}
+
+.access-form {
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+
+.access-form button[type=submit] {
+  justify-self: start;
+}
+
+.access-form--wide {
+  max-width: none;
+}
+
+.access-form--token {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) minmax(110px, 0.7fr) auto;
+  align-items: end;
+  gap: 10px;
+  max-width: none;
+}
+
+.access-form--token button[type=submit] {
+  justify-self: stretch;
+}
+
+.access-actions,
+.access-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.access-toolbar {
+  justify-content: space-between;
+}
+
+.access-toolbar:not(.access-card__head) {
+  margin-bottom: 12px;
+}
+
+.access-toolbar label {
+  min-width: 180px;
+}
+
+/* ---- Framed card-tables (Users & Personal tokens) ---- */
+.access-table-wrap {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border) transparent;
+}
+
+.access-table-wrap[data-more="right"] {
+  box-shadow: inset -18px 0 14px -14px var(--th-accent);
+}
+
+.access-table-wrap[data-more="left"] {
+  box-shadow: inset 18px 0 14px -14px var(--th-accent);
+}
+
+.access-table-wrap[data-more="both"] {
+  box-shadow: inset 18px 0 14px -14px var(--th-accent), inset -18px 0 14px -14px var(--th-accent);
+}
+
+.access-tokens .access-table-wrap:has(table) {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+}
+
+.access-table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.access-table thead th {
+  padding: 7px 12px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--th-muted);
+  background: var(--ui-well);
+  border-bottom: 1px solid var(--ui-border);
+  white-space: nowrap;
+}
+
+.access-table tbody :is(td, th) {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  vertical-align: middle;
+}
+
+.access-table tbody tr:last-child :is(td, th) {
+  border-bottom: 0;
+}
+
+@media (hover: hover) {
+  .access-table tbody tr:hover {
+    background: var(--ui-hover);
+  }
+}
+
+.access-table__primary {
+  font-weight: 600;
+  color: var(--th-text);
+}
+
+.access-table__actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.access-note {
+  font-size: 12px;
+  color: var(--th-muted);
+  line-height: 1.45;
+}
+
+[data-users] {
+  display: grid;
+  gap: 10px;
+}
+
+.access-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--ui-tap);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--th-text);
+  cursor: pointer;
+}
+
+.access-check input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--th-accent);
+  cursor: pointer;
+}
+
+/* ---- Modal dialog (unified with Climate dialog) ---- */
+.access-dialog {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--th-text);
+  background: var(--th-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-dialog);
+  box-shadow: var(--ui-shadow-float);
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  padding: 0;
+}
+
+.access-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.access-dialog::backdrop {
+  background: var(--ui-backdrop);
+}
+
+.access-dialog > h2 {
+  margin: 0;
+  padding: 12px 16px;
+  background: var(--ui-well);
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  flex: none;
+}
+
+.access-dialog > .access-form {
+  max-width: none;
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.access-dialog [role="alert"] {
+  margin: 0;
+  padding: 7px 11px;
+  border: 1px solid var(--th-bad);
+  border-radius: var(--ui-radius-ctl);
+  background: var(--ui-bad-soft);
+  color: var(--th-bad);
+  font-size: 12.5px;
+}
+
+.access-dialog .access-actions {
+  justify-content: flex-end;
+  margin: 4px -16px -16px;
+  padding: 11px 16px;
+  background: var(--ui-well);
+  border-top: 1px solid var(--ui-border);
+}
+
+.access-dialog .access-check {
+  overflow-wrap: anywhere;
+}
+
+/* ---- Account & Personal tokens cards ---- */
+.access-login {
+  display: grid;
+  gap: 10px;
+  max-width: 440px;
+  margin: 4vh auto 0;
+  padding: 16px 18px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+}
+
+.access-login h1 {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.access-login .access-form {
+  max-width: none;
+}
+
+.access-login .access-form button[type=submit] {
+  justify-self: stretch;
+}
+
+.access-login .access-form button[type=button] {
+  justify-self: start;
+}
+
+.access-tokens {
+  display: grid;
+  gap: 12px;
+  max-width: 680px;
+  margin: 14px auto 0;
+  padding: var(--ui-card-pad);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+.access-tokens > h2:first-child {
+  margin: -12px -14px 0;
+  padding: 8px 14px;
+  background: var(--ui-well);
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--th-muted);
+}
+
+.access-tokens[hidden] {
+  display: none;
+}
+
+.access-page:has(.access-tokens:not([hidden])) .access-login {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.access-token-reveal {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--th-accent);
+  border-radius: var(--ui-radius-ctl);
+  background: var(--ui-accent-soft);
+}
+
+.access-token-reveal[hidden] {
+  display: none;
+}
+
+.access-token-reveal p {
+  color: var(--th-text);
+  font-weight: 550;
+}
+
+.access-token-reveal code {
+  user-select: all;
+}
+
+.access-readonly {
+  color: var(--th-muted);
+  font-size: 12.5px;
+}
+
+/* ---- Room settings: unified compact schedule cards ---- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.settings-head h1 {
+  margin: 0;
+}
+
+.settings-room {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--th-muted);
+}
+
+.settings-room select {
+  min-width: 190px;
+}
+
+.access-page--settings > .access-status:not(:empty) {
+  margin-bottom: 10px;
+}
+
+[data-policy] {
+  display: grid;
+  gap: 12px;
+}
+
+.policy-status {
+  display: grid;
+  gap: 3px;
+  padding: var(--ui-card-pad);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+}
+
+.policy-status strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--th-text);
+}
+
+.policy-status span {
+  color: var(--th-muted);
+  font-size: 12px;
+}
+
+.policy-status[data-tone=locked] {
+  border-color: var(--th-accent);
+  background: var(--ui-accent-soft);
+}
+
+.policy-form {
+  display: grid;
+  gap: 12px;
+}
+
+.policy-fields {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.policy-card {
+  display: grid;
+  gap: 8px;
+  padding: var(--ui-card-pad);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+}
+
+.access-switch {
+  font-weight: 600;
+  justify-content: space-between;
+  max-width: 420px;
+  cursor: pointer;
+}
+
+.access-switch input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-raised);
+  cursor: pointer;
+  transition: background var(--ui-dur), border-color var(--ui-dur);
+}
+
+.access-switch input::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--th-muted);
+  transition: transform var(--ui-dur), background var(--ui-dur);
+}
+
+.access-switch input:checked {
+  background: var(--th-accent);
+  border-color: var(--th-accent);
+}
+
+.access-switch input:checked::before {
+  transform: translateX(18px);
+  background: var(--th-accent-ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .access-switch input, .access-switch input::before { transition: none; }
+  .access-switch input,
+  .access-switch input::before {
+    transition: none;
+  }
 }
-.policy-group { display: grid; gap: 10px; margin-top: 10px; }
-.policy-group__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.policy-group__head h2 { margin: 0; }
-.policy-group__head button { padding: 6px 12px; font-size: .85rem; }
-.policy-rules { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.policy-empty { margin: 0; font-size: .85rem; }
-.policy-rule { position: relative; display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--th-line); border-radius: 10px; }
-.policy-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.policy-rule--lock .policy-times { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.policy-rule:not(.policy-rule--lock) .policy-times { grid-template-columns: minmax(0, 200px); }
-.policy-times label { font-size: .8rem; color: var(--th-muted); }
-.policy-times :is(input, select) { width: 100%; color: var(--th-text); font-size: 1rem; }
-.policy-remove { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; padding: 0 !important; border-color: transparent !important; background: transparent !important; font-size: 1.25rem; line-height: 1; color: var(--th-muted); }
-.policy-remove:hover { color: var(--th-text); }
-.access-days { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
-.access-day { position: relative; display: block !important; }
-.access-day input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.access-day span { display: grid; place-items: center; min-width: 42px; height: 32px; padding: 0 6px; border: 1px solid var(--th-line); border-radius: 999px; font-size: .78rem; color: var(--th-muted); }
-.access-day input:checked + span { border-color: var(--th-accent); color: var(--th-text); background: var(--th-raised); }
-.access-day input:focus-visible + span { outline: 2px solid var(--th-focus); outline-offset: 2px; }
-.policy-fields:disabled .access-day span { cursor: default; }
-.access-page button.policy-save { justify-self: start; min-width: 180px; font-weight: 600; color: var(--th-accent-ink); background: var(--th-accent); border-color: var(--th-accent); }
+
+.policy-group {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+.policy-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--ui-well);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.policy-group__head h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--th-muted);
+}
+
+.policy-group__body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.policy-rules {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.policy-rules:empty {
+  display: none;
+}
+
+.policy-empty {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 12.5px;
+  color: var(--th-muted);
+}
+
+.policy-rule {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-ctl);
+  background: var(--ui-well);
+}
+
+.policy-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  margin-right: 36px;
+}
+
+.policy-rule--lock .policy-times {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.policy-rule:not(.policy-rule--lock) .policy-times {
+  grid-template-columns: minmax(0, 190px);
+}
+
+.policy-times label {
+  font-size: 11px;
+  color: var(--th-muted);
+}
+
+.policy-times :is(input, select) {
+  width: 100%;
+  color: var(--th-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.access-page button.policy-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: var(--ui-tap);
+  height: var(--ui-tap);
+  min-width: var(--ui-tap);
+  min-height: var(--ui-tap);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--th-muted);
+}
+
+.access-page button.policy-remove:hover:not(:disabled) {
+  color: var(--th-bad);
+  border-color: transparent;
+  background: var(--ui-bad-soft);
+}
+
+.access-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.access-day {
+  position: relative;
+  display: block !important;
+}
+
+.access-day input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.access-day span {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-card);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--th-muted);
+  transition: border-color var(--ui-dur), background-color var(--ui-dur), color var(--ui-dur);
+}
+
+.access-day input:checked + span {
+  border-color: var(--th-accent);
+  color: var(--th-accent);
+  background: var(--ui-accent-soft);
+  font-weight: 600;
+}
+
+.access-day input:focus-visible + span {
+  outline: 2px solid var(--th-focus);
+  outline-offset: 2px;
+}
+
+.policy-fields:disabled .access-day span {
+  cursor: default;
+}
+
+.access-page button.policy-save {
+  justify-self: start;
+  min-width: 168px;
+}
+
+/* ---- Responsive & phone tap targets (< 820px and coarse pointers) ---- */
 @media (max-width: 650px) {
-  .settings-head { display: grid; align-items: stretch; justify-content: stretch; }
-  .settings-room { min-width: 0; }
-  .settings-room select { width: 100%; }
-  .policy-rule--lock .policy-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .policy-rule:not(.policy-rule--lock) .policy-times { grid-template-columns: minmax(0, 1fr); }
-  .access-days { gap: 5px; }
-  .access-day span { min-width: 38px; }
-  .access-page button.policy-save { justify-self: stretch; }
+  .access-table thead th,
+  .access-table tbody :is(td, th) {
+    padding-inline: 8px;
+  }
+
+  .access-login {
+    margin-top: 0;
+    padding: 14px;
+  }
+
+  .access-form--token {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .access-toolbar label {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .settings-head {
+    display: grid;
+    align-items: stretch;
+    justify-content: stretch;
+  }
+
+  .settings-room {
+    display: grid !important;
+    min-width: 0;
+  }
+
+  .settings-room select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .policy-group__body {
+    padding: 8px 6px;
+  }
+
+  .policy-rule {
+    padding: 10px 6px;
+  }
+
+  .policy-rule--lock .policy-times {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .policy-rule:not(.policy-rule--lock) .policy-times {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .access-page button.policy-save {
+    justify-self: stretch;
+  }
 }
-/* A thumb: every control it hits is 44 px. A rule's fields leave its remove button a column of its own. */
-@media (pointer: coarse) {
-  :is(.access-page, .access-dialog) :is(button, select, input:not([type=checkbox], [type=radio])) { box-sizing: border-box; min-height: 44px; }
-  :is(.access-page, .access-dialog) label { min-height: 44px; }
-  .access-page :is(section, form) > a { display: flex; align-items: center; min-height: 44px; }
-  .policy-times { margin-right: 44px; }
-  .policy-remove { top: 2px; right: 2px; width: 44px; height: 44px; }
-  .access-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-  .access-day span { min-width: 0; height: 44px; }
+
+@media (max-width: 819px) {
+  .access-head:has([data-thermite-titled]):has(.access-status:empty) {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+}
+
+@media (max-width: 819px), (pointer: coarse) {
+  :is(.access-page, .access-dialog) :is(button, select, input:not([type=checkbox], [type=radio])) {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+
+  :is(.access-page, .access-dialog) :is(button, select) {
+    min-width: 44px;
+  }
+
+  .access-check,
+  .access-switch {
+    min-height: 44px;
+  }
+
+  .access-page :is(section, form) > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .policy-times {
+    margin-right: 46px;
+  }
+
+  .access-page button.policy-remove {
+    top: 2px;
+    right: 2px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .access-days {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    gap: 3px;
+  }
+
+  .access-day span {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 4px;
+  }
 }

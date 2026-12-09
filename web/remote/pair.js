@@ -1002,7 +1002,7 @@
       identity.append(name, metadata);
       root.appendChild(identity);
 
-      const status = element("p", "pair-device__status");
+      const status = element("p", "pair-device__status ui-pill");
       const statusIcon = icon("dot");
       const statusText = element("span");
       status.append(statusIcon, statusText);

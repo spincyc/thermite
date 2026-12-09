@@ -1,8 +1,48 @@
-/* Shared application frame; page controls keep their existing behavior.
+/* Shared application frame and unified UI schema tokens; page controls keep their existing behavior.
    Three shapes: a bar across the top below 1180px; from 1180px a narrow
    sidebar, which is a rail (mark, menu, theme) until Remotes shows its right
    panels at 1200px. An installed iPhone app draws under the status bar
    (black-translucent), so the frame, not each page, keeps the safe-area insets. */
+:root {
+  --ui-bg: var(--th-bg);
+  --ui-card: var(--th-surface);
+  --ui-panel: color-mix(in srgb, var(--th-surface) 84%, var(--th-bg));
+  --ui-well: color-mix(in srgb, var(--th-surface) 58%, var(--th-bg));
+  --ui-raised: var(--th-raised);
+  --ui-hover: color-mix(in srgb, var(--th-text) 5%, transparent);
+  --ui-selected: color-mix(in srgb, var(--th-accent) 10%, var(--th-surface));
+  --ui-border: var(--th-line);
+  --ui-border-subtle: color-mix(in srgb, var(--th-line) 55%, transparent);
+  --ui-accent-soft: color-mix(in srgb, var(--th-accent) 14%, var(--th-surface));
+  --ui-heat-soft: color-mix(in srgb, var(--th-flame) 14%, var(--th-surface));
+  --ui-cool-soft: color-mix(in srgb, var(--th-info) 14%, var(--th-surface));
+  --ui-ok-soft: color-mix(in srgb, var(--th-ok) 14%, var(--th-surface));
+  --ui-warn-soft: color-mix(in srgb, var(--th-busy) 14%, var(--th-surface));
+  --ui-bad-soft: color-mix(in srgb, var(--th-bad) 14%, var(--th-surface));
+  --ui-radius-card: 10px;
+  --ui-radius-ctl: 7px;
+  --ui-radius-dialog: 14px;
+  --ui-radius-pill: 999px;
+  --ui-tap: 44px;
+  --ui-page-max: 1440px;
+  --ui-page-narrow: 960px;
+  --ui-page-pad: 14px 20px 28px;
+  --ui-card-pad: 12px 14px;
+  --ui-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-backdrop: color-mix(in srgb, var(--th-bg) 76%, transparent);
+  --ui-shadow-float: 0 12px 28px color-mix(in srgb, #000 32%, transparent);
+  --ui-dur: 140ms ease;
+}
+@media(min-width:820px) {
+  :root {
+    --ui-tap: 32px;
+  }
+}
+@media(pointer:coarse) {
+  :root {
+    --ui-tap: 44px;
+  }
+}
 body.thermite-app { --thermite-nav-width: 128px; --thermite-inset-top: env(safe-area-inset-top, 0px); --thermite-header-height: var(--thermite-inset-top); display: block; place-items: normal; margin: 0; padding: 0; min-width: 0; min-height: 100dvh; font-family: system-ui,-apple-system,"Segoe UI",sans-serif; font-size: 14px; line-height: 1.5; color: var(--th-text); background: var(--th-bg); -webkit-font-smoothing: antialiased; }
 /* The status bar's text is white over any theme; keep a dark strip behind it. */
 body.thermite-app::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 31; height: var(--thermite-inset-top); background: #000; pointer-events: none; }
@@ -12,11 +52,11 @@ body.thermite-app::before { content: ""; position: fixed; inset: 0 0 auto; z-ind
 .thermite-shell .thermite-brand { order: -1; display: flex; align-items: center; padding: 0 10px; min-height: 32px; }
 .thermite-brand img { width: 36px; height: 28px; object-fit: contain; flex: none; }
 [data-theme="light"] .thermite-brand img { content: url("mark-light.svg"); }
-.thermite-navigation { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 0; font-size: 13px; }
-.thermite-navigation .thermite-nav-link { display: flex; align-items: center; min-height: 40px; padding: 9px 10px; border-radius: 6px; background: transparent; }
-.thermite-navigation .thermite-nav-child { margin: -2px 0 10px 10px; padding-left: 10px; min-height: 34px; border-left: 1px solid var(--th-line); border-radius: 0 6px 6px 0; color: var(--th-muted); font-size: 12px; }
-.thermite-navigation .thermite-nav-link:hover { background: var(--th-raised); }
-.thermite-navigation .thermite-nav-link[aria-current="page"] { background: var(--th-surface); color: var(--th-accent); font-weight: 600; }
+.thermite-navigation { display: flex; flex-direction: column; align-items: stretch; gap: 3px; margin: 0; font-size: 13px; }
+.thermite-navigation .thermite-nav-link { display: flex; align-items: center; min-height: 34px; padding: 6px 10px; border-radius: var(--ui-radius-ctl); background: transparent; transition: background-color var(--ui-dur), color var(--ui-dur); }
+.thermite-navigation .thermite-nav-child { margin: -1px 0 8px 10px; padding-left: 10px; min-height: 30px; border-left: 1px solid var(--ui-border); border-radius: 0 var(--ui-radius-ctl) var(--ui-radius-ctl) 0; color: var(--th-muted); font-size: 12px; }
+.thermite-navigation .thermite-nav-link:hover { background: var(--ui-hover); color: var(--th-text); }
+.thermite-navigation .thermite-nav-link[aria-current="page"] { background: var(--ui-accent-soft); color: var(--th-accent); font-weight: 600; box-shadow: inset 2px 0 0 var(--th-accent); }
 .thermite-navigation [data-parent-active] { color: var(--th-accent); }
 .thermite-navigation .thermite-nav-theme { display: none; }
 .thermite-navigation .thermite-secure-link { margin-top: 8px; min-height: 34px; color: var(--th-muted); font-size: 12px; }
@@ -32,12 +72,11 @@ body.thermite-app::before { content: ""; position: fixed; inset: 0 0 auto; z-ind
 .thermite-breadcrumbs a { color: inherit; text-decoration: none; padding: 0; }
 .thermite-breadcrumbs span { padding: 0; }
 .thermite-breadcrumbs [aria-current] { color: var(--th-text); background: transparent; padding: 0; overflow: hidden; text-overflow: ellipsis; }
-.thermite-content > :is(.topology,.cameras,.pair,.thermite-home,.thermite-security) { width: 100%; max-width: 1800px; margin: 0 auto; padding: 16px 24px 32px; }
+.thermite-content > :is(.topology,.cameras,.pair,.thermite-home,.climate-page,.access-page) { width: 100%; max-width: var(--ui-page-max); margin: 0 auto; padding: var(--ui-page-pad); }
 .thermite-app .pair__head { margin-bottom: 12px; }
-.thermite-app :is(.intro,.camera-intro) { padding-top: 0; }
-.thermite-app :is(.intro,.camera-intro) { padding-bottom: 12px; }
-.thermite-app :is(.intro,.camera-intro,.pair__head,.access-page,.thermite-home,.thermite-security) h1 { font-size: 24px; }
-.thermite-app .app { width: 100%; margin: 0 auto; padding: 12px 16px; min-height: calc(100dvh - var(--thermite-header-height)); }
+.thermite-app :is(.intro,.camera-intro) { padding-top: 0; padding-bottom: 10px; }
+.thermite-app :is(.intro,.camera-intro,.pair__head,.access-page,.thermite-home,.climate-header) h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+.thermite-app .app { width: 100%; max-width: var(--ui-page-max); margin: 0 auto; padding: 12px 16px; min-height: calc(100dvh - var(--thermite-header-height)); }
 .thermite-app .app > .panel { min-width: 0; }
 /* Without the right panels the rooms list keeps a panel's width beside the remote. */
 @media(min-width:820px) {
@@ -97,7 +136,7 @@ body.thermite-app::before { content: ""; position: fixed; inset: 0 0 auto; z-ind
 }
 @media(min-width:820px) and (max-width:1179px) { .thermite-app .remote { padding-top: 12px; } }
 @media(max-width:819px) {
-  .thermite-content > :is(.topology,.cameras,.pair,.thermite-home,.thermite-security) { padding: 12px 14px 24px; }
+  .thermite-content > :is(.topology,.cameras,.pair,.thermite-home,.climate-page,.access-page) { padding: 10px 12px 24px; }
   .thermite-app .app { padding: 0; min-height: calc(100dvh - var(--thermite-header-height)); max-height: none; }
   .thermite-app .remote { min-height: calc(100dvh - var(--thermite-header-height)); }
   /* Seen in the bar, a heading that only repeats it stays for screen readers. */
@@ -113,47 +152,100 @@ body.thermite-app::before { content: ""; position: fixed; inset: 0 0 auto; z-ind
   .thermite-app .remote { width: auto; min-height: calc(100dvh - var(--thermite-header-height)); padding: 0 0 env(safe-area-inset-bottom, 0px); border-radius: 0; box-shadow: none; }
 }
 @media(max-width:359px) { .thermite-shell .thermite-brand { display: none; } }
-.thermite-home h1,.thermite-security h1 { margin: 0 0 8px; font-size: 30px; font-weight: 550; letter-spacing: -.04em; }
+.thermite-home h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.025em; }
 .thermite-home::before { content: ""; float: right; width: 120px; height: 96px; margin: 0 0 12px 24px; background: url("mark.svg") center/contain no-repeat; }
 [data-theme="light"] .thermite-home::before { background-image: url("mark-light.svg"); }
-.thermite-home h2 { margin: 0 0 8px; font-size: 19px; font-weight: 550; letter-spacing: -.025em; }
-.thermite-home p,.thermite-security p { color: var(--th-muted); font-size: 13px; line-height: 1.6; margin: 0 0 18px; }
-.thermite-modules { clear: both; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 28px; margin: 28px 0 36px; }
-.thermite-module { display: flex; flex-direction: column; gap: 5px; padding: 18px 0; border: 0; border-bottom: 1px solid var(--th-line); border-radius: 0; color: var(--th-text); text-decoration: none; }
+.thermite-home h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+.thermite-home p { color: var(--th-muted); font-size: 12.5px; line-height: 1.5; margin: 0 0 12px; }
+.thermite-modules { clear: both; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 28px; margin: 20px 0 28px; }
+.thermite-module { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--ui-border-subtle); border-radius: 0; color: var(--th-text); text-decoration: none; }
 .thermite-module:hover { border-color: var(--th-accent); }
 .thermite-module:hover strong { color: var(--th-accent); }
-.thermite-module strong { font-size: 15px; font-weight: 550; }
+.thermite-module strong { font-size: 13.5px; font-weight: 560; }
 .thermite-module span { font-size: 12px; color: var(--th-muted); }
 .thermite-room-scroll { max-width: 100%; overflow-x: auto; }
 .thermite-rooms { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.thermite-rooms th,.thermite-rooms td { text-align: left; border-bottom: 1px solid var(--th-line); padding: 11px 10px; }
-.thermite-rooms th { font-size: 11px; color: var(--th-muted); font-weight: 500; }
+.thermite-rooms th,.thermite-rooms td { text-align: left; border-bottom: 1px solid var(--ui-border-subtle); padding: 7px 12px; }
+.thermite-rooms th { font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--th-muted); background: var(--ui-well); border-bottom-color: var(--ui-border); }
+.thermite-rooms tbody tr:last-child :is(td,th) { border-bottom: 0; }
 .thermite-rooms a { color: var(--th-text); text-decoration: none; }
 .thermite-room-state { color: var(--th-muted); }
 .thermite-content :is(button,select,input,table) { font-family: inherit; }
 :where(.thermite-content) :where(a,button,select,input):focus-visible { outline: 2px solid var(--th-focus); outline-offset: 3px; }
 :where(.thermite-content) :where(summary,textarea):focus-visible { outline: 2px solid var(--th-focus); outline-offset: 3px; }
-.thermite-content > :is(.thermite-system,.thermite-security) { max-width: 960px; padding-top: 24px; }
+
+/* ---- Unified compact UI primitives shared across all pages ---- */
+.ui-page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--ui-border-subtle); }
+.ui-page-head__lead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1 1 220px; }
+.ui-page-head__lead h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+.ui-page-head__meta { margin: 0; font-size: 12.5px; color: var(--th-muted); font-variant-numeric: tabular-nums; }
+.ui-page-head__actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: none; }
+
+.ui-card { background: var(--ui-card); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-card); overflow: hidden; min-width: 0; }
+.ui-card--padded { padding: var(--ui-card-pad); }
+.ui-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; background: var(--ui-well); border-bottom: 1px solid var(--ui-border); min-height: 32px; }
+.ui-card__title { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--th-muted); }
+.ui-card__meta { font-size: 11.5px; color: var(--th-muted); font-variant-numeric: tabular-nums; }
+
+.ui-table-wrap { position: relative; max-width: 100%; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ui-border) transparent; }
+.ui-table-wrap[data-more="right"] { box-shadow: inset -18px 0 14px -14px var(--th-accent); }
+.ui-table-wrap[data-more="left"] { box-shadow: inset 18px 0 14px -14px var(--th-accent); }
+.ui-table-wrap[data-more="both"] { box-shadow: inset 18px 0 14px -14px var(--th-accent), inset -18px 0 14px -14px var(--th-accent); }
+.ui-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ui-table thead th { padding: 7px 12px; text-align: left; font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--th-muted); background: var(--ui-well); border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
+.ui-table tbody :is(td,th) { padding: 6px 12px; text-align: left; border-bottom: 1px solid var(--ui-border-subtle); vertical-align: middle; }
+.ui-table tbody tr:last-child :is(td,th) { border-bottom: 0; }
+@media(hover:hover) { .ui-table tbody tr:hover { background: var(--ui-hover); } }
+
+.ui-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; min-height: 22px; border-radius: var(--ui-radius-pill); border: 1px solid var(--ui-border); background: var(--ui-well); color: var(--th-muted); font-size: 11px; font-weight: 600; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ui-pill[data-tone="ok"] { background: var(--ui-ok-soft); border-color: color-mix(in srgb, var(--th-ok) 50%, var(--th-line)); color: var(--th-ok); }
+.ui-pill[data-tone="accent"] { background: var(--ui-accent-soft); border-color: color-mix(in srgb, var(--th-accent) 55%, var(--th-line)); color: var(--th-accent); }
+.ui-pill[data-tone="heat"] { background: var(--ui-heat-soft); border-color: var(--th-flame); color: var(--th-accent); }
+.ui-pill[data-tone="cool"] { background: var(--ui-cool-soft); border-color: var(--th-info); color: var(--th-info); }
+.ui-pill[data-tone="warn"] { background: var(--ui-warn-soft); border-color: var(--th-busy); color: var(--th-busy); }
+.ui-pill[data-tone="bad"] { background: var(--ui-bad-soft); border-color: var(--th-bad); color: var(--th-bad); }
+
+.ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--ui-tap); min-height: var(--ui-tap); padding: 0 11px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-ctl); background: var(--ui-raised); color: var(--th-text); font: inherit; font-size: 12.5px; font-weight: 560; line-height: 1.2; cursor: pointer; touch-action: manipulation; transition: border-color var(--ui-dur), background-color var(--ui-dur), color var(--ui-dur); }
+.ui-btn:hover:not(:disabled) { border-color: var(--th-accent); }
+.ui-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ui-btn--primary { background: var(--th-accent); border-color: var(--th-accent); color: var(--th-accent-ink); }
+.ui-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--th-accent) 88%, var(--th-core)); }
+.ui-btn--ghost { background: var(--ui-card); }
+.ui-btn--danger { background: var(--ui-bad-soft); border-color: color-mix(in srgb, var(--th-bad) 60%, var(--th-line)); color: var(--th-bad); }
+
+.ui-notice { margin: 0 0 10px; padding: 7px 11px; border-radius: var(--ui-radius-ctl); border: 1px solid var(--ui-border); background: var(--ui-card); color: var(--th-muted); font-size: 12.5px; line-height: 1.4; }
+.ui-notice[data-tone="warn"] { background: var(--ui-warn-soft); border-color: color-mix(in srgb, var(--th-busy) 55%, var(--th-line)); color: var(--th-busy); }
+.ui-notice[data-tone="bad"] { background: var(--ui-bad-soft); border-color: var(--th-bad); color: var(--th-bad); }
+.ui-notice[data-tone="info"] { background: var(--ui-cool-soft); border-color: color-mix(in srgb, var(--th-info) 45%, var(--th-line)); color: var(--th-text); }
+
+/* ---- System page (unified card schema) ---- */
+.thermite-content > .thermite-system { max-width: var(--ui-page-narrow); }
 .thermite-system::before { display: none; }
-.system-runtime { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; padding: 18px 0; border-block: 1px solid var(--th-line); }
-.system-runtime h2 { margin-bottom: 4px; color: var(--th-muted); font-size: 12px; }
-.system-runtime strong { font-size: 20px; font-weight: 500; }
-.thermite-system button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--th-line); border-radius: 7px; background: var(--th-surface); color: var(--th-text); font: inherit; cursor: pointer; }
+.thermite-system .system-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--ui-border-subtle); }
+.thermite-system .system-head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.025em; }
+.thermite-system .system-head__lead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.thermite-system .system-runtime { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-card); background: var(--ui-card); }
+.thermite-system .system-runtime h2 { margin: 0 0 2px; color: var(--th-muted); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.thermite-system .system-runtime strong { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.thermite-system button { min-height: var(--ui-tap); padding: 0 12px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-ctl); background: var(--ui-raised); color: var(--th-text); font: inherit; font-size: 12.5px; font-weight: 560; cursor: pointer; transition: border-color var(--ui-dur), background-color var(--ui-dur); }
 .thermite-system button:hover { border-color: var(--th-accent); }
-.thermite-system [data-system-status] { margin: 10px 0 24px; font-size: 12px; }
-.thermite-system summary { padding: 12px 0; cursor: pointer; }
-.thermite-system [data-system-tools] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 32px; }
-.thermite-system [data-system-tools] section { min-width: 0; border-top: 1px solid var(--th-line); padding: 18px 0; }
-.thermite-system h3 { margin: 0 0 6px; font-size: 15px; font-weight: 550; }
-.thermite-system [data-system-tools] p { margin-bottom: 10px; }
-.thermite-system a { display: inline-block; color: var(--th-accent); text-underline-offset: 3px; padding-block: 5px; }
-@media(pointer:coarse) { .thermite-system button { min-height: 44px; } .thermite-system a { padding-block: 12px; } }
-.thermite-system code { font-size: 12px; }
+.thermite-system [data-system-status] { margin: 0 0 12px; font-size: 12.5px; color: var(--th-muted); }
+.thermite-system details { border: 1px solid var(--ui-border); border-radius: var(--ui-radius-card); background: var(--ui-card); overflow: hidden; }
+.thermite-system summary { display: flex; align-items: center; min-height: 44px; padding: 8px 14px; background: var(--ui-well); font-size: 12.5px; font-weight: 600; color: var(--th-text); cursor: pointer; }
+.thermite-system details[open] > summary { border-bottom: 1px solid var(--ui-border); }
+.thermite-system [data-system-tools] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 12px; }
+.thermite-system [data-system-tools] section { display: flex; flex-direction: column; gap: 6px; min-width: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-ctl); background: var(--ui-well); padding: 10px 12px; }
+.thermite-system .system-tool__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.thermite-system h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.thermite-system [data-system-tools] p { margin: 0; font-size: 12px; color: var(--th-muted); line-height: 1.45; }
+.thermite-system a { display: inline-flex; align-items: center; color: var(--th-accent); text-underline-offset: 3px; font-size: 12.5px; font-weight: 550; min-height: var(--ui-tap); }
+@media(pointer:coarse) { .thermite-system button { min-height: 44px; } .thermite-system a { min-height: 44px; } }
+.thermite-system code { font-family: var(--ui-font-mono); font-size: 11.5px; padding: 2px 6px; border-radius: 5px; background: var(--th-bg); border: 1px solid var(--ui-border-subtle); color: var(--th-text); }
 @media(max-width:600px) { .thermite-system [data-system-tools] { grid-template-columns: minmax(0,1fr); } }
 /* A page says here, above itself, that it could not load a new version (access.js). */
-.thermite-notice { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--th-line); background: var(--th-raised); color: var(--th-text); font-size: 14px; line-height: 1.35; }
-.thermite-not-connected { display: flex; align-items: center; gap: 10px; padding: 18px 0; font-size: 17px; }
+.thermite-notice { margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--ui-border); background: var(--ui-raised); color: var(--th-text); font-size: 13px; line-height: 1.35; }
+.thermite-not-connected { display: flex; align-items: center; gap: 10px; padding: 14px 0; font-size: 15px; }
 .thermite-not-connected::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--th-muted); }
 @media(max-width:600px) { .thermite-home::before { width: 96px; height: 77px; margin-left: 16px; } .thermite-modules { grid-template-columns: minmax(0,1fr); } }
 
-.thermite-shell [hidden]{display:none!important}
+.thermite-shell [hidden]{display:none!important;}

@@ -39,6 +39,42 @@
     return text + (scale ? "\u00b0" + scale : "");
   }
 
+  function numericSetpoint(raw, step) {
+    if (!isKnown(raw)) return null;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return null;
+    const stepSize = Number.isInteger(step) && step > 0 ? step : 100;
+    if (stepSize >= 10 && Math.abs(num) >= 200) return num / 100;
+    return num;
+  }
+
+  function numericTemp(raw) {
+    if (!isKnown(raw)) return null;
+    const num = Number(raw);
+    if (!Number.isFinite(num) || Math.abs(num) >= 200) return null;
+    return num;
+  }
+
+  function thermalDirection(state) {
+    if (!state) return "steady";
+    if (state.online === "OFF" || state.online === false) return "steady";
+    const statusLow = String(state.status || "").toLowerCase();
+    if (statusLow === "offline" || statusLow === "uncommissioned" || statusLow === "unavailable" || statusLow === "initializing") {
+      return "steady";
+    }
+    if (state.heating === "ON" || state.heating === true) return "up";
+    if (state.cooling === "ON" || state.cooling === true) return "down";
+    const modeLow = String(state.mode || "").trim().toLowerCase();
+    if (modeLow === "off") return "steady";
+    const temp = numericTemp(state.temperature);
+    if (temp === null) return "steady";
+    const heatSp = numericSetpoint(state.setpoint, state.step);
+    if (modeLow !== "cool" && heatSp !== null && temp < heatSp - 0.1) return "up";
+    const coolSp = numericSetpoint(state.coolSetpoint, state.step);
+    if ((modeLow === "cool" || modeLow === "auto") && coolSp !== null && temp > coolSp + 0.1) return "down";
+    return "steady";
+  }
+
   function formatHoldUntil(raw) {
     if (!isKnown(raw)) return "";
     const parsed = new Date(String(raw));
@@ -132,7 +168,7 @@
       ? active.getAttribute && active.getAttribute("data-climate-focus")
       : null;
 
-    container.textContent = "";
+    const cards = [];
     list.forEach((state) => {
       const writable = !readOnly && state.control !== false;
       const disabled = !writable || connected === false || state.status === "uncommissioned" || state.status === "unavailable";
@@ -141,13 +177,22 @@
       const hasSetpoint = isKnown(activeSetpoint) && Number.isFinite(Number(activeSetpoint));
       const heating = state.heating === "ON";
       const cooling = state.cooling === "ON";
+      const dir = thermalDirection(state);
       const holdText = state.mode === "Hold" ? formatHoldUntil(state.holdUntil) : "";
 
       const headBadges = [
         make(doc, "span", {
-          class: "climate-pill" + (heating ? " climate-pill--heating" : cooling ? " climate-pill--cooling" : ""),
-          "data-climate-heating": heating ? "on" : "off"
-        }, [heating ? "Heating" : cooling ? "Cooling" : "Idle"])
+          class: "climate-pill" + (heating ? " climate-pill--heating" : cooling ? " climate-pill--cooling" : "")
+        }, [
+          heating
+            ? make(doc, "span", { class: "climate-pill__glyph", "aria-hidden": "true" }, ["\u2191 "])
+            : cooling
+              ? make(doc, "span", { class: "climate-pill__glyph", "aria-hidden": "true" }, ["\u2193 "])
+              : null,
+          make(doc, "span", { "data-climate-heating": heating ? "on" : "off" }, [
+            heating ? "Heating" : cooling ? "Cooling" : "Idle"
+          ])
+        ])
       ];
       if (!writable && isKnown(state.mode)) {
         headBadges.push(make(doc, "span", { class: "climate-pill" }, [String(state.mode)]));
@@ -167,6 +212,29 @@
         : null;
 
       const targetText = formatSetpoint(activeSetpoint, state.scale, state.step);
+      let dirBadge = null;
+      if (dir === "up") {
+        dirBadge = make(doc, "span", {
+          class: "climate-dir",
+          "data-dir": "up",
+          "aria-label": "Heating toward target",
+          title: "Trying to warm up"
+        }, ["\u2191"]);
+      } else if (dir === "down") {
+        dirBadge = make(doc, "span", {
+          class: "climate-dir",
+          "data-dir": "down",
+          "aria-label": "Cooling toward target",
+          title: "Trying to cool down"
+        }, ["\u2193"]);
+      } else if (!writable && hasSetpoint) {
+        dirBadge = make(doc, "span", {
+          class: "climate-dir",
+          "data-dir": "steady",
+          "aria-hidden": "true"
+        }, ["\u2192"]);
+      }
+
       const targetControl = writable
         ? make(doc, "div", { class: "climate-setpoint", role: "group", "aria-label": state.label + " target temperature" }, [
             make(doc, "button", {
@@ -192,7 +260,7 @@
             }, ["+"])
           ])
         : make(doc, "span", { class: "climate-reading__target climate-reading__target--ro", "data-climate-target": state.device }, [
-            hasSetpoint ? "\u2192 " + targetText : targetText
+            targetText
           ]);
 
       const row = make(doc, "div", { class: "climate-card__row" }, [
@@ -202,6 +270,7 @@
         ]),
         make(doc, "div", { class: "climate-card__temps" }, [
           make(doc, "span", { class: "climate-reading__value", "data-climate-temp": state.device }, [formatTemp(state.temperature, state.scale)]),
+          dirBadge,
           targetControl
         ])
       ]);
@@ -231,8 +300,15 @@
         "data-climate-device": state.device,
         "data-climate-status": isKnown(state.status) ? state.status : "unknown"
       }, [row, bannerList, modes]);
-      container.appendChild(card);
+      cards.push(card);
     });
+
+    if (typeof container.replaceChildren === "function") {
+      container.replaceChildren.apply(container, cards);
+    } else {
+      container.textContent = "";
+      cards.forEach((card) => container.appendChild(card));
+    }
 
     if (focusKey && container.querySelector) {
       const next = container.querySelector('[data-climate-focus="' + focusKey + '"]');
@@ -244,6 +320,7 @@
     formatTemp: formatTemp,
     formatSetpoint: formatSetpoint,
     formatHoldUntil: formatHoldUntil,
+    thermalDirection: thermalDirection,
     banners: banners,
     render: render
   };

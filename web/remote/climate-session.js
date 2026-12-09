@@ -198,6 +198,31 @@
     return Boolean(zone && zone.hold && zone.hold.kind && zone.hold.kind !== "none");
   }
 
+  function zoneThermalDirection(zone) {
+    if (!zone) return "steady";
+    if (zone.online === false) return "steady";
+    const statusLow = String(zone.status || "").toLowerCase();
+    if (statusLow === "offline" || statusLow === "uncommissioned" || statusLow === "unavailable" || statusLow === "initializing") {
+      return "steady";
+    }
+    if (zone.heating === true) return "up";
+    if (zone.cooling === true) return "down";
+    const modeLow = String(zone.mode || "").trim().toLowerCase();
+    if (modeLow === "off" || !isFiniteNum(zone.air_temp)) return "steady";
+    const air = Number(zone.air_temp);
+    const canHeat = modeLow === "" || modeLow === "heat" || modeLow === "auto"
+      || modeLow === "emergency" || modeLow === "emheat" || modeLow === "emergency_heat"
+      || modeLow === "manual" || modeLow === "hold";
+    if (canHeat && isFiniteNum(zone.heat_setpoint) && air < Number(zone.heat_setpoint) - 0.1) {
+      return "up";
+    }
+    const canCool = modeLow === "cool" || modeLow === "auto";
+    if (canCool && isFiniteNum(zone.cool_setpoint) && air > Number(zone.cool_setpoint) + 0.1) {
+      return "down";
+    }
+    return "steady";
+  }
+
   function zoneStatusMeta(zone, building, opts) {
     const cfg = opts || {};
     const connected = cfg.connected !== false;
@@ -305,7 +330,7 @@
       return {
         text: "Heating" + (presetLabel ? " \u00b7 " + presetLabel : ""),
         tone: "heat",
-        glyph: "\u25b2",
+        glyph: "\u2191",
         code: "heating",
         banners
       };
@@ -314,7 +339,7 @@
       return {
         text: "Cooling" + (presetLabel ? " \u00b7 " + presetLabel : ""),
         tone: "cool",
-        glyph: "\u2744",
+        glyph: "\u2193",
         code: "cooling",
         banners
       };
@@ -851,6 +876,25 @@
       return zoneStatusMetaOf(z).text;
     }
 
+    function zoneThermalDirectionOf(z) {
+      if (!z) return "steady";
+      const heldHeat = getOptimistic("heat:" + z.id);
+      const heldCool = getOptimistic("cool:" + z.id);
+      const heldMode = getOptimistic("mode:" + z.id);
+      if (heldHeat === null && heldCool === null && heldMode === null) {
+        return zoneThermalDirection(z);
+      }
+      const nextMode = heldMode !== null ? heldMode : z.mode;
+      const turnedOff = String(nextMode || "").trim().toLowerCase() === "off";
+      return zoneThermalDirection(Object.assign({}, z, {
+        mode: nextMode,
+        heat_setpoint: heldHeat !== null ? heldHeat : z.heat_setpoint,
+        cool_setpoint: heldCool !== null ? heldCool : z.cool_setpoint,
+        heating: turnedOff ? false : z.heating,
+        cooling: turnedOff ? false : z.cooling
+      }));
+    }
+
     function zoneHistory(zoneId) {
       return (hist && hist.zones && hist.zones[zoneId]) || null;
     }
@@ -1350,6 +1394,7 @@
       zoneDisplayFan,
       zoneWhy: zoneWhyOf,
       zoneStatusMeta: zoneStatusMetaOf,
+      zoneThermalDirection: zoneThermalDirectionOf,
       slabSetbackWarnings: (p) => slabSetbackWarnings(p, zones(), presets()),
       presetPreviewDiff: (p, bId) => presetPreviewDiff(typeof p === "string" ? preset(p) : p, zones(), bId),
       stepSetpoint,
@@ -1396,6 +1441,7 @@
     resetCurveSupplyAt,
     resetCurvePoints,
     zoneStatusMeta,
+    zoneThermalDirection,
     zoneWhy,
     slabSetbackWarnings,
     presetPreviewDiff,

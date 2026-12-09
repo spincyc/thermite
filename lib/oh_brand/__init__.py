@@ -1,6 +1,6 @@
 """thermite's look: the flaming bowl mark and color themes (palettes, here).
 
-The bowl is one drawing, TORCH: rounded contours in a 64 by 64
+The bowl is one drawing, TORCH: layered closed shapes in a 64 by 64
 box, each painted in a palette role. svg() draws it for the web and
 terminal() in braille dots (eight a cell) and quadrant blocks, from the
 same paths, so the mark is the same in a browser and in a terminal;
@@ -252,13 +252,55 @@ def contrast_problems(palette: Palette) -> list[str]:
 # --------------------------------------------------------------------------
 # the bowl
 
-#: A broad, shallow metalworking bowl with a restrained asymmetric flame.
-#: SVG, app icons and terminal exports share these exact rounded strokes.
+#: A forged metalworking crucible holding a layered thermite flame.
+#: SVG, app icons and terminal exports share these exact closed paths.
 TORCH = (
-    ("flame", "M16 44 C12 39 15 33 21 29 C19 35 24 37 26 36 C23 28 31 23 34 14 "
-              "C39 21 35 28 41 32 C49 36 51 41 45 45 C37 48 23 48 16 44"),
-    ("core", "M29 42 C26 38 30 35 32 32 C32 37 36 39 34 43"),
-    ("metal", "M5 47 L59 47 C56 59 8 59 5 47"),
+    # Recessed 3D crucible mouth behind the fire.
+    ("metal-shade",
+     "M7.4 43.2 C16.5 40.5 47.5 40.5 56.6 43.2 C47.5 45.4 16.5 45.4 7.4 43.2 Z"),
+    # Outer sculptural S-curve flame envelope (deep heat halo & crisp silhouette).
+    ("ember",
+     "M15.2 43.6 C10.4 37.2 11.0 29.2 15.4 24.0 C15.8 28.8 19.2 31.6 23.0 31.2 "
+     "C20.8 24.2 25.4 16.8 34.2 11.8 C34.0 17.8 38.8 21.8 41.8 30.2 "
+     "C43.2 26.2 45.6 23.6 48.2 21.8 C52.6 29.0 52.8 37.8 48.8 43.6 "
+     "C40.5 46.0 23.5 46.0 15.2 43.6 Z"),
+    # Primary blazing copper flame sweeping inside the outer envelope.
+    ("flame",
+     "M17.2 43.8 C13.2 38.0 13.6 31.6 16.3 26.8 C17.4 30.8 20.6 33.4 24.0 33.2 "
+     "C22.4 26.2 26.8 19.2 33.6 14.8 C33.6 20.0 37.2 24.0 40.4 32.0 "
+     "C42.5 28.6 44.8 26.6 47.0 24.8 C50.0 30.8 50.0 38.2 46.8 43.8 "
+     "C39.8 45.6 24.2 45.6 17.2 43.8 Z"),
+    # Luminous molten amber inner S-curve plume.
+    ("glow",
+     "M22.4 43.8 C23.2 35.8 26.8 26.8 33.2 20.8 C33.6 26.6 41.2 34.0 41.4 43.8 "
+     "C35.8 45.2 28.2 45.2 22.4 43.8 Z"),
+    # Incandescent thermite core enclosed inside the flame (high contrast on light too).
+    ("core",
+     "M28.2 40.4 C27.2 36.6 29.2 32.4 32.8 29.2 C34.0 32.6 36.9 36.0 36.1 40.4 "
+     "C35.2 42.8 29.2 42.8 28.2 40.4 Z"),
+    # Crisp rising molten sparks above the flame shoulders.
+    ("spark",
+     "M49.0 13.6 C48.9 15.2 48.6 16.1 48.0 16.8 C47.3 17.5 46.5 17.8 45.6 18.0 "
+     "C45.8 16.5 46.2 15.6 46.8 14.9 C47.5 14.2 48.2 13.8 49.0 13.6 Z"),
+    ("spark",
+     "M18.6 15.0 C19.6 15.2 20.3 15.6 20.7 16.2 C21.1 16.8 21.3 17.5 21.2 18.2 "
+     "C20.2 18.0 19.5 17.6 19.1 17.0 C18.7 16.4 18.5 15.7 18.6 15.0 Z"),
+    # Grounded forged crucible body sweeping continuously into a stable flat base.
+    ("metal-shade",
+     "M7.8 44.2 L56.2 44.2 C55.0 52.2 49.2 57.6 42.0 57.6 L22.0 57.6 "
+     "C14.8 57.6 9.0 52.2 7.8 44.2 Z"),
+    # Warm heat-blush crescent reflected along the right crucible belly.
+    ("rust",
+     "M52.4 47.8 C50.6 52.8 46.2 55.9 40.2 56.3 C36.0 56.5 31.8 56.5 28.6 56.1 "
+     "C36.8 55.4 44.0 52.5 48.0 48.1 C49.4 46.8 52.8 46.6 52.4 47.8 Z"),
+    # Turned-steel specular highlight arc on the left flank under the rim shadow.
+    ("metal",
+     "M11.8 47.6 C13.2 51.6 17.4 54.5 23.4 55.3 C19.2 53.5 16.6 51.0 15.4 48.0 "
+     "C14.7 46.6 11.6 46.8 11.8 47.6 Z"),
+    # Forged overhanging crucible rim lip cradling the base of the fire.
+    ("metal",
+     "M6.6 42.7 C19 44.3 45 44.3 57.4 42.7 C58.6 42.6 58.8 44.7 57.5 45.0 "
+     "C45 47.0 19 47.0 6.5 45.0 C5.2 44.7 5.4 42.6 6.6 42.7 Z"),
 )
 STROKE_WIDTHS = {"flame": 1.8, "core": 1.6, "metal": 2.8}
 WIDTH, HEIGHT = 64, 64
@@ -266,9 +308,9 @@ WIDTH, HEIGHT = 64, 64
 TILE = (-4, -4, 72)
 #: A transparent interface mark, tightly framing the same 64-square paths.
 MARK = (2, 11, 60, 48)
-#: The spark's center. A drop a few dots across can sample to nothing,
+#: The primary spark's center. A drop a few dots across can sample to nothing,
 #: so the terminal drawing always lights the dot here.
-SPARK = (54.0, 6.0)
+SPARK = (47.3, 15.8)
 FLAMES = ("ember", "flame", "glow", "core")
 BODY = ("rust", "metal", "metal-shade")
 #: The terminal drawing's frame starts this far above the bowl, room for
@@ -352,9 +394,7 @@ def svg(palette: Palette | None = None, mode: str = "dark", *, tile: bool = Fals
     var(--th-<role>) (css()), so the page's palette and theme color it.
     `crop` tightly frames the transparent interface mark without stretching."""
     palette = palette or load()
-    colors = ({role: f"var(--th-{role})" for role in ROLES} if css_vars else mark_colors(palette, mode))
-    if css_vars:
-        colors["core"] = "var(--th-mark-core)"
+    colors = ({role: f"var(--th-{role})" for role in ROLES} if css_vars else palette.modes[mode])
     if tile:
         left, top, side = TILE
         box = f"{left} {top} {side} {side}"
@@ -371,8 +411,7 @@ def svg(palette: Palette | None = None, mode: str = "dark", *, tile: bool = Fals
         box = f"0 0 {WIDTH} {HEIGHT}"
         width, height = (size or WIDTH), (size or WIDTH) * HEIGHT // WIDTH
         back = ""
-    shapes = "".join(f'<path fill="none" stroke="{colors[role]}" stroke-width="{STROKE_WIDTHS[role]}" '
-                     f'stroke-linecap="round" stroke-linejoin="round" d="{path}"/>' for role, path in TORCH)
+    shapes = "".join(f'<path fill="{colors[role]}" d="{path}"/>' for role, path in TORCH)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" width="{width}" height="{height}" '
             f'role="img" aria-label="{title}"><title>{title}</title>{back}{shapes}</svg>\n')
 
@@ -402,8 +441,7 @@ def dots(rows: int = 12, layers: tuple[tuple[str, str], ...] = TORCH) -> list[li
     step = unit / samples
     count = columns * 2 * samples
     names = list(dict.fromkeys(role for role, _ in layers))
-    shapes = [(names.index(role) + 1, shape) for role, path in layers
-              for shape in stroke_shapes(path, STROKE_WIDTHS.get(role, 1.8), TERMINAL_STEPS)]
+    shapes = [(names.index(role) + 1, polygon(path, TERMINAL_STEPS)) for role, path in layers]
     grid: list[list[str | None]] = []
     for row in range(rows * 4):
         tally = [[0] * (len(names) + 1) for _ in range(columns * 2)]
@@ -456,7 +494,7 @@ def _cell(block: list[str | None], order: list[str], glow: int) -> tuple[str, st
         return QUADRANTS[mask], fg, bg, QUADRANTS[shape]
     fg = _most(lit, order)
     glyph = chr(0x2800 + sum(bit for bit, role in zip(DOTS, block, strict=True) if role))
-    bg = f"{fg}%{glow}" if glow and len(lit) == 8 and fg in FLAMES else None
+    bg = ("flame" if fg == "core" else f"{fg}%{glow}") if glow and len(lit) == 8 and fg in FLAMES else None
     return glyph, fg, bg, glyph
 
 
@@ -480,7 +518,7 @@ def spec() -> dict:
     make it flicker: the layers, and how dots() samples them."""
     return {"layers": [list(layer) for layer in TORCH], "width": WIDTH, "height": HEIGHT, "top": TERMINAL_TOP,
             "samples": TERMINAL_SAMPLES, "steps": TERMINAL_STEPS, "spark": list(SPARK), "flames": list(FLAMES),
-            "body": list(BODY), "glow": GLOW, "strokes": dict(STROKE_WIDTHS)}
+            "body": list(BODY), "glow": GLOW, "strokes": dict(STROKE_WIDTHS), "fill": True}
 
 def color_depth(stream=None, env: Mapping[str, str] | None = None) -> int:
     """24, 8 or 0 bits: what the terminal shows, honoring NO_COLOR."""
@@ -534,7 +572,7 @@ def terminal(palette: Palette | None = None, mode: str = "dark", rows: int = 12,
     cells tall (cells()); empty cells keep the terminal's own background.
     depth 0 draws the shape without color."""
     palette = palette or load()
-    colors = mark_colors(palette, mode)
+    colors = palette.modes[mode]
     order = list(dict.fromkeys(role for role, _ in TORCH))
     lines = []
     for line in _cells(dots(rows), order):
@@ -576,8 +614,8 @@ def png(palette: Palette | None = None, mode: str = "dark", size: int = 180, sam
     pixel averages samples x samples points, and the bytes are the same on
     every machine (deflate()), so a copy of them can be checked."""
     palette = palette or load()
-    colors = mark_colors(palette, mode)
-    return _painted(colors["surface"], tuple((colors[role], path, STROKE_WIDTHS[role]) for role, path in TORCH), size, samples)
+    colors = palette.modes[mode]
+    return _painted(colors["surface"], tuple((colors[role], path) for role, path in TORCH), size, samples)
 
 
 def _edges(points: Sequence[tuple[float, float]]) -> tuple[tuple[float, float, float, float], ...]:
@@ -605,14 +643,16 @@ def _spans_edges(edges: Sequence[tuple[float, float, float, float]], y: float, l
 
 
 @functools.lru_cache(maxsize=64)
-def _painted(surface: str, layers: tuple[tuple[str, str, float], ...], size: int, samples: int) -> bytes:
+def _painted(surface: str, layers: tuple[tuple[str, str], ...], size: int, samples: int) -> bytes:
     left, top, side = (float(value) for value in TILE)
     count = size * samples
     step = side / count
     inv_step = count / side
     # With each outline's vertical extent and precomputed non-horizontal edge slopes.
-    shapes = [(bytes(rgb(color)), _edges(shape), min(y for _, y in shape), max(y for _, y in shape))
-              for color, path, width in layers for shape in stroke_shapes(path, width)]
+    shapes = []
+    for color, path in layers:
+        points = polygon(path, 16)
+        shapes.append((bytes(rgb(color)), _edges(points), min(y for _, y in points), max(y for _, y in points)))
     back_rgb = rgb(surface)
     back_bytes = bytes(back_rgb)
     back_line = back_bytes * count

@@ -119,9 +119,17 @@
   const access = global.ThermiteAccess?.client;
   const client = create({ access, mock: access?.mock, base: location.origin,
     fetch: access && !access.native && !access.mock ? access.fetch : global.fetch.bind(global), changed: render });
-  function node(tag, value) {
-    if (global.ThermiteDom) return global.ThermiteDom.el(tag, null, value != null ? String(value) : null);
-    const item = document.createElement(tag); if (value != null) item.textContent = value; return item;
+  function node(tag, value, attrs) {
+    if (global.ThermiteDom) return global.ThermiteDom.el(tag, attrs || null, value != null ? String(value) : null);
+    const item = document.createElement(tag);
+    if (attrs) {
+      for (const [key, val] of Object.entries(attrs)) {
+        if (key === "class") item.className = val;
+        else if (typeof item.setAttribute === "function") item.setAttribute(key, String(val));
+      }
+    }
+    if (value != null) item.textContent = value;
+    return item;
   }
   function render() {
     const state = client.state;
@@ -129,10 +137,16 @@
     version.textContent = state.manifest ? state.manifest.runtime.version : "Not available";
     tools.replaceChildren(); advanced.hidden = !state.loaded;
     for (const tool of state.manifest?.tools || []) {
-      const row = node("section"), title = node("h3", tool.label); row.append(title, node("p", tool.description));
+      const row = node("section"), head = node("div", null, { class: "system-tool__head" });
+      const badge = node("span", tool.localOnly ? "Local only" : "Web tool", {
+        class: "ui-pill",
+        "data-tone": tool.localOnly ? "muted" : "accent"
+      });
+      head.append(node("h3", tool.label), badge);
+      row.append(head, node("p", tool.description));
       if (tool.localOnly) {
         row.append(node("p", "On the thermite host · SSH forwarding:"), node("code", tool.url));
-        if (tool.forwarding) row.append(node("p", tool.forwarding));
+        if (tool.forwarding) row.append(node("code", tool.forwarding));
       } else {
         const link = node("a", "Open " + tool.label); link.href = tool.url; link.rel = "noopener noreferrer";
         row.append(link);
