@@ -257,6 +257,7 @@ def _contract_meta(adapter: Any) -> tuple[dict[str, dict[str, Any]], dict[str, d
                 "hard_min": 41.0 if scale == "F" else 5.0,
                 "hard_max": 95.0 if scale == "F" else 35.0,
                 "hard_floor_max": 95.0 if scale == "F" else 35.0,
+                "control": provider in (controls.get("control") or ()),
                 "items": {
                     "temperature": f"{dev_id}_temperature",
                     "setpoint": f"{dev_id}_climate_setpoint",
@@ -288,6 +289,7 @@ def _contract_meta(adapter: Any) -> tuple[dict[str, dict[str, Any]], dict[str, d
                 "hard_min": float(cfg.get("hard_min") or (45.0 if scale == "F" else 7.0)),
                 "hard_max": float(cfg.get("hard_max") or (85.0 if scale == "F" else 29.5)),
                 "hard_floor_max": float(cfg["hard_floor_max"]) if cfg.get("hard_floor_max") is not None else None,
+                "control": provider in (controls.get("control") or ()),
                 "items": {
                     "air_temp": f"{dev_id}_air_temp",
                     "floor_temp": f"{dev_id}_floor_temp",
@@ -354,6 +356,7 @@ def _live_zone_from_items(adapter: Any, meta: dict[str, Any]) -> dict[str, Any]:
             "has_error": has_error,
             "status": status,
             "write_state": write_state,
+            **({"writes_enabled": bool(meta["control"])} if "control" in meta else {}),
             "received_at": None,
             "time_basis": "poll_receipt",
             "native_sched": mode == "Auto",
@@ -393,6 +396,7 @@ def _live_zone_from_items(adapter: Any, meta: dict[str, Any]) -> dict[str, Any]:
         "has_error": has_error,
         "status": status,
         "write_state": write_state,
+        **({"writes_enabled": bool(meta["control"])} if "control" in meta else {}),
         "received_at": None,
         "time_basis": "cloud_receipt",
         "native_sched": False,
@@ -602,6 +606,11 @@ def _merge_helper_overview(
                         fan_modes.append(opt)
                 order = {"off": 0, "auto": 1, "on": 2}
                 fan_modes.sort(key=lambda m: (order.get(str(m).lower(), 9), str(m)))
+            writes_enabled = (
+                bool(raw_z["writes_enabled"])
+                if "writes_enabled" in raw_z
+                else (bool(meta["control"]) if "control" in meta else True)
+            )
             zones[z_id] = {
                 "id": z_id,
                 "building": b_id,
@@ -634,6 +643,7 @@ def _merge_helper_overview(
                 "has_error": bool(raw_z.get("has_error", False)),
                 "status": raw_z.get("status") or ("error" if raw_z.get("has_error") else "stale" if raw_z.get("stale") else "ok" if raw_z.get("online", True) else "offline"),
                 "write_state": raw_z.get("write_state") or raw_z.get("last_write_state") or "idle",
+                "writes_enabled": writes_enabled,
                 "received_at": raw_z.get("received_at"),
                 "time_basis": raw_z.get("time_basis") or "cloud_receipt",
                 "hard_min": raw_z.get("hard_min") if raw_z.get("hard_min") is not None else meta.get("hard_min", 45.0 if units == "F" else 7.0),
@@ -963,6 +973,8 @@ def zone_command(request, zone):
         raise Problem("unknown_zone", 404)
     if target_zone["participation"] == "locked":
         raise Problem("zone_locked", 423)
+    if target_zone.get("writes_enabled") is False:
+        raise Problem("climate_forbidden", 403)
 
     resume = data.get("resume", False)
     if not isinstance(resume, bool):
@@ -999,6 +1011,8 @@ def zone_command(request, zone):
 
     hold_kind = data.get("hold_kind")
     hold_minutes = data.get("hold_minutes")
+    if isinstance(hold_kind, str):
+        hold_kind = {"temporary": "timed", "until_next": "until_next_change"}.get(hold_kind, hold_kind)
     if hold_kind is not None:
         if not isinstance(hold_kind, str) or hold_kind not in scheduler.HOLD_KINDS:
             raise Problem("invalid_command")
@@ -1110,6 +1124,9 @@ def preset_apply(request):
             continue
         if zone["participation"] == "independent":
             results.append({"zone": z_id, "label": zone["label"], "building": b_id, "status": "skipped", "from": before, "to": None, "reason": "zone_independent"})
+            continue
+        if zone.get("writes_enabled") is False:
+            results.append({"zone": z_id, "label": zone["label"], "building": b_id, "status": "skipped", "from": before, "to": None, "reason": "read_only"})
             continue
         raw_t = targets.get(z_id)
         if not raw_t or raw_t.get("include", True) is False:
@@ -1398,17 +1415,23 @@ def zone_policy_detail(request, zone):
     data = body(request)
     if not data or set(data) - {"participation", "schedule_owner"}:
         raise Problem("invalid_policy")
-    if "participation" in data and data["participation"] not in scheduler.PARTICIPATIONS:
+    part_val = data.get("participation")
+    if isinstance(part_val, str):
+        part_val = {"follow": "normal"}.get(part_val, part_val)
+    owner_val = data.get("schedule_owner")
+    if isinstance(owner_val, str):
+        owner_val = {"observe": "observe_only"}.get(owner_val, owner_val)
+    if "participation" in data and part_val not in scheduler.PARTICIPATIONS:
         raise Problem("invalid_policy")
-    if "schedule_owner" in data and data["schedule_owner"] not in scheduler.SCHEDULE_OWNERS:
+    if "schedule_owner" in data and owner_val not in scheduler.SCHEDULE_OWNERS:
         raise Problem("invalid_policy")
 
     with transaction.atomic():
         row, _ = ClimateZonePolicy.objects.get_or_create(zone_id=zone)
         if "participation" in data:
-            row.participation = data["participation"]
+            row.participation = part_val
         if "schedule_owner" in data:
-            row.schedule_owner = data["schedule_owner"]
+            row.schedule_owner = owner_val
         row.revision += 1
         row.updated_by = actor
         row.save()

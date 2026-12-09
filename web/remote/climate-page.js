@@ -796,7 +796,8 @@
       const canCtrl = session.canControl();
       const canMng = session.canManage();
       const locked = zone.participation === "locked";
-      const controlsDisabled = !canCtrl || locked || zone.online === false || zone.status === "uncommissioned";
+      const zoneWritable = zone.writes_enabled !== false;
+      const controlsDisabled = !canCtrl || !zoneWritable || locked || zone.online === false || zone.status === "uncommissioned";
       const hist = session.history();
       const zHist = session.zoneHistory(zone.id);
       const dispTarget = session.zoneDisplayTarget(zone);
@@ -936,7 +937,7 @@
         holdInfo.push(el("p", { class: "climate-detail__sub" },
           "Next transition: " + clean(zone.next_transition.preset_label || zone.next_transition.preset) + " at " + clean(zone.next_transition.local_time || Session.formatClock(zone.next_transition.at))));
       }
-      if (canCtrl && !locked) {
+      if (canCtrl && zoneWritable && !locked) {
         const holdBar = buildHoldBar(zone);
         holdInfo.push(holdBar);
       }
@@ -947,14 +948,14 @@
       // Policy (Participation & Schedule Owner)
       const partSelect = el("select", { "aria-label": "Zone participation", disabled: !canMng },
         [["follow", "Follow presets & schedule"], ["independent", "Independent"], ["locked", "Locked"]].map(([v, lbl]) =>
-          el("option", { value: v, selected: zone.participation === v }, lbl)
+          el("option", { value: v, selected: zone.participation === v || (v === "follow" && zone.participation === "normal") }, lbl)
         )
       );
       partSelect.addEventListener("change", () => session.saveZonePolicy(zone.id, { participation: partSelect.value }));
 
       const ownerSelect = el("select", { "aria-label": "Schedule owner", disabled: !canMng },
         [["thermite", "Thermite"], ["native", "Native thermostat"], ["observe", "Observe only"]].map(([v, lbl]) =>
-          el("option", { value: v, selected: zone.schedule_owner === v }, lbl)
+          el("option", { value: v, selected: zone.schedule_owner === v || (v === "observe" && zone.schedule_owner === "observe_only") }, lbl)
         )
       );
       ownerSelect.addEventListener("change", () => session.saveZonePolicy(zone.id, { schedule_owner: ownerSelect.value }));
@@ -974,7 +975,7 @@
           el("div", {}, el("dt", {}, "Hard Air Range"), el("dd", {}, Session.formatTemp(zone.hard_min, scale, 0) + " \u2013 " + Session.formatTemp(zone.hard_max, scale, 0))),
           el("div", {}, el("dt", {}, "Hard Floor Max"), el("dd", {}, zone.hard_floor_max != null ? Session.formatTemp(zone.hard_floor_max, scale, 0) : "\u2014")),
           el("div", {}, el("dt", {}, "Thermostat"), el("dd", {}, [clean(zone.model), clean(zone.address)].filter(Boolean).join(" \u00b7 ") || "\u2014")),
-          el("div", {}, el("dt", {}, "Write State"), el("dd", {}, clean(zone.write_state || "confirmed")))
+          el("div", {}, el("dt", {}, "Write State"), el("dd", {}, !zoneWritable ? "read-only" : clean(zone.write_state || "confirmed")))
         )
       ));
 
@@ -1056,7 +1057,8 @@
         const scale = zone.scale || session.units();
         const isSel = sel && sel.id === zone.id;
         const locked = zone.participation === "locked";
-        const controlsDisabled = !canCtrl || locked || zone.online === false || zone.status === "uncommissioned";
+        const zoneWritable = zone.writes_enabled !== false;
+        const controlsDisabled = !canCtrl || !zoneWritable || locked || zone.online === false || zone.status === "uncommissioned";
         const dispTarget = session.zoneDisplayTarget(zone);
 
         const inlineMetaParts = [];

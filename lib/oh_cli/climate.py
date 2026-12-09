@@ -254,6 +254,10 @@ def _format_tekmar_zone(entry: dict[str, Any]) -> str:
         parts.append("heating")
     if entry.get("cooling_call") is True:
         parts.append("cooling")
+    if entry.get("fan_mode"):
+        parts.append(f"fan={entry['fan_mode']}")
+    if entry.get("writes_enabled") is True:
+        parts.append("writable")
     if entry.get("stale") is True:
         parts.append("STALE")
     if entry.get("has_error") is True:
@@ -716,8 +720,10 @@ def cmd_tekmar_commission(arguments: argparse.Namespace) -> int:
         oh_cli.emit(summary)
     else:
         zone_names = ",".join(z.device_id for z in contract.zones) or "none"
+        writable_names = ",".join(z.device_id for z in contract.zones if z.writes_enabled)
         mode_str = "writes-enabled" if contract.writes_enabled else "read-only"
-        print(f"commissioned tekmar building {contract.building_id} ({mode_str}): zones={zone_names} ({path})")
+        w_note = f" writable={writable_names}" if contract.writes_enabled and writable_names else ""
+        print(f"commissioned tekmar building {contract.building_id} ({mode_str}): zones={zone_names}{w_note} ({path})")
     return 0
 
 

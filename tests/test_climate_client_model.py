@@ -613,6 +613,33 @@ const fakeBackend = {
   assert.equal(s.zoneDisplayFan(z), "On");
   assert.equal(sent[0][0], "theater");
   assert.equal(sent[0][1].fan_mode, "On");
+
+  // Cool-mode setHold uses cool_setpoint, not heat_setpoint
+  await s.setHold("theater", "temporary", 120);
+  assert.equal(sent[1][1].cool_setpoint, 73);
+  assert.equal(sent[1][1].heat_setpoint, undefined);
+
+  // Per-zone writes_enabled=false blocks commands on read-only zones even when user canControl
+  const roZone = Object.assign({}, coolZone, { id: "ro_zone", label: "Read Only", writes_enabled: false });
+  const roBackend = Object.assign({}, fakeBackend, {
+    overview: async () => ({
+      version: 1, units: "F",
+      permissions: { can_read: true, can_control: true, can_manage: true },
+      buildings: [{ id: "main", label: "Main", online: true, zone_ids: ["theater", "ro_zone"] }],
+      zones: [Object.assign({}, coolZone, { writes_enabled: true }), roZone],
+      presets: [], schedules: {}, events: []
+    })
+  });
+  const s2 = Session.create({ backend: roBackend });
+  await s2.refresh();
+  assert.equal(s2.zoneCanControl(s2.zone("theater")), true);
+  assert.equal(s2.zoneCanControl(s2.zone("ro_zone")), false);
+  const sentBeforeRo = sent.length;
+  await s2.setSetpoint("ro_zone", 72);
+  await s2.setMode("ro_zone", "Heat");
+  await s2.setFanMode("ro_zone", "On");
+  assert.equal(sent.length, sentBeforeRo, "read-only zone must not dispatch commands");
+  s2.stop();
   s.stop();
   process.stdout.write(JSON.stringify({ ok: true }));
 })().catch((err) => { process.stderr.write((err.stack || String(err)) + "\n"); process.exit(1); });

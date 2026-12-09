@@ -952,6 +952,39 @@ class TekmarCliCommands(unittest.TestCase):
         self.assertEqual(spec.enum_values.get("auto"), "0")
         self.assertEqual(spec.enum_values.get("on"), "100")
 
+    def test_mode_lowercase_wire_put_and_fan_readback_confirmation(self):
+        now_box = [datetime(2026, 12, 8, 22, 40, 0, tzinfo=timezone.utc)]
+        with oh_climate_sim.TekmarServer(
+            writes_enabled=True,
+            now=lambda: now_box[0],
+            poll_interval_s=60.0,
+        ) as server:
+            base = server.url
+            # Prime snapshot so fan_spec is cached.
+            self.assertEqual(_http_json(f"{base}/tekmar/buildings/main_house")[0], 200)
+
+            # Lowercase mode input is accepted and sent lowercase to Tekmar Cloud (official SPA format).
+            code, acked = _http_json(
+                f"{base}/tekmar/devices/great_room_stat/command",
+                method="POST",
+                payload={"mode": "cool", "cool_setpoint": 73.0, "fan_mode": "On"},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(acked["last_write_state"], "acknowledged")
+
+            mode_puts = [b for m, p, b in server.cloud.requests if m == "PUT" and p.endswith("/settings/mode")]
+            self.assertEqual(mode_puts[-1], "cool")
+
+            # Later readback confirms mode, cool setpoint, AND fan enum mapping cleanly.
+            now_box[0] = now_box[0] + timedelta(seconds=5)
+            code2, refreshed = _http_json(f"{base}/tekmar/buildings/main_house/refresh", method="POST", payload={})
+            self.assertEqual(code2, 200)
+            z = refreshed["zones"]["great_room_stat"]
+            self.assertEqual(z["mode"], "Cool")
+            self.assertEqual(z["cool_setpoint"], 73.0)
+            self.assertEqual(z["fan_mode"], "On")
+            self.assertEqual(z["last_write_state"], "confirmed")
+
 
 if __name__ == "__main__":
     unittest.main()

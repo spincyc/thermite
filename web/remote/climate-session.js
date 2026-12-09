@@ -831,14 +831,34 @@
       return false;
     }
 
+    function zoneCanControl(z) {
+      return Boolean(
+        canControl()
+        && z
+        && z.writes_enabled !== false
+        && z.participation !== "locked"
+        && z.online !== false
+        && z.status !== "uncommissioned"
+      );
+    }
+
+    function requireZoneWritable(z) {
+      if (!requireControl(z.label)) return false;
+      if (z.writes_enabled === false) {
+        toast(z.label, "Zone is read-only.", "muted");
+        return false;
+      }
+      if (z.participation === "locked") {
+        toast(z.label, "Zone is locked.", "muted");
+        return false;
+      }
+      return true;
+    }
+
     function sendSetpoint(zoneId, nextVal, holdOpts) {
       const z = zone(zoneId);
       if (!z) return Promise.resolve(null);
-      if (!requireControl(z.label)) return Promise.resolve(null);
-      if (z.participation === "locked") {
-        toast(z.label, "Zone is locked.", "muted");
-        return Promise.resolve(null);
-      }
+      if (!requireZoneWritable(z)) return Promise.resolve(null);
       let target = Number(nextVal);
       if (!Number.isFinite(target)) return Promise.resolve(null);
       if (z.hard_min != null && target < z.hard_min) target = z.hard_min;
@@ -876,11 +896,7 @@
     function setFloorSetpoint(zoneId, nextVal) {
       const z = zone(zoneId);
       if (!z) return Promise.resolve(null);
-      if (!requireControl(z.label)) return Promise.resolve(null);
-      if (z.participation === "locked") {
-        toast(z.label, "Zone is locked.", "muted");
-        return Promise.resolve(null);
-      }
+      if (!requireZoneWritable(z)) return Promise.resolve(null);
       let target = Number(nextVal);
       if (!Number.isFinite(target)) return Promise.resolve(null);
       if (z.hard_floor_max != null && target > z.hard_floor_max) target = z.hard_floor_max;
@@ -914,11 +930,7 @@
     function setMode(zoneId, mode) {
       const z = zone(zoneId);
       if (!z) return Promise.resolve(null);
-      if (!requireControl(z.label)) return Promise.resolve(null);
-      if (z.participation === "locked") {
-        toast(z.label, "Zone is locked.", "muted");
-        return Promise.resolve(null);
-      }
+      if (!requireZoneWritable(z)) return Promise.resolve(null);
       setOptimistic("mode:" + z.id, mode);
       emit({ type: "change" });
       return Promise.resolve(backend.commandZone(z.id, { mode: mode })).then((res) => {
@@ -935,11 +947,7 @@
     function setFanMode(zoneId, fanMode) {
       const z = zone(zoneId);
       if (!z) return Promise.resolve(null);
-      if (!requireControl(z.label)) return Promise.resolve(null);
-      if (z.participation === "locked") {
-        toast(z.label, "Zone is locked.", "muted");
-        return Promise.resolve(null);
-      }
+      if (!requireZoneWritable(z)) return Promise.resolve(null);
       setOptimistic("fan:" + z.id, fanMode);
       emit({ type: "change" });
       return Promise.resolve(backend.commandZone(z.id, { fan_mode: fanMode })).then((res) => {
@@ -956,15 +964,15 @@
     function setHold(zoneId, holdKind, holdMinutes) {
       const z = zone(zoneId);
       if (!z) return Promise.resolve(null);
-      if (!requireControl(z.label)) return Promise.resolve(null);
-      if (z.participation === "locked") {
-        toast(z.label, "Zone is locked.", "muted");
-        return Promise.resolve(null);
-      }
+      if (!requireZoneWritable(z)) return Promise.resolve(null);
       const payload = { hold_kind: holdKind };
       if (holdMinutes !== undefined && holdMinutes !== null) payload.hold_minutes = Number(holdMinutes);
       const displayed = zoneDisplayTarget(z);
-      if (isFiniteNum(displayed)) payload.heat_setpoint = Number(displayed);
+      if (isFiniteNum(displayed)) {
+        const isCool = String(zoneDisplayMode(z) || "").toLowerCase() === "cool";
+        if (isCool) payload.cool_setpoint = Number(displayed);
+        else payload.heat_setpoint = Number(displayed);
+      }
       return Promise.resolve(backend.commandZone(z.id, payload)).then((res) => {
         toast(z.label, "Hold updated", "");
         return res;
@@ -978,8 +986,15 @@
       const z = zone(zoneId);
       if (!z) return Promise.resolve(null);
       if (!requireControl(z.label)) return Promise.resolve(null);
+      if (z.writes_enabled === false) {
+        toast(z.label, "Zone is read-only.", "muted");
+        return Promise.resolve(null);
+      }
       clearOptimistic("heat:" + z.id);
+      clearOptimistic("cool:" + z.id);
       clearOptimistic("floor:" + z.id);
+      clearOptimistic("mode:" + z.id);
+      clearOptimistic("fan:" + z.id);
       return Promise.resolve(backend.commandZone(z.id, { resume: true })).then((res) => {
         toast(z.label, "Resumed schedule", "");
         return res;
@@ -1189,6 +1204,7 @@
       canControl,
       canManage,
       isReadOnly,
+      zoneCanControl,
       buildingFilter: () => filterBuilding,
       setBuilding,
       activeView: () => currentView,

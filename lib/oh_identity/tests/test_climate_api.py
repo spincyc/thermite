@@ -389,6 +389,15 @@ class ClimateApiTests(TestCase):
         self.assertEqual(ok_cmd.json()["hold"]["kind"], "timed")
         self.assertIsNotNone(ok_cmd.json()["hold"]["until"])
 
+        # Per-zone writes_enabled=False gates read-only zones cleanly (403 on command, skipped in preset apply).
+        self.helper_state["zones"][1]["writes_enabled"] = False
+        ro_cmd = self.call(member, "post", "/api/v1/climate/zones/primary_bath_stat/command", {"heat_setpoint": 72})
+        self.assertEqual((ro_cmd.status_code, ro_cmd.json()["error"]), (403, "climate_forbidden"))
+        ro_dry = self.call(member, "post", "/api/v1/climate/presets/apply", {"preset": "home_day", "dry_run": True})
+        self.assertEqual(ro_dry.status_code, 200)
+        ro_status = {r["zone"]: (r["status"], r.get("reason")) for r in ro_dry.json()["results"]}
+        self.assertEqual(ro_status["primary_bath_stat"], ("skipped", "read_only"))
+
     def test_zone_lock_and_independent_participation_and_admin_crud_cas(self):
         admin = self.signed_in("owner")
         self.call(admin, "post", "/api/v1/climate/presets", {

@@ -1490,11 +1490,15 @@ class ClimateService:
                 return 409, self.tekmar_zone_payload(
                     device_id, contract, z_contract, state, ok=False, error="writes_disabled"
                 )
-            if mode is not None and mode.strip() not in z_contract.writable_modes:
-                self._inc_write_outcome(contract.building_id, device_id, "refused")
-                return 409, self.tekmar_zone_payload(
-                    device_id, contract, z_contract, state, ok=False, error="mode_not_writable"
-                )
+            mode_canonical: str | None = None
+            if mode is not None:
+                by_low = {m.lower(): m for m in z_contract.writable_modes}
+                mode_canonical = by_low.get(mode.strip().lower())
+                if mode_canonical is None:
+                    self._inc_write_outcome(contract.building_id, device_id, "refused")
+                    return 409, self.tekmar_zone_payload(
+                        device_id, contract, z_contract, state, ok=False, error="mode_not_writable"
+                    )
             for label, val in (("heat_setpoint", heat_sp), ("cool_setpoint", cool_sp)):
                 if val is not None:
                     if z_contract.hard_min is None or z_contract.hard_max is None:
@@ -1532,10 +1536,24 @@ class ClimateService:
             fan_wire: str | None = None
             if isinstance(fan, str):
                 fan_clean = fan.strip()
+                fan_low = fan_clean.lower()
                 cached_z = state.snapshot.zone_by_id(device_id) if state.snapshot is not None else None
                 fan_spec = cached_z.settings.get("fan") if cached_z is not None else None
                 if fan_spec is not None and fan_spec.enum_values:
-                    fan_wire = fan_spec.enum_values.get(fan_clean.lower(), fan_clean)
+                    if fan_low in fan_spec.enum_values:
+                        fan_wire = fan_spec.enum_values[fan_low]
+                    elif fan_low == "off" and "auto" in fan_spec.enum_values:
+                        fan_wire = fan_spec.enum_values["auto"]
+                    elif fan_low == "auto" and "off" in fan_spec.enum_values:
+                        fan_wire = fan_spec.enum_values["off"]
+                    elif fan_low == "on" and fan_spec.maximum is not None:
+                        fan_wire = tekmar_api._format_plain_value(fan_spec.maximum)
+                    else:
+                        fan_wire = fan_clean
+                elif fan_low in ("off", "auto"):
+                    fan_wire = "0"
+                elif fan_low == "on":
+                    fan_wire = "100"
                 else:
                     fan_wire = fan_clean
             client = self._tekmar_client(contract, writes_enabled=True)
@@ -1544,7 +1562,7 @@ class ClimateService:
                     client.set_device_command,
                     contract.building_id,
                     device_id,
-                    mode=mode.strip() if isinstance(mode, str) else None,
+                    mode=mode_canonical,
                     heat_setpoint=float(heat_sp) if heat_sp is not None else None,
                     cool_setpoint=float(cool_sp) if cool_sp is not None else None,
                     floor_setpoint=float(floor_sp) if floor_sp is not None else None,

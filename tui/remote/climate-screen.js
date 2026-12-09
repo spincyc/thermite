@@ -396,6 +396,7 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
   const dispTarget = cs.zoneDisplayTarget(z);
   const dispFloor = cs.zoneDisplayFloor(z);
   const canCtrl = cs.canControl();
+  const zoneWritable = z.writes_enabled !== false;
   const locked = z.participation === "locked";
   let y = 0;
 
@@ -409,6 +410,10 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
     g.put(1, y, fit("Read-only \u00b7 Sign in on HTTPS to adjust climate", Math.max(1, w - 2)), "dim");
     y += 1;
     if (y >= h) return;
+  } else if (!zoneWritable) {
+    g.put(1, y, fit("Read-only zone (writes disabled)", Math.max(1, w - 2)), "dim");
+    y += 1;
+    if (y >= h) return;
   }
 
   // Primary Air / Target / Floor / RH readout + interactive step chips
@@ -416,7 +421,7 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
   const tgtStr = fmtTemp(dispTarget, scale, 0);
   const airPrefix = fit(airStr + "  Tgt ", Math.min(length(airStr + "  Tgt "), Math.max(1, w - 2))).trimEnd() + " ";
   let x = g.put(1, y, airPrefix, "base");
-  if (canCtrl && !locked && x + length(tgtStr) + 8 < w) {
+  if (canCtrl && zoneWritable && !locked && x + length(tgtStr) + 8 < w) {
     x = kit.chip(g, ctx, x, y, "\u2212", { kind: "climate-step", zone: z.id, delta: -1, key: "cl-down:" + z.id, focus: true, label: "Lower target (-)" }, "key") + 1;
     x = g.put(x, y, tgtStr, "strong") + 1;
     x = kit.chip(g, ctx, x, y, "+", { kind: "climate-step", zone: z.id, delta: 1, key: "cl-up:" + z.id, focus: true, label: "Raise target (+)" }, "key") + 2;
@@ -523,7 +528,8 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
         }, "key") + 1;
       }
     });
-    if (canCtrl && (z.hold || z.drifted) && cx + 10 <= w) {
+    const activeHold = Boolean(z.hold && z.hold.kind && z.hold.kind !== "none");
+    if (canCtrl && zoneWritable && (activeHold || z.drifted) && cx + 10 <= w) {
       kit.chip(g, ctx, cx, y, "r Resume", {
         kind: "climate-resume", zone: z.id, key: "cl-resume:" + z.id, focus: true, label: "Resume schedule (r)"
       }, "switch.on");

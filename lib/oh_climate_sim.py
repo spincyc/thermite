@@ -909,7 +909,7 @@ class FakeTekmarCloud:
 
                     def _apply_zone() -> None:
                         if field_name == "mode":
-                            zone.mode = val_text
+                            zone.mode = next((m for m in zone.modes if m.lower() == val_text.lower()), val_text)
                         elif field_name == "heat":
                             zone.heat_setpoint = float(val_text)
                         elif field_name == "cool":
@@ -917,7 +917,8 @@ class FakeTekmarCloud:
                         elif field_name == "floor":
                             zone.floor_setpoint = float(val_text)
                         elif field_name == "fan":
-                            zone.fan = val_text
+                            low = val_text.lower()
+                            zone.fan = "On" if low in ("100", "on") else "Auto" if low in ("0", "auto", "off") else val_text
                     apply_fn = _apply_zone
                 else:
                     return tekmar_api.TekmarResponse(404, b"not found")

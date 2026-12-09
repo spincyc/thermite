@@ -1251,10 +1251,19 @@ def compare_tekmar_readback(
         elif field_name == "floor":
             actual = zone.floor_setpoint
         elif field_name == "fan":
+            spec = zone.settings.get("fan")
             actual = zone.fan_mode
+            if actual is None and spec is not None:
+                actual = spec.val
             if actual is None:
-                spec = zone.settings.get("fan")
-                actual = spec.val if spec is not None else None
+                return "unknown"
+            exp_str = str(expected).strip().lower()
+            act_str = str(actual).strip().lower()
+            act_wire = spec.enum_values.get(act_str) if (spec is not None and spec.enum_values) else None
+            if act_str != exp_str and (act_wire is None or act_wire.strip().lower() != exp_str):
+                if not _values_match(actual, expected):
+                    return "different"
+            continue
         else:
             spec = zone.settings.get(field_name)
             actual = spec.val if spec is not None else None
@@ -1990,9 +1999,12 @@ class TekmarClient:
             cleaned = _clean_text(value, limit=32)
             if not cleaned:
                 raise ValueError("mode must be a non-empty string")
-            if cleaned not in zone.writable_modes:
+            by_low = {m.lower(): m for m in zone.writable_modes}
+            canonical = by_low.get(cleaned.lower())
+            if canonical is None:
                 raise TekmarError("mode_not_writable")
-            return cleaned, cleaned
+            # Official Tekmar 486 SPA sends lowercase mode text ("off"/"heat"/"cool"/"auto").
+            return canonical.lower(), canonical
         if field_name in ("heat", "cool"):
             if zone.hard_min is None or zone.hard_max is None:
                 raise TekmarError("limits_not_configured")

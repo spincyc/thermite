@@ -170,6 +170,7 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
             "hard_min": desc.get("hard_min", 45.0 if scale == "F" else 7.0),
             "hard_max": desc.get("hard_max", 85.0 if scale == "F" else 29.5),
             "hard_floor_max": desc.get("hard_floor_max"),
+            "control": bool(desc.get("control", False)),
             "items": dict(desc.get("items") or {}),
         }
     if not zones and not buildings:
