@@ -233,6 +233,12 @@ class YokeSettings(TypedDict, total=False):
     open_mode: bool
 
 
+class LiebherrCloudConfig(TypedDict, total=False):
+    scale: Literal["F", "C"]
+    nickname: str
+    poll_interval_s: int | float
+
+
 class DeviceConfig(TypedDict, total=False):
     sony_ip_control: TvConfig
     androidtv_googletv: AndroidTvConfig
@@ -249,6 +255,7 @@ class DeviceConfig(TypedDict, total=False):
     bk808_cec: Cec
     nuheat_http: NuheatConfig
     tekmar_cloud: TekmarCloudConfig
+    liebherr_cloud: LiebherrCloudConfig
     yoke_ywp: YokeYwpConfig
 
 

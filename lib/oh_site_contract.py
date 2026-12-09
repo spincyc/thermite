@@ -192,6 +192,47 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
     }
 
 
+def appliances(house: House, conf: Conf, metrics_port: int | None = None) -> dict | None:
+    """The compiled appliances contract (oh_identity.appliances_api): loopback
+    helper port, appliance devices (from the appliance() integration hook) and
+    Prometheus port for temperature history. None when the house has none."""
+    import oh_ports
+
+    devices: dict[str, dict] = {}
+    units = "F"
+    for device in house.devices:
+        desc = remote_model.appliance_device(device)
+        if not desc:
+            continue
+        room_id = device["room"]
+        provider = str(desc.get("provider") or "appliance")
+        scale = str(desc.get("scale") or "F").upper()
+        if scale in ("F", "C"):
+            units = scale
+        devices[device["id"]] = {
+            "id": device["id"],
+            "room": room_id,
+            "room_label": house.room_label(room_id),
+            "label": str(device.get("name") or house.room_label(room_id) or device["id"]),
+            "kind": str(device.get("kind") or "refrigerator"),
+            "model": str(device.get("model") or ""),
+            "provider": provider,
+            "scale": scale if scale in ("F", "C") else "F",
+            **({"nickname": str(desc["nickname"])} if desc.get("nickname") else {}),
+            "poll_interval_s": int(desc.get("poll_interval_s") or 90),
+            "control": bool(desc.get("control", False)),
+            "items": dict(desc.get("items") or {}),
+        }
+    if not devices:
+        return None
+    return {
+        "port": oh_ports.APPLIANCES_PORT,
+        "units": units,
+        "devices": devices,
+        "history": {"port": oh_ports.checked("prometheus", metrics_port or oh_ports.DEFAULTS["prometheus"])},
+    }
+
+
 def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics_port: int | None = None,
             music_host: dict | None = None) -> dict:
     """Serializable RuntimeContract kwargs, derived only from server-side facts.
@@ -448,12 +489,14 @@ def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics
                     or name.endswith(".html") and name != "access.html",
                     **({"admin": True} if name in remote_system.ADMIN_ASSETS else {})} for name in remote.FILES}
     compiled_climate = climate(house, conf, metrics_port)
+    compiled_appliances = appliances(house, conf, metrics_port)
     return {"rooms": rooms, "devices": contract_devices, "states": states, "routing": table,
             "house": copy.deepcopy(house.data), "assets": assets, "build": build,
             "asset_root": str(Path(asset_root).resolve()) if asset_root else None, "pairings": pairings, "groups": groups, "media": media,
             "views": views(house, rooms, activity, pairings), "history": history(house, conf, rooms, metrics_port),
             **({"music": music(house, guards, music_host)} if music_host is not None else {}),
-            **({"climate": compiled_climate} if compiled_climate is not None else {})}
+            **({"climate": compiled_climate} if compiled_climate is not None else {}),
+            **({"appliances": compiled_appliances} if compiled_appliances is not None else {})}
 
 
 def views(house: House, rooms: dict, activity: dict, pairings: dict) -> dict:

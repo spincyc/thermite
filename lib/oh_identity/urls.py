@@ -2,7 +2,7 @@ from django.urls import path, register_converter
 
 from oh_routes import ALIASES, ROUTES
 
-from . import climate_api, music_api, telemetry, views
+from . import appliances_api, climate_api, music_api, telemetry, views
 from .addresses import RoomConverter
 from .streams import events
 from .topics import VIEWS
@@ -24,6 +24,7 @@ urlpatterns = [
     path("api/v1/locks", views.locks),
     path("api/v1/history/rooms", views.room_history),
     path("api/v1/history/climate", climate_api.climate_history_view),
+    path("api/v1/history/appliances", appliances_api.appliances_history_view),
     path("api/v1/alerts", views.alerts),
     # Climate overview, per-zone control, named presets, schedules, calendar events and zone policies.
     path("api/v1/climate", climate_api.overview),
@@ -37,6 +38,13 @@ urlpatterns = [
     path("api/v1/climate/events/<uuid:ident>", climate_api.event_detail),
     path("api/v1/climate/providers/tekmar/auth", climate_api.tekmar_auth_view),
     path("api/v1/climate/providers/tekmar/sync", climate_api.tekmar_sync_view),
+    # Appliances overview, control, refresh, and Liebherr SmartDevice HomeAPI auth/discover/sync.
+    path("api/v1/appliances", appliances_api.overview),
+    path("api/v1/appliances/<slug:appliance>/command", appliances_api.appliance_command),
+    path("api/v1/appliances/<slug:appliance>/refresh", appliances_api.appliance_refresh),
+    path("api/v1/appliances/providers/liebherr/auth", appliances_api.liebherr_auth_view),
+    path("api/v1/appliances/providers/liebherr/discover", appliances_api.liebherr_discover_view),
+    path("api/v1/appliances/providers/liebherr/sync", appliances_api.liebherr_sync_view),
     path("api/v1/rooms/<room:room>/policy", views.room_policy),
     path("api/v1/rooms/<room:room>/lock", views.room_lock),
     path("api/v1/rooms/<room:room>/commands", views.command),
@@ -59,6 +67,7 @@ urlpatterns = [
     *[path("api/v1/events/" + view, events, {"view": view}) for view in VIEWS],
     path("api/v1/events/music", music_api.events),
     path("api/v1/events/climate", climate_api.events_stream),
+    path("api/v1/events/appliances", appliances_api.events_stream),
     path("unifi/media/<path:resource>", views.media),
     path("static/remote/", views.asset, {"name": "index.html"}),
     path("static/remote/<str:name>", views.asset),

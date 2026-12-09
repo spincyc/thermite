@@ -61,7 +61,15 @@
     unknown_event: "thermite does not know that climate event.",
     tekmar_auth_failed: "Tekmar Cloud rejected that email or password. Check your credentials and try again.",
     tekmar_auth_required: "Sign in to Tekmar Cloud before syncing buildings.",
-    tekmar_sync_conflict: "Could not match a building automatically. Check zone bus addresses or sync from CLI."
+    tekmar_sync_conflict: "Could not match a building automatically. Check zone bus addresses or sync from CLI.",
+    appliance_forbidden: "Sign in with an account that can control appliances.",
+    appliance_unavailable: "Appliance control is unavailable right now. Try again in a moment.",
+    appliance_not_configured: "This thermite host has no configured appliances.",
+    appliance_limit_clamped: "That setting is outside this compartment’s allowed range.",
+    unknown_appliance: "thermite does not know that appliance.",
+    liebherr_auth_failed: "Liebherr SmartDevice HomeAPI rejected that API key. Check the key and try again.",
+    liebherr_auth_required: "Enter a Liebherr SmartDevice HomeAPI key before syncing appliances.",
+    liebherr_sync_conflict: "Could not match a Liebherr appliance automatically. Pick the cloud device or sync from CLI."
   };
   // The gateway sends a stream frame at least this often: a heartbeat,
   // {"type":"heartbeat"}, while it has nothing else (oh_identity.streams.HEARTBEAT).
@@ -115,12 +123,12 @@
     const theme = target.searchParams.get("theme"); if (["dark", "light"].includes(theme)) safe.set("theme", theme);
     return path + (safe.size ? "?" + safe.toString() : "");
   }
-  // Everyone reads the site and controls unlocked rooms; climate is read-only for LAN Guests;
-  // accounts add camera media and climate control; administrators manage the site.
+  // Everyone reads the site and controls unlocked rooms; climate and appliances are read-only
+  // for LAN Guests; accounts add camera media and climate/appliance control; admins manage the site.
   const PERMISSIONS = [
-    "site.read", "room.control", "climate.read",
-    "camera.view", "climate.control",
-    "settings.manage", "users.manage", "pairing.manage", "climate.manage"
+    "site.read", "room.control", "climate.read", "appliance.read",
+    "camera.view", "climate.control", "appliance.control",
+    "settings.manage", "users.manage", "pairing.manage", "climate.manage", "appliance.manage"
   ];
   // An https: origin and nothing more, or null.
   function secureOrigin(value) {

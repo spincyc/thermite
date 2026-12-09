@@ -621,6 +621,7 @@ def switching(context: steps.Context, transaction: str | None, how: str = "upgra
     return [steps.StateDirectories(context), steps.MetricsDirectories(context),
             *([steps.MusicDirectories(context)] if playing else []),
             *([steps.ClimateDirectories(context)] if context.needs_climate else []),
+            *([steps.AppliancesDirectories(context)] if context.needs_appliances else []),
             steps.Units(context), steps.ShareCredentials(context), steps.NodeConfinement(context),
             steps.NativePreparation(context), steps.AddonRepository(context),
             NativeIngress(context), deployment,
@@ -720,12 +721,14 @@ def _wanted_hashes(context: steps.Context) -> dict[str, dict[str, str]]:
         tree = {p[len("metrics/"):]: b for p, b in files.items() if p.startswith("metrics/")}
         atv_app = {p: files[p] for p in deploy.ATV_APP if p in files}
         climate_app = {p: files[p] for p in deploy.CLIMATE_APP if p in files}
+        appliances_app = {p: files[p] for p in deploy.APPLIANCES_APP if p in files}
         exporter = {p: files[p] for p in metrics.EXPORTER_APP if p in files}
     else:
         conf = deploy.read_tree(context.area / "conf") if (context.area / "conf").is_dir() else {}
         tree = deploy.read_tree(context.area / "metrics") if (context.area / "metrics").is_dir() else {}
         atv_app = {p: deploy.Blob((context.area / p).read_bytes()) for p in deploy.ATV_APP if (context.area / p).is_file()}
         climate_app = {p: deploy.Blob((context.area / p).read_bytes()) for p in deploy.CLIMATE_APP if (context.area / p).is_file()}
+        appliances_app = {p: deploy.Blob((context.area / p).read_bytes()) for p in deploy.APPLIANCES_APP if (context.area / p).is_file()}
         exporter = {p: deploy.Blob((context.area / p).read_bytes()) for p in metrics.EXPORTER_APP if (context.area / p).is_file()}
     trust = deploy.gateway_trust(context.host) if tree else None
     if trust is not None:
@@ -734,6 +737,7 @@ def _wanted_hashes(context: steps.Context) -> dict[str, dict[str, str]]:
         "conf": {p: deploy.sha256(b.data) for p, b in conf.items()},
         "atv_app": {p: deploy.sha256(b.data) for p, b in atv_app.items()},
         "climate_app": {p: deploy.sha256(b.data) for p, b in climate_app.items()},
+        "appliances_app": {p: deploy.sha256(b.data) for p, b in appliances_app.items()},
         "metrics": {p: deploy.sha256(b.data) for p, b in tree.items()},
         "exporter_app": {p: deploy.sha256(b.data) for p, b in exporter.items()},
     }
@@ -810,6 +814,8 @@ def _scope_decision(context: steps.Context, system: System, installed: dict | No
     active = ["openhab", "gateway", "metrics"]
     if context.needs_climate:
         active.append("climate")
+    if context.needs_appliances:
+        active.append("appliances")
     if context.needs_atv:
         active.append("atv")
     if music.enabled(context.host):
@@ -838,6 +844,15 @@ def _scope_decision(context: steps.Context, system: System, installed: dict | No
                 or bool(steps.ClimateDirectories(context).wrong(system))
                 or wanted["climate_app"] != deployed.get("climate_app", {})):
             changed.add("climate")
+
+    # Appliances helper
+    if context.needs_appliances:
+        if (installed_pins.get("atv_helper") != wanted_pins.get("atv_helper")
+                or bool(stale_units & set(deploy.APPLIANCES_UNITS))
+                or system.unit(oh_units.APPLIANCES).active != "active"
+                or bool(steps.AppliancesDirectories(context).wrong(system))
+                or wanted["appliances_app"] != deployed.get("appliances_app", {})):
+            changed.add("appliances")
 
     # Apple TV helper
     if context.needs_atv:
@@ -904,6 +919,8 @@ def scope_work(context: steps.Context, system: System, work: Work, installed: di
             stop_units.append(oh_units.ACCESS_UNITS[2])
     if "climate" in changed:
         stop_units.append(oh_units.CLIMATE)
+    if "appliances" in changed:
+        stop_units.append(oh_units.APPLIANCES)
     if "atv" in changed:
         stop_units.append(oh_units.ATV)
     if "metrics" in changed:
@@ -922,6 +939,8 @@ def scope_work(context: steps.Context, system: System, work: Work, installed: di
         untouched_candidates.append(layout.conf)
     if "climate" not in changed:
         untouched_candidates.extend((layout.climate_secrets, layout.climate_app))
+    if "appliances" not in changed:
+        untouched_candidates.extend((layout.appliances_secrets, layout.appliances_app))
     if "atv" not in changed:
         untouched_candidates.extend((layout.atv_venv, layout.atv_secrets, layout.atv_app))
     if "metrics" not in changed:
@@ -947,6 +966,8 @@ def scope_work(context: steps.Context, system: System, work: Work, installed: di
         skip_types.add(steps.AtvEnvironment)
     if "climate" not in changed:
         skip_types.add(steps.ClimateDirectories)
+    if "appliances" not in changed:
+        skip_types.add(steps.AppliancesDirectories)
     if "metrics" not in changed:
         skip_types.update((steps.MetricsDirectories, steps.NodeConfinement,
                            steps.MetricsToken, steps.GrafanaPassword, steps.MetricsServices))

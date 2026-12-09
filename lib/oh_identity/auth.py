@@ -75,22 +75,24 @@ class Guest:
 #: failure() to it). thermite_gateway_problems_total counts each by code;
 #: anything outside it counts as other.
 PROBLEMS = frozenset({
-    "already_initialized", "authorization_changed", "body_too_large", "climate_forbidden", "climate_limit_clamped",
+    "already_initialized", "appliance_forbidden", "appliance_limit_clamped", "appliance_not_configured",
+    "appliance_unavailable", "authorization_changed", "body_too_large", "climate_forbidden", "climate_limit_clamped",
     "climate_not_configured", "climate_unavailable", "credential_expired",
     "csrf_failed", "device_locked", "forbidden", "history_unavailable", "invalid_active", "invalid_admin", "invalid_command",
     "invalid_contract", "invalid_event", "invalid_host", "invalid_json", "invalid_lock", "invalid_login", "invalid_origin",
     "invalid_pairing_command", "invalid_password", "invalid_policy", "invalid_preset", "invalid_schedule", "invalid_sdp",
     "invalid_security",
     "invalid_setup_code", "invalid_setup_lifetime", "invalid_telemetry", "invalid_token", "invalid_token_channel",
-    "invalid_topics", "invalid_user", "json_required", "last_admin", "login_required", "login_throttled",
+    "invalid_topics", "invalid_user", "json_required", "last_admin", "liebherr_auth_failed", "liebherr_auth_required",
+    "liebherr_sync_conflict", "login_required", "login_throttled",
     "invalid_query", "invalid_ref", "media_unavailable", "method_not_allowed", "missing_field", "mixed_authentication",
     "music_failed", "music_not_configured", "music_unavailable", "music_unclaimed", "not_found",
     "policy_unavailable", "revision_conflict", "room_locked", "room_state_changed", "room_state_unavailable",
     "runtime_busy", "runtime_not_configured", "runtime_unavailable", "secure_connection_required",
     "security_unavailable", "session_expired", "session_required", "tekmar_auth_failed", "tekmar_auth_required",
     "tekmar_sync_conflict", "telemetry_throttled", "tidal_not_started",
-    "too_many_streams", "unknown_action", "unknown_building", "unknown_event", "unknown_field", "unknown_preset",
-    "unknown_room", "unknown_speaker", "unknown_zone", "zone_locked", "other"})
+    "too_many_streams", "unknown_action", "unknown_appliance", "unknown_building", "unknown_event", "unknown_field",
+    "unknown_preset", "unknown_room", "unknown_speaker", "unknown_zone", "zone_locked", "other"})
 for _code in PROBLEMS:
     metrics.PROBLEMS.labels(_code)
 

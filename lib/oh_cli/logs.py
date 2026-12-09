@@ -38,8 +38,8 @@ Name components to read only those (default: all but events):
   events            openHAB's events.log: every Item's changes (only when named)
   gateway, worker, callbacks
                     the HTTPS gateway, its room policy worker, its callback relay
-  atv, climate, music
-                    the Apple TV helper, climate helper, Music Assistant
+  atv, climate, appliances, music
+                    the Apple TV helper, climate helper, appliances helper, Music Assistant
   prometheus, grafana, blackbox, node-exporter, metrics-exporter
                     the monitoring services
   boundary, share-gate

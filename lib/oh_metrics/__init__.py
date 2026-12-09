@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING
 import oh_ports
 import oh_units
 
-from . import alerts, climate as climate_metrics, dashboards
+from . import alerts, appliances as appliances_metrics, climate as climate_metrics, dashboards
 from .exporter import EXPORTER_PORT, MAP_VERSION, THING_STATUSES
 from .yoke import JOB as YOKE_JOB, scrape_job as yoke_scrape_job, targets as yoke_targets
 
@@ -53,9 +53,10 @@ PROMETHEUS_PORT = oh_ports.DEFAULTS["prometheus"]
 NODE_EXPORTER_PORT = oh_ports.DEFAULTS["node_exporter"]
 BLACKBOX_PORT = oh_ports.DEFAULTS["blackbox"]
 GRAFANA_PORT = oh_ports.DEFAULTS["grafana"]
-#: The Apple TV helper (oh_atv.LISTEN) and climate helper (oh_climate.daemon.LISTEN).
+#: The Apple TV helper (oh_atv.LISTEN), climate helper, and appliances helper.
 HELPER_PORT = oh_ports.HELPER_PORT
 CLIMATE_PORT = oh_ports.CLIMATE_PORT
+APPLIANCES_PORT = oh_ports.APPLIANCES_PORT
 LOOPBACK = "127.0.0.1"
 
 #: Prometheus keeps 13 months (it takes no month unit) and at most this much
@@ -956,11 +957,13 @@ def prometheus_yml(house: House, host: dict, conf=None) -> str:
     port = ports(host)
     yoke_job = yoke_scrape_job(host)
     climate_job = climate_metrics.scrape_job(house)
+    appliances_job = appliances_metrics.scrape_job(house)
     found, _ = probes(house, conf)
     unread = unobserved(house, conf)
     helpers = oh_integrations.helper_services(house)
     atv = oh_units.ATV in helpers
     climate = oh_units.CLIMATE in helpers
+    appliances = oh_units.APPLIANCES in helpers
     device_targets = [{"targets": [probe.target],
                        "labels": {"__param_module": TCP, "device": probe.device, "room": probe.room,
                                   "kind": probe.kind, "integration": ",".join(probe.integrations),
@@ -973,6 +976,8 @@ def prometheus_yml(house: House, host: dict, conf=None) -> str:
             "labels": {"__param_module": HTTP_ANSWERS, "service": "apple_tv_helper"}}] if atv else []),
         *([{"targets": [f"http://{LOOPBACK}:{CLIMATE_PORT}/health"],
             "labels": {"__param_module": HTTP_2XX, "service": "climate_helper"}}] if climate else []),
+        *([{"targets": [f"http://{LOOPBACK}:{APPLIANCES_PORT}/health"],
+            "labels": {"__param_module": HTTP_2XX, "service": "appliances_helper"}}] if appliances else []),
         {"targets": [f"http://{LOOPBACK}:{port['grafana']}/api/health"],
          "labels": {"__param_module": HTTP_2XX, "service": "grafana"}},
     ]
@@ -997,6 +1002,7 @@ def prometheus_yml(house: House, host: dict, conf=None) -> str:
                           port["blackbox"]),
             *([yoke_job] if yoke_job is not None else []),
             *([climate_job] if climate_job is not None else []),
+            *([appliances_job] if appliances_job is not None else []),
         ],
     }
     header = [RENDERED, "",
@@ -1125,10 +1131,12 @@ def render(house: House, host: dict, versions: dict | None = None, *, conf=None)
     prometheus = prometheus_yml(house, host, conf)
     yoke_on = bool(yoke_targets(host))
     climate_on = climate_metrics.has_climate(house)
+    appliances_on = appliances_metrics.has_appliances(house)
     files = {
         PROMETHEUS_YML: prometheus,
         BLACKBOX_YML: blackbox_yml(),
-        "prometheus/alerts.yml": _yaml([RENDERED], alerts.rules(mapping, yoke_enabled=yoke_on, climate_enabled=climate_on)),
+        "prometheus/alerts.yml": _yaml([RENDERED], alerts.rules(mapping, yoke_enabled=yoke_on, climate_enabled=climate_on,
+                                                                appliances_enabled=appliances_on)),
         GRAFANA_INI: grafana_ini(host),
         GRAFANA_DATASOURCE: grafana_datasource(host, versions),
         GRAFANA_PROVIDER: grafana_provider(),
@@ -1138,6 +1146,8 @@ def render(house: House, host: dict, versions: dict | None = None, *, conf=None)
                                          yoke_enabled=yoke_on,
                                          climate_enabled=climate_on,
                                          climate_house=house,
+                                         appliances_enabled=appliances_on,
+                                         appliances_house=house,
                                          targets=scrape_targets(prometheus)).items():
         files[f"{GRAFANA_DASHBOARDS}/{name}.json"] = _json(board)
     return dict(sorted(files.items()))

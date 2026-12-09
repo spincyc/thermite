@@ -54,6 +54,7 @@ RESTARTS = {
     deploy.QUADLET: "thermite-openhab.service",
     deploy.ATV_QUADLET: "thermite-atv.service",
     deploy.CLIMATE_QUADLET: oh_units.CLIMATE,
+    deploy.APPLIANCES_QUADLET: oh_units.APPLIANCES,
 }
 METRICS_RESTARTS = {quadlet: unit for unit, quadlet in deploy.METRICS_QUADLETS.items()}
 MUSIC_RESTARTS = {deploy.MUSIC_QUADLET: oh_units.MUSIC}
@@ -209,6 +210,10 @@ class Context:
         return deploy.needs_climate(self.house)
 
     @property
+    def needs_appliances(self) -> bool:
+        return deploy.needs_appliances(self.house)
+
+    @property
     def var(self) -> Path:
         return self.area / "var"
 
@@ -284,6 +289,7 @@ class Context:
                                     deploy.LSP_PORT, oh_ports.SHUTDOWN_PORT],
                 **({oh_units.ATV: [deploy.HELPER_PORT]} if self.needs_atv else {}),
                 **({oh_units.CLIMATE: [deploy.CLIMATE_PORT]} if self.needs_climate else {}),
+                **({oh_units.APPLIANCES: [deploy.APPLIANCES_PORT]} if self.needs_appliances else {}),
                 **{service.unit: [int(service.listen.rsplit(":", 1)[1])] for service in metrics.services(self.host)},
                 **({oh_units.MUSIC: [ports["music"], ports["music_stream"]]} if music.enabled(self.host) else {})}
 
@@ -803,6 +809,21 @@ def climate_state(context: Context, system: System) -> bool:
     return installed is not None and any(item["path"] == str(path) for item in installed["items"])
 
 
+def appliances_state(context: Context, system: System) -> bool:
+    """Whether the host has appliances helper secrets: the house uses appliances,
+    or an earlier version left runtime/appliances/secrets, as found or recorded."""
+    if context.needs_appliances:
+        return True
+    path = context.layout.appliances_secrets
+    if system.stat(path) is not None:
+        return True
+    try:
+        installed = manifest.installed(system, context.installation.root)
+    except manifest.ManifestError:
+        return False
+    return installed is not None and any(item["path"] == str(path) for item in installed["items"])
+
+
 class StateDirectories(Step):
     title = "Service state directories"
     #: What the details call the directories once made.
@@ -868,11 +889,13 @@ class StateDirectories(Step):
         layout = self.context.layout
         left = not music.enabled(self.context.host) and music_state(self.context, system)
         left_climate = not self.context.needs_climate and climate_state(self.context, system)
+        left_appliances = not self.context.needs_appliances and appliances_state(self.context, system)
         return [*(manifest.Item(path, "tree") for path in (layout.atv_venv, layout.atv_secrets, layout.secrets)),
                 *(manifest.Item(path, "shared") for path in (
                     layout.logs, layout.backups,
                     *([layout.music] if left else []),
                     *([layout.climate_secrets] if left_climate else []),
+                    *([layout.appliances_secrets] if left_appliances else []),
                 ))]
 
 
@@ -963,6 +986,26 @@ class ClimateDirectories(StateDirectories):
 
     def desired(self, system: System) -> list[manifest.Item]:
         return [manifest.Item(self.context.layout.climate_secrets, "tree")]
+
+
+class AppliancesDirectories(StateDirectories):
+    """Localhost appliances helper directories, when the house uses an
+    appliance helper integration (StateDirectories preserves secrets if removed)."""
+    title = "Appliances helper directories"
+    made = "appliances helper directories"
+
+    def directories(self) -> list[tuple[int, list[Path]]]:
+        return self.context.layout.appliances_directories()
+
+    @property
+    def top(self) -> Path:
+        return self.context.layout.root
+
+    def found(self) -> str:
+        return f"{', '.join(str(p.relative_to(self.top)) for _, paths in self.directories() for p in paths)}, owned by {NAME}"
+
+    def desired(self, system: System) -> list[manifest.Item]:
+        return [manifest.Item(self.context.layout.appliances_secrets, "tree")]
 
 
 class BootTest(Step):
@@ -1134,7 +1177,8 @@ class Deploy(Step):
         # all logs are) can stay beside them.
         layout = self.context.layout
         trees = (layout.conf, layout.metrics, layout.exporter_app, layout.atv_app,
-                 *((layout.climate_app,) if self.context.needs_climate else ()))
+                 *((layout.climate_app,) if self.context.needs_climate else ()),
+                 *((layout.appliances_app,) if self.context.needs_appliances else ()))
         return [*(manifest.Item(path, "tree") for path in trees),
                 *(manifest.Item(path, "file") for path in (layout.record, layout.pending)),
                 manifest.Item(layout.history, "shared")]
@@ -1209,6 +1253,8 @@ class Services(Step):
             excluded.add(oh_units.ATV)
         if not self.context.needs_climate:
             excluded.add(oh_units.CLIMATE)
+        if not self.context.needs_appliances:
+            excluded.add(oh_units.APPLIANCES)
         if not excluded:
             return self.restarts
         return {name: unit for name, unit in self.restarts.items() if unit not in excluded}
@@ -1344,7 +1390,8 @@ def state_owned(context: Context, system: System) -> bool:
     if service_receipt(context, system) or ownership.inspect(context, system).runtime_bound:
         return True
     allowed = {path for _, paths in (*context.layout.directories(), *context.layout.metrics_directories(),
-                                     *context.layout.music_directories(), *context.layout.climate_directories())
+                                     *context.layout.music_directories(), *context.layout.climate_directories(),
+                                     *context.layout.appliances_directories())
                for path in paths}
     pending = [root]
     while pending:
@@ -1384,6 +1431,7 @@ class NativePreparation(Step):
                     or StateDirectories(self.context).wrong(system) or MetricsDirectories(self.context).wrong(system)
                     or music.enabled(self.context.host) and MusicDirectories(self.context).wrong(system)
                     or self.context.needs_climate and ClimateDirectories(self.context).wrong(system)
+                    or self.context.needs_appliances and AppliancesDirectories(self.context).wrong(system)
                     or Account(self.context).missing(system))
 
     def _openhab_image_changed(self, system: System) -> bool:

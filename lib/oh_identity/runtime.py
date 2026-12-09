@@ -176,6 +176,32 @@ def valid_climate(climate):
     return climate
 
 
+def valid_appliances(appliances):
+    """The compiled appliances contract: appliances helper loopback port, known
+    appliance devices and optional Prometheus appliance history."""
+    def text(value, limit=200):
+        return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+
+    try:
+        port = appliances["port"]
+        devices = appliances["devices"]
+        history = appliances.get("history")
+        ok = (set(appliances) <= {"port", "devices", "history", "units"}
+              and type(port) is int and 1024 <= port <= 65535
+              and isinstance(devices, dict)
+              and all(NAME.fullmatch(ident) and isinstance(spec, dict) and text(spec.get("label"))
+                      and isinstance(spec.get("room"), str) and ROOM_ID.fullmatch(spec["room"])
+                      for ident, spec in devices.items())
+              and (history is None or (isinstance(history, dict)
+                                       and type(history.get("port")) is int
+                                       and 1024 <= history["port"] <= 65535)))
+    except (KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise ValueError("Invalid runtime appliances contract")
+    return appliances
+
+
 class RuntimeContract:
     """Compiled server-side facts, independent of browser-provided manifests.
 
@@ -198,7 +224,7 @@ class RuntimeContract:
 
     def __init__(self, rooms, states=None, routing=None, house=None, assets=None, asset_root=None,
                  pairings=None, groups=None, media=None, views=None, history=None, devices=None, music=None,
-                 climate=None, build=None):
+                 climate=None, appliances=None, build=None):
         data = copy.deepcopy(dict(rooms))
         reads = copy.deepcopy(states or {})
         for ident, room in data.items():
@@ -237,6 +263,7 @@ class RuntimeContract:
         self.history = frozen(valid_history(copy.deepcopy(history), data)) if history is not None else None
         self.music = frozen(valid_music(copy.deepcopy(music), data)) if music is not None else None
         self.climate = frozen(valid_climate(copy.deepcopy(climate))) if climate is not None else None
+        self.appliances = frozen(valid_appliances(copy.deepcopy(appliances))) if appliances is not None else None
         # Pre-compute plain views once at contract construction instead of
         # recursively deep-copying the whole house on every command or poll.
         self._plain_routing = plain(self.routing)

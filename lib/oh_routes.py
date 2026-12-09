@@ -15,6 +15,7 @@ PAGES = (
     ("cameras", "/cameras/", "cameras.html"),
     ("site", "/site/", "topology.html"),
     ("climate", "/climate/", "climate.html"),
+    ("appliances", "/appliances/", "appliances.html"),
     ("system", "/system/", "system.html"),
     ("settings", "/room-settings/", "settings.html"),
     ("users", "/users/", "users.html"),

@@ -19,26 +19,28 @@ from oh_access.guest import SCOPE
 from .auth import failure
 
 READ, GET, POST = ("GET", "HEAD"), ("GET",), ("POST",)
-#: The Home, Remotes (watch and listen), and Climate (read-only) pages and every
-#: file they load, with the sample's (*-mock.js) that they load for ?backend=mock.
-#: Account, Security, camera, pairing, site and administration pages stay on
-#: the HTTPS site.
+#: The Home, Remotes (watch and listen), Climate (read-only), and Appliances
+#: (read-only) pages and every file they load, with the sample's (*-mock.js)
+#: that they load for ?backend=mock. Account, Security, camera, pairing, site
+#: and administration pages stay on the HTTPS site.
 ASSETS = frozenset({
-    "home.html", "index.html", "climate.html", "access-config.js", "access.js", "navigation.js", "appearance.js", "shell.js",
-    "dom.js", "hold.js", "sse.js",
+    "home.html", "index.html", "climate.html", "appliances.html", "access-config.js", "access.js", "navigation.js",
+    "appearance.js", "shell.js", "dom.js", "hold.js", "sse.js",
     "house.js", "remotes.js", "activity.js", "activity.json", "diagnostics.js", "diagnostics.json", "backend.js",
     "session.js", "log.js", "remote.js", "home.js", "alerts.js", "theme.css", "shell.css", "remote.css", "home.css",
     "audio-session.js", "music-backend.js", "music-session.js", "listen-session.js", "listen.js", "listen.css",
     "climate-page.css", "climate-page.js", "climate-backend.js", "climate-session.js",
+    "appliances-page.css", "appliances-page.js", "appliances-backend.js", "appliances-session.js",
     "manifest.webmanifest", "icon.svg", "mark.svg", "mark-light.svg", "apple-touch-icon.png",
-    "access-mock.js", "alerts-mock.js", "backend-mock.js", "climate-backend-mock.js", "music-backend-mock.js"})
+    "access-mock.js", "alerts-mock.js", "backend-mock.js", "climate-backend-mock.js", "appliances-backend-mock.js",
+    "music-backend-mock.js"})
 #: The routes, as urls.py writes them, a guest-listener request may use, and
 #: their methods. Anything else is not found. Opening another read or control
 #: to guests is one entry here.
 ROUTES = {
-    # Home, Remotes, and read-only Climate, their aliases, and the files above.
+    # Home, Remotes, read-only Climate and Appliances, their aliases, and the files above.
     "": READ, "overview": READ, "overview/": READ, "remotes": READ, "remotes/": READ,
-    "climate": READ, "climate/": READ,
+    "climate": READ, "climate/": READ, "appliances": READ, "appliances/": READ,
     "static/remote/": READ, "static/remote/<str:name>": READ,
     # Who the client is, whether accounts are on, and what rooms report.
     "api/v1/me": GET, "api/v1/security": GET,
@@ -60,6 +62,8 @@ ROUTES = {
     # Climate: read-only for LAN Guests (writes require an authenticated account on HTTPS).
     "api/v1/climate": GET, "api/v1/climate/presets": GET, "api/v1/climate/schedules/<slug:building>": GET,
     "api/v1/climate/events": GET, "api/v1/history/climate": GET, "api/v1/events/climate": GET,
+    # Appliances: read-only for LAN Guests (writes require an authenticated account on HTTPS).
+    "api/v1/appliances": GET, "api/v1/history/appliances": GET, "api/v1/events/appliances": GET,
 }
 
 

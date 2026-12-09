@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#120e0c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="thermite">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Appliances · thermite</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="appliances-page.css">
+  <link rel="thermite-mock" href="access-mock.js"><link rel="thermite-mock" href="appliances-backend-mock.js"><script src="navigation.js"></script><script src="appearance.js"></script><script src="access-config.js"></script><script src="access.js"></script>
+  <script defer src="dom.js"></script>
+  <script defer src="sse.js"></script>
+  <script defer src="hold.js"></script>
+  <script defer src="shell.js"></script>
+  <script defer src="appliances-backend.js"></script>
+  <script defer src="appliances-session.js"></script>
+  <script defer src="appliances-page.js"></script>
+</head>
+<body data-thermite-page="appliances">
+  <svg class="appliances-sprite" aria-hidden="true" focusable="false">
+    <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="ic-chart" viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 15.5l4-4 3.5 2.5 5.5-7"/></symbol>
+    <symbol id="ic-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 5.5 12 7l2.5-1.5M9.5 18.5 12 17l2.5 1.5"/></symbol>
+    <symbol id="ic-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.3v.2"/></symbol>
+  </svg>
+
+  <main class="appliances-page" data-appliances-app>
+    <header class="ui-page-head appliances-header" data-thermite-bar-host>
+      <div class="ui-page-head__lead">
+        <span class="appliances-bar-title" data-thermite-bar="title" data-appliances-bar-title>Appliances</span>
+        <h1>Appliances</h1>
+        <p class="ui-page-head__meta" data-appliances-summary role="status">Reading appliances…</p>
+      </div>
+      <div class="ui-page-head__actions">
+        <button type="button" class="ui-btn ui-btn--ghost" data-appliances-liebherr-auth hidden>
+          <span>Liebherr Cloud</span>
+        </button>
+        <button type="button" class="ui-btn ui-btn--ghost" data-appliances-refresh aria-label="Refresh appliances">
+          <svg class="appliances-icon" aria-hidden="true" focusable="false"><use href="#ic-refresh"></use></svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </header>
+
+    <p class="ui-notice" data-tone="info" data-appliances-readonly role="status" hidden>Read-only · Sign in on HTTPS to adjust appliances</p>
+    <p class="ui-notice" data-tone="bad" data-appliances-alert role="status" hidden></p>
+    <div class="ui-notice appliances-provider-banner" data-tone="warn" data-appliances-provider-banner role="status" hidden></div>
+
+    <section class="appliances-grid" data-appliances-list aria-label="Appliances"></section>
+
+    <dialog id="appliances-liebherr-dialog" class="appliances-dialog" aria-labelledby="appliances-liebherr-title" data-appliances-liebherr-dialog>
+      <header class="appliances-dialog__head">
+        <h2 id="appliances-liebherr-title">Liebherr Cloud</h2>
+        <button type="button" class="appliances-icon-btn" data-dialog-close aria-label="Close Liebherr Cloud dialog">
+          <svg class="appliances-icon" aria-hidden="true" focusable="false"><use href="#ic-close"></use></svg>
+        </button>
+      </header>
+      <div class="appliances-dialog__body" data-appliances-liebherr-body></div>
+    </dialog>
+
+    <div class="appliances-toast" data-appliances-toast role="status" aria-live="polite" hidden></div>
+    <p class="appliances-sr" data-appliances-announce aria-live="polite"></p>
+  </main>
+  <noscript><p>The appliances view needs JavaScript.</p></noscript>
+</body>
+</html>

@@ -22,6 +22,7 @@ const Topology = require("./topology");
 const Landing = require("./landing");
 const Listen = require("./listen");
 const ClimateScreen = require("./climate-screen");
+const AppliancesScreen = require("./appliances-screen");
 const Navigation = require("../../web/remote/navigation");
 
 // One column each: a key shows its icon as one of these, or its caption.
@@ -62,6 +63,7 @@ const TUI_SHORTCUTS = [
   [["F9"], "Account"],
   [["F10"], "System"],
   [["F11"], "Climate"],
+  [["F12"], "Appliances"],
   [["?"], "Help"],
   [["q"], "Quit"]
 ];
@@ -108,6 +110,7 @@ function render(ctx, width, height) {
   if (ctx.ui.screen === "pairing") pairingScreen(frame, ctx, main);
   else if (ctx.ui.screen === "remote") remoteScreen(frame, ctx, main);
   else if (ctx.ui.screen === "climate") climateScreen(frame, ctx, main);
+  else if (ctx.ui.screen === "appliances") appliancesScreen(frame, ctx, main);
   else pageScreen(frame, ctx, main);
   header(frame, ctx, width);
   if (ctx.ui.overlay) sheet(frame, ctx, width, height);
@@ -235,10 +238,14 @@ function header(frame, ctx, width) {
   const remotes = ["remote", "pairing"].includes(ctx.ui.screen);
   let at = width >= 100 ? g.put(0, 0, " thermite ", "header.title") : 0;
   const allTabs = Navigation.pages.filter(page => page.top && Navigation.allowed(page, ctx.access)
-    && !((page.system || page.screen === "climate") && remotes && width < 100)).map(page => [page.screen, page.key, page.label, Boolean(page.system)]);
+    && !(page.system && remotes && width < 100)
+    && !((page.screen === "climate" || page.screen === "appliances") && remotes && width < 136)).map(page => [page.screen, page.key, page.label, Boolean(page.system)]);
   const tabs = allTabs.filter(tab => !tab[3]);
   const systemTabs = allTabs.filter(tab => tab[3]);
-  const tabLabel = (tab) => width >= 76 ? tab[2] : { home: "Home", remote: "AV", security: "Sec", cameras: "Cam", topology: "Site", climate: ClimateScreen.shortLabel, system: "Sys", settings: "Set", users: "Users", account: "Me" }[tab[0]];
+  const shortLabels = { home: "Home", remote: "AV", security: "Sec", cameras: "Cam", topology: "Site", climate: ClimateScreen.shortLabel, appliances: AppliancesScreen.shortLabel || "Appl", system: "Sys", settings: "Set", users: "Users", account: "Me" };
+  const fullTabsWidth = at + allTabs.reduce((sum, tab) => sum + length(" " + tab[1] + " " + tab[2] + " ") + 1, 0);
+  const compactExtras = width >= 76 && fullTabsWidth > width - 2;
+  const tabLabel = (tab) => width < 76 ? shortLabels[tab[0]] : (compactExtras && (tab[0] === "climate" || tab[0] === "appliances")) ? shortLabels[tab[0]] : tab[2];
   const drawTab = (tab) => {
     const current = ctx.ui.screen === tab[0] || tab[0] === "remote" && remotes;
     const key = "tab:" + tab[0];
@@ -346,6 +353,9 @@ function paneHelp(ctx, frame) {
     case "sheet:climate-plant": return ["Plant", [["\u2191\u2193"], "scroll"], [["Esc"], "close"]];
     case "sheet:climate-auth": return ["Tekmar Cloud", [["\u2191\u2193"], "field"], [["Enter"], "action"], [["Esc"], "close"]];
     case "sheet:climate-save-profile": return ["Save Profile", [["\u2191\u2193"], "field"], [["\u2190\u2192"], "choice"], [["Enter"], "save"], [["Esc"], "close"]];
+    case "appliances": return ["Appliances", [["\u2191\u2193"], "zone"], [["+\u2212"], "target"], [["1-9"], "device"], [["s"], "super"], [["i"], "ice"], [["m"], "modes"], [["c"], "cloud"], [["r"], "refresh"]];
+    case "sheet:appliances-modes": return ["Modes", [["\u2191\u2193"], "choose"], [["Enter"], "toggle"], [["Esc"], "close"]];
+    case "sheet:appliances-auth": return ["Liebherr Cloud", [["\u2191\u2193"], "field"], [["Enter"], "action"], [["Esc"], "close"]];
     case "settings": case "users": case "account": return ["Account & settings", [["↑↓"], "choose"], [["Enter"], "open"], [["PgUp/PgDn"], "scroll"]];
     case "rooms": return ["Rooms", [["\u2191\u2193"], "room"], [["\u2190\u2192"], "source"], [["Enter"], "apply source"]];
     case "sheet:rooms": return ["Rooms", [["\u2191\u2193"], "select room"], [["Enter"], "remote"]];
@@ -423,11 +433,12 @@ function shortcutBar(frame, ctx, width, y) {
       [[["i"], "Info"], log, [["t"], "Theme"]])
       : ctx.ui.screen === "remote" ? other.concat([[["r"], "Rooms"], [["d"], "Signal"], [["h"], "Day"], log, [["v"], "Volume"], [["t"], "Theme"]])
       : ctx.ui.screen === "climate" ? [[["p"], "Presets"], [["s"], "Schedule"], [["h"], "Hold"], [["m"], "Plant"], [["F1"], "Home"], [["t"], "Theme"]]
+      : ctx.ui.screen === "appliances" ? [[["s"], "Super"], [["i"], "Ice"], [["m"], "Modes"], [["c"], "Cloud"], [["F1"], "Home"], [["t"], "Theme"]]
       : ctx.ui.screen === "pairing" ? [[["Esc"], "Remotes"], log]
         : (ctx.ui.screen === "home" ? other.concat([[["h"], "Day"]]) : [[["F1"], "Home"]]).concat([[["t"], "Theme"]]));
   g.fill(0, y, width, 1, "footer");
   const essentials = ctx.ui.overlay
-    ? [[[["access-form", "climate-auth", "climate-save-profile"].includes(ctx.ui.overlay.kind) ? "Ctrl-C" : "q"], "Quit"]]
+    ? [[[["access-form", "climate-auth", "climate-save-profile", "appliances-auth"].includes(ctx.ui.overlay.kind) ? "Ctrl-C" : "q"], "Quit"]]
     : [[["?"], "Help"], [["q"], "Quit"]];
   const essentialWidth = essentials.reduce((sum, entry) => sum + length(entry[0][0]) + length(entry[1]) + 4, 0);
   const right = Math.max(1, width - essentialWidth);
@@ -453,6 +464,15 @@ function climateScreen(frame, ctx, rect) {
   frame.grid.blit(inner, 0, rect.x, rect.y, rect.w, rect.h);
   inner.order.forEach((hit) => frame.order.push(Object.assign({}, hit, { pane: "climate" })));
   frame.regions.push({ key: "climate", x: rect.x, y: rect.y, w: rect.w, h: rect.h, overflow: 0, fromEnd: false });
+}
+
+function appliancesScreen(frame, ctx, rect) {
+  const inner = new Grid(rect.w, rect.h, "base");
+  const layout = AppliancesScreen.render(inner, rect.w, rect.h, Object.assign({}, ctx, { kit: KIT }));
+  frame.layout = Object.assign({ screen: "appliances" }, layout);
+  frame.grid.blit(inner, 0, rect.x, rect.y, rect.w, rect.h);
+  inner.order.forEach((hit) => frame.order.push(Object.assign({}, hit, { pane: "appliances" })));
+  frame.regions.push({ key: "appliances", x: rect.x, y: rect.y, w: rect.w, h: rect.h, overflow: 0, fromEnd: false });
 }
 
 function pageScreen(frame, ctx, rect) {
@@ -1205,7 +1225,7 @@ function sheet(frame, ctx, width, height) {
   const w = Math.min(width - 2, overlay.kind === "day" ? 160 : overlay.kind === "music-library" ? 100
     : overlay.kind === "climate-plant" ? 92 : overlay.kind === "climate-schedule" ? 84
     : overlay.kind === "signal" || overlay.kind === "climate-presets" ? 76
-    : ["info", "help", "climate-auth", "climate-save-profile"].includes(overlay.kind) ? 66 : overlay.kind === "climate-hold" ? 54
+    : ["info", "help", "climate-auth", "climate-save-profile", "appliances-auth"].includes(overlay.kind) ? 66 : ["climate-hold", "appliances-modes"].includes(overlay.kind) ? 54
     : ["lock-menu", "audio-choice", "audio-inputs"].includes(overlay.kind) ? 40
       : overlay.kind === "music-group" ? 60 : 50);
   const content = {
@@ -1237,7 +1257,9 @@ function sheet(frame, ctx, width, height) {
     "climate-hold": (inner, iw) => ClimateScreen.sheetContent("climate-hold", inner, iw, Object.assign({}, ctx, { kit: KIT })),
     "climate-plant": (inner, iw) => ClimateScreen.sheetContent("climate-plant", inner, iw, Object.assign({}, ctx, { kit: KIT })),
     "climate-auth": (inner, iw) => ClimateScreen.sheetContent("climate-auth", inner, iw, Object.assign({}, ctx, { kit: KIT })),
-    "climate-save-profile": (inner, iw) => ClimateScreen.sheetContent("climate-save-profile", inner, iw, Object.assign({}, ctx, { kit: KIT }))
+    "climate-save-profile": (inner, iw) => ClimateScreen.sheetContent("climate-save-profile", inner, iw, Object.assign({}, ctx, { kit: KIT })),
+    "appliances-modes": (inner, iw) => AppliancesScreen.sheetContent("appliances-modes", inner, iw, Object.assign({}, ctx, { kit: KIT })),
+    "appliances-auth": (inner, iw) => AppliancesScreen.sheetContent("appliances-auth", inner, iw, Object.assign({}, ctx, { kit: KIT }))
   }[overlay.kind];
   const probe = new Grid(w - 2, null, "base");
   content(probe, w - 2);
@@ -1246,7 +1268,7 @@ function sheet(frame, ctx, width, height) {
   const y = Math.max(1, Math.floor((height - h) / 2));
   panel(frame, ctx, { x: x, y: y, w: w, h: h }, {
     key: "sheet:" + overlay.kind, color: "sheet", solid: true, footer: [["Esc", "close"]],
-    title: overlay.title || Object.assign({ rooms: "Rooms", info: "Info", help: "Keys", signal: "Signal & audio", "remotes-menu": "Remotes", day: "Rooms through the day" }, ClimateScreen.SHEET_TITLES)[overlay.kind],
+    title: overlay.title || Object.assign({ rooms: "Rooms", info: "Info", help: "Keys", signal: "Signal & audio", "remotes-menu": "Remotes", day: "Rooms through the day" }, ClimateScreen.SHEET_TITLES, AppliancesScreen.SHEET_TITLES || {})[overlay.kind],
     grid: probe
   });
 }
@@ -1358,6 +1380,7 @@ function helpContent(g, w, ctx) {
       [["o"], "Lock menu of the selected source or Off: lock on it, or unlock (administrators)"]] : []));
   else if (ctx.ui.screen === "pairing") rows("Pair devices", PAIR_SHORTCUTS.filter(entry => !["Tab", "L", "F1", "?", "q"].includes(entry[0][0])).concat([[["s/S"], "Sort/reverse"]]));
   else if (ctx.ui.screen === "climate") rows("Climate", ClimateScreen.SHORTCUTS);
+  else if (ctx.ui.screen === "appliances") rows("Appliances", AppliancesScreen.SHORTCUTS);
   else {
     const help = paneHelp({ ...ctx, ui: { ...ctx.ui, overlay: null, pane: ctx.ui.screen } });
     if (help) rows(help[0], help.slice(1));

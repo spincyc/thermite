@@ -37,15 +37,18 @@ from oh_install import ingress  # noqa: E402
 from tests import test_generated_output  # noqa: E402
 from tests.test_deploy import MUSIC_HOST, VERSIONS  # noqa: E402
 
-#: A fictional house using every optional helper service (ATV + climate).
+#: A fictional house using every optional helper service (ATV + climate + appliances).
 ALL_HELPERS_HOUSE = House({
     "version": 2,
-    "rooms": {"den": {"label": "Den", "tag": "Room"}, "bath": {"label": "Bath", "tag": "Bathroom"}},
+    "rooms": {"den": {"label": "Den", "tag": "Room"}, "bath": {"label": "Bath", "tag": "Bathroom"},
+              "kitchen": {"label": "Kitchen", "tag": "Kitchen"}},
     "devices": [
         {"id": "den_atv", "room": "den", "kind": "streamer", "make": "Apple", "model": "AppleTV14,1",
          "ip": "192.0.2.40", "controls": {"control": ["pyatv_http"]}},
         {"id": "bath_floor", "room": "bath", "kind": "thermostat", "make": "NuHeat", "model": "Signature",
          "controls": {"control": ["nuheat_http"]}},
+        {"id": "kitchen_fridge", "room": "kitchen", "kind": "refrigerator", "make": "Liebherr", "model": "CS 2092",
+         "controls": {"observe": ["liebherr_cloud"], "control": ["liebherr_cloud"]}},
     ],
 })
 

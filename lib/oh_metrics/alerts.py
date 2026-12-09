@@ -58,13 +58,13 @@ import re
 
 import oh_units
 
-from . import climate as climate_metrics
+from . import appliances as appliances_metrics, climate as climate_metrics
 from .exporter import HOUSE_ROOM
 from .yoke import JOB as YOKE_JOB
 
 #: The Prometheus jobs and local HTTP services with a house-wide check.
 CORE_JOBS = ("openhab", "thermite", "node", "prometheus", "blackbox")
-SERVICES = ("openhab", "apple_tv_helper", "climate_helper", "grafana")
+SERVICES = ("openhab", "apple_tv_helper", "climate_helper", "appliances_helper", "grafana")
 #: The services that only watch the house: control works without them.
 MONITORING_SERVICES = ("grafana",)
 #: A check's scope (the module docstring).
@@ -158,12 +158,13 @@ CATALOG = {
     "YokeUsbResourcesSaturated": ("Yoke USB endpoint or device limit reached", "A Yoke hub reached its maximum registered USB devices or directional IN/OUT endpoint limit for two minutes, so additional USB devices cannot be enumerated. Core home control is unaffected. Check the Yoke dashboard under USB resources."),
     "YokeUsbErrors": ("Yoke USB resource errors reported", "A Yoke hub has an active USB resource error or reported new USB resource error transitions in the last five minutes. Core home control is unaffected. Check Active USB resource errors and USB resource error rate on the Yoke dashboard."),
     **climate_metrics.ALERT_CATALOG,
+    **appliances_metrics.ALERT_CATALOG,
 }
 #: The alerts of severity critical; every other is a warning.
 CRITICAL = frozenset({"ThermiteCheckFailing", "ThermiteRuntimeUnavailable", "ThermiteGatewayDown", "ThermiteGatewayFeedDown",
                       "ThermiteRemoteStarved", "ThermiteServiceFailed", "ThermiteServiceDown", "ThermiteRoutingQuarantined",
                       "ThermitePolicyWorkerStalled", "ThermitePolicyUnenforced", "ThermiteHandlerPoolSaturated",
-                      "ThermiteThingStuck"}) | climate_metrics.ALERT_CRITICAL
+                      "ThermiteThingStuck"}) | climate_metrics.ALERT_CRITICAL | appliances_metrics.ALERT_CRITICAL
 #: The labels by which an alert names what it is about, for the alerts whose
 #: series carry them; every other alert is about the house as a whole. The
 #: gateway's feed (oh_identity.alerts) reads these labels and no others.
@@ -278,6 +279,11 @@ def _needs_climate(mapping: dict) -> bool:
     return oh_units.CLIMATE in (mapping.get("helpers") or ())
 
 
+def _needs_appliances(mapping: dict) -> bool:
+    """Whether this house runs the appliances helper (False when helpers is omitted in fixture maps)."""
+    return oh_units.APPLIANCES in (mapping.get("helpers") or ())
+
+
 def active_daemons(mapping: dict) -> tuple[str, ...]:
     """Long-running Thermite units monitored for this house."""
     excluded = set()
@@ -285,6 +291,8 @@ def active_daemons(mapping: dict) -> tuple[str, ...]:
         excluded.add(oh_units.ATV)
     if not _needs_climate(mapping):
         excluded.add(oh_units.CLIMATE)
+    if not _needs_appliances(mapping):
+        excluded.add(oh_units.APPLIANCES)
     if not excluded:
         return oh_units.DAEMONS
     return tuple(unit for unit in oh_units.DAEMONS if unit not in excluded)
@@ -314,6 +322,8 @@ def checks(mapping: dict) -> tuple[list[dict], int]:
         excluded_services.add("apple_tv_helper")
     if not _needs_climate(mapping):
         excluded_services.add("climate_helper")
+    if not _needs_appliances(mapping):
+        excluded_services.add("appliances_helper")
     active_services = tuple(s for s in SERVICES if s not in excluded_services)
     for service in active_services:
         record(f'max(probe_success{{job="service_http",service={_q(service)}}} == bool 0) or vector(-1)',
@@ -382,7 +392,8 @@ def stale_textfiles() -> str:
     return f'{stale} and on (name) (node_systemd_unit_state{{job="node",state="active"}} == 1)'
 
 
-def rules(mapping: dict, *, yoke_enabled: bool = False, climate_enabled: bool | None = None) -> dict:
+def rules(mapping: dict, *, yoke_enabled: bool = False, climate_enabled: bool | None = None,
+          appliances_enabled: bool | None = None) -> dict:
     def alert(name: str, expr: str, duration: str, *, labels: dict[str, str] | None = None) -> dict:
         title, detail = CATALOG[name]
         return {"alert": name, "expr": expr, "for": duration,
@@ -456,4 +467,6 @@ def rules(mapping: dict, *, yoke_enabled: bool = False, climate_enabled: bool | 
         ]})
     if _needs_climate(mapping) if climate_enabled is None else climate_enabled:
         groups.extend(climate_metrics.rule_groups())
+    if _needs_appliances(mapping) if appliances_enabled is None else appliances_enabled:
+        groups.extend(appliances_metrics.rule_groups())
     return {"groups": groups}

@@ -88,14 +88,14 @@ function create(client, house, changed) {
       }
       const user = client.current(); line(user?.is_guest ? "Guest · no sign-in required" : user ? "Signed in as " + user.username : "Not signed in", "strong");
       if (user?.is_guest || !user) {
-        line("Use the remotes in unlocked rooms. Climate is read-only for guests.");
-        line("Sign in here to control climate, view cameras, lock rooms or manage the site:");
+        line("Use the remotes in unlocked rooms. Climate and appliances are read-only for guests.");
+        line("Sign in here to control climate or appliances, view cameras, lock rooms or manage the site:");
         line("Or from a shell: thermite access login", "dim");
         y++;
         item("Sign in", "login");
         return y;
       }
-      line(user.can_edit ? "Administrator" : "Account · unlocked rooms, climate control and camera media");
+      line(user.can_edit ? "Administrator" : "Account · unlocked rooms, climate/appliance control and camera media");
       if (!user.can_edit) line("An administrator can make your account an administrator in Users; then sign in again.");
       y++;
       item("Room settings · F7", "settings"); if (canEdit()) item("Users · F8", "users");

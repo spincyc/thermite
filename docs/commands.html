@@ -45,7 +45,7 @@
 <h2 id="production">Production runtime on this host</h2>
 <table class="verbs"><tbody><tr><td><a href="#install"><code>thermite install</code></a></td><td>install thermite on this host, with one approval for the whole run</td></tr><tr><td><a href="#upgrade"><code>thermite upgrade</code></a></td><td>update the application, native services and HTTPS gateway together</td></tr><tr><td><a href="#uninstall"><code>thermite uninstall</code></a></td><td>stop thermite here and remove its units; --purge deletes its state</td></tr><tr><td><a href="#rollback"><code>thermite rollback</code></a></td><td>install the commit deployed before the current one, or another</td></tr><tr><td><a href="#status"><code>thermite status</code></a></td><td>what is deployed and running here, against this checkout</td></tr><tr><td><a href="#history"><code>thermite history</code></a></td><td>this host&#x27;s deploys, numbered, the latest last</td></tr><tr><td><a href="#logs"><code>thermite logs</code></a></td><td>every Thermite service&#x27;s log, merged by time; --since and --until pick a range</td></tr><tr><td><a href="#bugreport"><code>thermite bugreport</code></a></td><td>collect versions, status, history, logs and system facts into one archive</td></tr></tbody></table>
 <h2 id="devices">The house&#x27;s devices</h2>
-<table class="verbs"><tbody><tr><td><a href="#dhcp-reservations"><code>thermite dhcp-reservations</code></a></td><td>list the UniFi DHCP reservations the house file needs</td></tr><tr><td><a href="#matrix-settings"><code>thermite matrix-settings</code></a></td><td>show matrix settings that differ from the house file; --apply sets them</td></tr><tr><td><a href="#control4"><code>thermite control4</code></a></td><td>export the Control4 project read-only and compare it</td></tr><tr><td><a href="#discover"><code>thermite discover</code></a></td><td>scan the LAN read-only and compare it with the house file</td></tr><tr><td><a href="#pair"><code>thermite pair</code></a></td><td>pair a TV with runtime, or check the Sony TVs&#x27; pairing</td></tr><tr><td><a href="#device"><code>thermite device</code></a></td><td>everything about one device: what it is, what watches it, what holds now</td></tr><tr><td><a href="#reboot"><code>thermite reboot</code></a></td><td>restart a device now as the nightly reboots do, or list how each went</td></tr><tr><td><a href="#cameras"><code>thermite cameras</code></a></td><td>read camera status, or configure native Protect bridges privately</td></tr><tr><td><a href="#apple-tv"><code>thermite apple-tv</code></a></td><td>run the Apple TV helper runtime calls</td></tr><tr><td><a href="#climate"><code>thermite climate</code></a></td><td>manage the climate helper, credentials, house sync and status</td></tr><tr><td><a href="#ir-profile"><code>thermite ir-profile</code></a></td><td>validate verified IR keys or print an iTach packet without transmitting</td></tr></tbody></table>
+<table class="verbs"><tbody><tr><td><a href="#dhcp-reservations"><code>thermite dhcp-reservations</code></a></td><td>list the UniFi DHCP reservations the house file needs</td></tr><tr><td><a href="#matrix-settings"><code>thermite matrix-settings</code></a></td><td>show matrix settings that differ from the house file; --apply sets them</td></tr><tr><td><a href="#control4"><code>thermite control4</code></a></td><td>export the Control4 project read-only and compare it</td></tr><tr><td><a href="#discover"><code>thermite discover</code></a></td><td>scan the LAN read-only and compare it with the house file</td></tr><tr><td><a href="#pair"><code>thermite pair</code></a></td><td>pair a TV with runtime, or check the Sony TVs&#x27; pairing</td></tr><tr><td><a href="#device"><code>thermite device</code></a></td><td>everything about one device: what it is, what watches it, what holds now</td></tr><tr><td><a href="#reboot"><code>thermite reboot</code></a></td><td>restart a device now as the nightly reboots do, or list how each went</td></tr><tr><td><a href="#cameras"><code>thermite cameras</code></a></td><td>read camera status, or configure native Protect bridges privately</td></tr><tr><td><a href="#apple-tv"><code>thermite apple-tv</code></a></td><td>run the Apple TV helper runtime calls</td></tr><tr><td><a href="#climate"><code>thermite climate</code></a></td><td>manage the climate helper, credentials, house sync and status</td></tr><tr><td><a href="#appliances"><code>thermite appliances</code></a></td><td>manage the appliances helper, Liebherr HomeAPI key, sync and status</td></tr><tr><td><a href="#ir-profile"><code>thermite ir-profile</code></a></td><td>validate verified IR keys or print an iTach packet without transmitting</td></tr></tbody></table>
 <h2 id="use">Front ends, themes and docs</h2>
 <table class="verbs"><tbody><tr><td><a href="#remote"><code>thermite remote</code></a></td><td>the house remote in a terminal</td></tr><tr><td><a href="#tui"><code>thermite tui</code></a></td><td>the house remote in a terminal on any computer, from its HTTPS gateway</td></tr><tr><td><a href="#handheld"><code>thermite handheld</code></a></td><td>handheld remotes: the bridge to the house, enrolling and forgetting them</td></tr><tr><td><a href="#access"><code>thermite access</code></a></td><td>site login, local identity bootstrap, HTTPS service and room policies</td></tr><tr><td><a href="#theme"><code>thermite theme</code></a></td><td>the flaming bowl mark and color themes: show, check, export</td></tr><tr><td><a href="#docs"><code>thermite docs</code></a></td><td>build the docs site, or export it to the thermite repository</td></tr></tbody></table>
 <h2 id="program">This program</h2>
@@ -87,6 +87,7 @@ the house&#x27;s devices:
   cameras              read camera status, or configure native Protect bridges privately
   apple-tv             run the Apple TV helper runtime calls
   climate              manage the climate helper, credentials, house sync and status
+  appliances           manage the appliances helper, Liebherr HomeAPI key, sync and status
   ir-profile           validate verified IR keys or print an iTach packet without transmitting
 
 front ends, themes and docs:
@@ -1345,8 +1346,8 @@ Name components to read only those (default: all but events):
   events            openHAB&#x27;s events.log: every Item&#x27;s changes (only when named)
   gateway, worker, callbacks
                     the HTTPS gateway, its room policy worker, its callback relay
-  atv, climate, music
-                    the Apple TV helper, climate helper, Music Assistant
+  atv, climate, appliances, music
+                    the Apple TV helper, climate helper, appliances helper, Music Assistant
   prometheus, grafana, blackbox, node-exporter, metrics-exporter
                     the monitoring services
   boundary, share-gate
@@ -1377,8 +1378,9 @@ that of a sandbox started with thermite sandbox start --userdata DIR.
 
 positional arguments:
   COMPONENT        read only these: runtime, events, gateway, worker, callbacks, atv,
-                   climate, music, prometheus, grafana, blackbox, node-exporter,
-                   metrics-exporter, boundary, share-gate (default: all but events)
+                   climate, appliances, music, prometheus, grafana, blackbox, node-
+                   exporter, metrics-exporter, boundary, share-gate (default: all but
+                   events)
 
 options:
   -h, --help       show this help message and exit
@@ -2501,6 +2503,261 @@ examples:
   thermite climate status           query health and every commissioned NuHeat and Tekmar thermostat
   thermite climate status bath_floor --json
                                     print one thermostat&#x27;s status as JSON
+</pre></details>
+</section>
+<section class="verb" id="appliances"><h3><code>thermite appliances</code></h3><p>Manage the appliances helper, Liebherr HomeAPI key, sync and status.</p><pre class="help">usage: thermite appliances [-h] [--config DIR] ACTION ...
+
+Manage the localhost appliances helper (lib/oh_appliances/daemon.py):
+store Liebherr SmartDevice HomeAPI keys in private 0600 service custody,
+discover cloud appliances read-only, sync liebherr_cloud devices from
+instance/devices.yaml, serve the loopback HTTP API and Prometheus /metrics
+endpoint, or inspect appliance status.
+
+`liebherr-auth` stores a Liebherr SmartDevice HomeAPI key in private 0600 state
+(`liebherr.json`). On a host with an installed appliances helper, omitting
+`--secrets` installs atomically into service custody via oh_install.secrets
+(`--appliances`). Supply the key via `--api-key-file`, `--api-key-stdin`,
+`--from-env` (`LIEBHERR_API_KEY`), or an interactive prompt. The key is never
+printed.
+
+`liebherr-discover` performs read-only discovery against the Liebherr
+SmartDevice HomeAPI and lists every appliance, compartment zone, temperature,
+setpoint, mode, capability, and alarm without modifying any device or writing
+any contract. Pass `--show-ids` to include full cloud device IDs or `--raw`
+to include redacted wire payloads for debugging.
+
+`sync` reads every `liebherr_cloud` appliance in instance/devices.yaml,
+preserves existing commissioned cloud device IDs, matches uncommissioned
+appliances automatically (or via `--map DEVICE=CLOUD_ID`), writes updated 0600
+contracts, and hot-refreshes the running helper with no restart.
+
+`status` queries the localhost appliances helper daemon over loopback HTTP and
+reports appliance zones, temperatures, targets, active modes, alarms,
+freshness, and write state.
+
+`serve` runs the localhost appliances helper daemon on 127.0.0.1:13630 until
+SIGTERM or Ctrl-C, refusing non-loopback addresses without --allow-remote.
+
+options:
+  -h, --help           show this help message and exit
+  --config DIR         use this private configuration directory
+
+actions:
+  ACTION
+    serve              run the localhost appliances helper daemon
+    liebherr-auth      store a Liebherr SmartDevice HomeAPI key privately (0600)
+    liebherr-discover  discover Liebherr appliances, zones, modes, and capabilities
+                       read-only
+    sync               sync liebherr_cloud appliance contracts from devices.yaml and
+                       hot-refresh
+    status             query appliance status from the localhost appliances helper
+
+switches every verb takes:
+  -q, --quiet          print only errors
+  -v, --verbose        also print, on stderr, the commands and HTTP requests it runs
+  --no-color           no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Liebherr SmartDevice API keys and per-device cloud ID contracts are stored in
+  private 0700/0600 service state (or --secrets DIR for local staging) and are
+  never written to devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite appliances liebherr-auth
+                                    prompt for a Liebherr API key and install into 0600 service state
+  thermite appliances liebherr-discover
+                                    list Liebherr appliances, zones, modes, and capabilities read-only
+  thermite appliances sync          sync all liebherr_cloud appliances from devices.yaml and hot-refresh
+  thermite appliances sync --dry-run
+                                    preview what appliance sync would change without writing
+  thermite appliances status        query health and every commissioned Liebherr appliance
+  thermite appliances serve         run the localhost helper on 127.0.0.1:13630
+</pre>
+<details id="appliances-serve"><summary><code>thermite appliances serve</code></summary><pre class="help">usage: thermite appliances serve [-h] [--listen HOST:PORT] [--secrets DIR]
+                                 [--allow-remote]
+
+Run the localhost appliances helper daemon.
+
+`serve` runs the localhost appliances helper daemon on 127.0.0.1:13630 until
+SIGTERM or Ctrl-C, refusing non-loopback addresses without --allow-remote.
+
+options:
+  -h, --help          show this help message and exit
+  --listen HOST:PORT  address to serve on (default 127.0.0.1:13630)
+  --secrets DIR       where commissioning contracts and Liebherr API keys are stored
+                      (default var/secrets/appliances)
+  --allow-remote      allow a non-loopback --listen address (no authentication)
+
+switches every verb takes:
+  -q, --quiet         print only errors
+  -v, --verbose       also print, on stderr, the commands and HTTP requests it runs
+  --no-color          no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Liebherr SmartDevice API keys and per-device cloud ID contracts are stored in
+  private 0700/0600 service state (or --secrets DIR for local staging) and are
+  never written to devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite appliances serve         serve on 127.0.0.1:13630 until Ctrl-C
+  thermite appliances serve --secrets /secrets
+                                    as thermite-appliances.service runs it
+</pre></details>
+<details id="appliances-liebherr-auth"><summary><code>thermite appliances liebherr-auth</code></summary><pre class="help">usage: thermite appliances liebherr-auth [-h] [--api-key-file PATH] [--api-key-stdin]
+                                         [--from-env] [--verify] [--secrets DIR]
+                                         [--json]
+
+Store a Liebherr SmartDevice HomeAPI key privately (0600).
+
+`liebherr-auth` stores a Liebherr SmartDevice HomeAPI key in private 0600 state
+(`liebherr.json`). On a host with an installed appliances helper, omitting
+`--secrets` installs atomically into service custody via oh_install.secrets
+(`--appliances`). Supply the key via `--api-key-file`, `--api-key-stdin`,
+`--from-env` (`LIEBHERR_API_KEY`), or an interactive prompt. The key is never
+printed.
+
+options:
+  -h, --help           show this help message and exit
+  --api-key-file PATH  file containing the Liebherr SmartDevice API key (whitespace
+                       stripped)
+  --api-key-stdin      read the Liebherr SmartDevice API key from one line of stdin
+  --from-env           read LIEBHERR_API_KEY from the environment
+  --verify             verify read-only GET /v1/devices against Liebherr HomeAPI before
+                       finishing
+  --secrets DIR        direct local secrets directory (omit to install into production
+                       service state)
+  --json               print the report as JSON
+
+switches every verb takes:
+  -q, --quiet          print only errors
+  -v, --verbose        also print, on stderr, the commands and HTTP requests it runs
+  --no-color           no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Liebherr SmartDevice API keys and per-device cloud ID contracts are stored in
+  private 0700/0600 service state (or --secrets DIR for local staging) and are
+  never written to devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite appliances liebherr-auth
+                                    prompt for a Liebherr API key and install directly into service state
+  thermite appliances liebherr-auth --from-env --verify
+                                    store and verify LIEBHERR_API_KEY from environment
+  thermite appliances liebherr-auth --api-key-file /run/cred/liebherr
+                                    store a Liebherr API key from a file without echoing it
+</pre></details>
+<details id="appliances-liebherr-discover"><summary><code>thermite appliances liebherr-discover</code></summary><pre class="help">usage: thermite appliances liebherr-discover [-h] [--secrets DIR] [--url URL]
+                                             [--show-ids] [--raw] [--json]
+
+Discover Liebherr appliances, zones, modes, and capabilities read-only.
+
+`liebherr-discover` performs read-only discovery against the Liebherr
+SmartDevice HomeAPI and lists every appliance, compartment zone, temperature,
+setpoint, mode, capability, and alarm without modifying any device or writing
+any contract. Pass `--show-ids` to include full cloud device IDs or `--raw`
+to include redacted wire payloads for debugging.
+
+options:
+  -h, --help     show this help message and exit
+  --secrets DIR  private secrets directory holding liebherr.json (omit to query the
+                 running helper)
+  --url URL      appliances helper base URL when querying over HTTP (default
+                 http://127.0.0.1:13630)
+  --show-ids     include full cloud device IDs in output (masked by default)
+  --raw          include redacted raw JSON responses for live wire debugging
+  --json         print the report as JSON
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Liebherr SmartDevice API keys and per-device cloud ID contracts are stored in
+  private 0700/0600 service state (or --secrets DIR for local staging) and are
+  never written to devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite appliances liebherr-discover
+                                    list appliances and zones read-only (cloud IDs masked)
+  thermite appliances liebherr-discover --show-ids
+                                    include full cloud device IDs for --map
+  thermite appliances liebherr-discover --raw --json
+                                    print redacted raw wire payloads as JSON
+</pre></details>
+<details id="appliances-sync"><summary><code>thermite appliances sync</code></summary><pre class="help">usage: thermite appliances sync [-h] [--house FILE] [--device ID]
+                                [--map DEVICE=CLOUD_ID] [--read-only] [--discover] [-n]
+                                [--url URL] [--secrets DIR] [--json]
+
+Sync liebherr_cloud appliance contracts from devices.yaml and hot-refresh.
+
+`sync` reads every `liebherr_cloud` appliance in instance/devices.yaml,
+preserves existing commissioned cloud device IDs, matches uncommissioned
+appliances automatically (or via `--map DEVICE=CLOUD_ID`), writes updated 0600
+contracts, and hot-refreshes the running helper with no restart.
+
+options:
+  -h, --help             show this help message and exit
+  --house FILE           path to devices.yaml (default: &lt;config&gt;/instance/devices.yaml)
+  --device ID            sync only this appliance device id (repeatable; default: all
+                         liebherr_cloud devices)
+  --map DEVICE=CLOUD_ID  explicit private cloud device ID mapping override (repeatable)
+  --read-only            force all synced appliances read-only regardless of
+                         devices.yaml
+  --discover             force read-only cloud discovery even for already-commissioned
+                         appliances
+  -n, --dry-run          preview created/updated/unchanged/unmatched appliances without
+                         writing
+  --url URL              appliances helper base URL for /liebherr/sync (default
+                         http://127.0.0.1:13630)
+  --secrets DIR          direct local secrets directory (omit to sync through the
+                         running helper)
+  --json                 print the report as JSON
+
+switches every verb takes:
+  -q, --quiet            print only errors
+  -v, --verbose          also print, on stderr, the commands and HTTP requests it runs
+  --no-color             no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Liebherr SmartDevice API keys and per-device cloud ID contracts are stored in
+  private 0700/0600 service state (or --secrets DIR for local staging) and are
+  never written to devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite appliances sync          sync all liebherr_cloud appliances from devices.yaml via the running helper
+  thermite appliances sync --dry-run
+                                    preview created/updated/unchanged/unmatched appliances without writing
+  thermite appliances sync --map kitchen_fridge=CLOUD_DEVICE_ID
+                                    pin one appliance to a specific cloud device ID
+  thermite appliances sync --house instance/devices.yaml --secrets var/secrets/appliances
+                                    sync directly into a local secrets directory
+</pre></details>
+<details id="appliances-status"><summary><code>thermite appliances status</code></summary><pre class="help">usage: thermite appliances status [-h] [--url URL] [--json] [DEVICE]
+
+Query appliance status from the localhost appliances helper.
+
+`status` queries the localhost appliances helper daemon over loopback HTTP and
+reports appliance zones, temperatures, targets, active modes, alarms,
+freshness, and write state.
+
+positional arguments:
+  DEVICE         optional appliance device id
+
+options:
+  -h, --help     show this help message and exit
+  --url URL      appliances helper base URL (default http://127.0.0.1:13630)
+  --json         print the report as JSON
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+
+examples:
+  thermite appliances status        query health and every commissioned Liebherr appliance
+  thermite appliances status kitchen_fridge --json
+                                    print one appliance&#x27;s status as JSON
 </pre></details>
 </section>
 <section class="verb" id="ir-profile"><h3><code>thermite ir-profile</code></h3><p>Validate verified IR keys or print an iTach packet without transmitting.</p><pre class="help">usage: thermite ir-profile [-h] [--config DIR] [--json] [-n]

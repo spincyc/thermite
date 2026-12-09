@@ -59,7 +59,7 @@ import re
 
 import oh_units
 
-from . import alerts, climate as climate_metrics
+from . import alerts, appliances as appliances_metrics, climate as climate_metrics
 from .builders import (
     BUILDERS as BUILDERS,
     DATASOURCE as DATASOURCE,
@@ -111,17 +111,18 @@ from .exporter import (FAILURE_REASONS, HOUSE_LABEL, HOUSE_ROOM, OPERATION_OUTCO
                        ROUND_SECONDS, ROUTE_BUCKETS)
 from .yoke import JOB as YOKE_JOB
 
-HOUSE, SWITCHING, DEVICES, OPENHAB, HOST, USAGE, YOKE, CLIMATE = (
-    "house", "switching", "devices", "openhab", "host", "usage", "yoke", "climate")
+HOUSE, SWITCHING, DEVICES, OPENHAB, HOST, USAGE, YOKE, CLIMATE, APPLIANCES = (
+    "house", "switching", "devices", "openhab", "host", "usage", "yoke", "climate", "appliances")
 #: Fixed for good: Grafana's file provisioning ties a board's internal id to
 #: its file and may not delete (disableDeletion), so a new uid for a file it
 #: already provisioned can never be saved ("deprecatedInternalID ... is
 #: already in use"), and that board stops updating.
 UIDS = {HOUSE: "thermite-house", SWITCHING: "thermite-switching", DEVICES: "thermite-devices",
         OPENHAB: "thermite-openhab", HOST: "thermite-host", USAGE: "thermite-usage", YOKE: "thermite-yoke",
-        CLIMATE: climate_metrics.DASHBOARD_UID}
+        CLIMATE: climate_metrics.DASHBOARD_UID, APPLIANCES: appliances_metrics.DASHBOARD_UID}
 TITLES = {HOUSE: "House health", SWITCHING: "Switching & remotes", DEVICES: "Devices", OPENHAB: "openHAB runtime",
-          HOST: "Host", USAGE: "Usage", YOKE: "Yoke", CLIMATE: climate_metrics.DASHBOARD_TITLE}
+          HOST: "Host", USAGE: "Usage", YOKE: "Yoke", CLIMATE: climate_metrics.DASHBOARD_TITLE,
+          APPLIANCES: appliances_metrics.DASHBOARD_TITLE}
 
 #: The openHAB Metrics add-on's series, as openHAB 5.2.3 serves them at
 #: /rest/metrics/prometheus (read from a booted test openHAB; thermite test
@@ -1515,7 +1516,7 @@ def yoke() -> dict:
 
 
 def render(mapping: dict, probes: list[dict], *, yoke_enabled: bool = False, climate_enabled: bool = False,
-           climate_house=None, targets: int = 0) -> dict[str, dict]:
+           climate_house=None, appliances_enabled: bool = False, appliances_house=None, targets: int = 0) -> dict[str, dict]:
     """{name: dashboard} for the exporter map and the device probes; `targets`
     is how many scrape targets prometheus.yml has."""
     result = {HOUSE: house(mapping, probes), SWITCHING: switching(mapping), DEVICES: devices(mapping, probes),
@@ -1524,4 +1525,6 @@ def render(mapping: dict, probes: list[dict], *, yoke_enabled: bool = False, cli
         result[YOKE] = yoke()
     if climate_enabled:
         result[CLIMATE] = climate_metrics.dashboard(climate_house if climate_house is not None else mapping)
+    if appliances_enabled:
+        result[APPLIANCES] = appliances_metrics.dashboard(appliances_house if appliances_house is not None else mapping)
     return result

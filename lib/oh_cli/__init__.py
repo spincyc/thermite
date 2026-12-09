@@ -101,6 +101,7 @@ VERBS = {
     "cameras": Verb("devices", "read camera status, or configure native Protect bridges privately", reach=SSH),
     "apple-tv": Verb("devices", "run the Apple TV helper runtime calls"),
     "climate": Verb("devices", "manage the climate helper, credentials, house sync and status", site=False),
+    "appliances": Verb("devices", "manage the appliances helper, Liebherr HomeAPI key, sync and status", site=False),
     "ir-profile": Verb("devices", "validate verified IR keys or print an iTach packet without transmitting"),
     "remote": Verb("use", "the house remote in a terminal", reach=GATEWAY),
     "tui": Verb("use", "the house remote in a terminal on any computer, from its HTTPS gateway", site=False,
@@ -783,6 +784,8 @@ def reached(verb: str, words: Sequence[str]) -> tuple[int | None, list[str]]:
                       for index, word in enumerate(words)]
     if reach == LOCAL or (reach == SSH) != url.startswith("ssh://"):
         if verb == "climate" and any(w in ("status", "sync") for w in words) and url.startswith(("http://", "https://")):
+            return None, words
+        if verb == "appliances" and any(w in ("status", "sync", "liebherr-discover") for w in words) and url.startswith(("http://", "https://")):
             return None, words
         return refuse_url(verb, url), words
     if verb == "bugreport":

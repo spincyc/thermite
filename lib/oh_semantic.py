@@ -91,4 +91,7 @@ KINDS = {
     "climate_sensor": "TemperatureSensor",
     "climate_gateway": "ControlDevice",
     "climate_endpoint": "HVAC",
+    "refrigerator": "Refrigerator",
+    "freezer": "Freezer",
+    "wine_cooler": "Refrigerator",
 }

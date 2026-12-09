@@ -1085,6 +1085,7 @@ class ClimateDeploymentAndInstall(unittest.TestCase):
                 restart_runtime=False,
                 needs_atv=False,
                 needs_climate=deploy.needs_climate(house),
+                needs_appliances=deploy.needs_appliances(house),
                 native_timeout=900,
                 token_file="var/api-token",
                 grafana_password_file="var/grafana",

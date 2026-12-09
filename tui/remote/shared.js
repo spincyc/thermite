@@ -14,14 +14,14 @@ const path = require("path");
 const vm = require("vm");
 
 const WEB = path.join(__dirname, "..", "..", "web", "remote");
-const SCRIPTS = ["navigation.js", "access.js", "house.js", "dom.js", "sse.js", "hold.js", "alerts.js", "remotes.js", "activity.js", "diagnostics.js", "backend.js", "audio-session.js", "session.js", "climate.js", "climate-backend.js", "climate-session.js", "pair.js",
+const SCRIPTS = ["navigation.js", "access.js", "house.js", "dom.js", "sse.js", "hold.js", "alerts.js", "remotes.js", "activity.js", "diagnostics.js", "backend.js", "audio-session.js", "session.js", "climate.js", "climate-backend.js", "climate-session.js", "appliances-backend.js", "appliances-session.js", "pair.js",
   "music-backend.js", "music-session.js", "listen-session.js"];
 
 // The sample house, its music, its pairing and its demo account
 // (web/remote/*-mock.js) are run only where a mock is asked for: thermite
 // tui --mock, and a test. The scripts above make their mocks of them when
 // first asked, so these may run before or after load().
-const MOCKS = ["access-mock.js", "alerts-mock.js", "backend-mock.js", "climate-backend-mock.js", "music-backend-mock.js", "pair-mock.js"];
+const MOCKS = ["access-mock.js", "alerts-mock.js", "backend-mock.js", "climate-backend-mock.js", "appliances-backend-mock.js", "music-backend-mock.js", "pair-mock.js"];
 
 function mocks() {
   MOCKS.forEach((name) => {
@@ -55,6 +55,8 @@ function load(dir) {
     Climate: globalThis.RemoteClimate,
     ClimateBackend: globalThis.ClimateBackend,
     ClimateSession: globalThis.ClimateSession,
+    AppliancesBackend: globalThis.AppliancesBackend,
+    AppliancesSession: globalThis.AppliancesSession,
     Pairing: globalThis.PairingBackend,
     Music: globalThis.RemoteMusic,
     Listen: globalThis.RemoteListen,

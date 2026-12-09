@@ -421,6 +421,29 @@
                 },
                 "additionalProperties": false
               },
+              "liebherr_cloud": {
+                "description": "liebherr_cloud integration settings",
+                "type": "object",
+                "properties": {
+                  "scale": {
+                    "description": "display temperature unit ('F' or 'C')",
+                    "type": "string",
+                    "enum": [
+                      "F",
+                      "C"
+                    ]
+                  },
+                  "nickname": {
+                    "description": "optional non-secret appliance nickname hint for automatic cloud matching",
+                    "type": "string"
+                  },
+                  "poll_interval_s": {
+                    "description": "optional cloud poll interval override in seconds (60..900)",
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
               "yoke_ywp": {
                 "description": "yoke_ywp integration settings",
                 "type": "object",
@@ -998,6 +1021,29 @@
                   "building": {
                     "description": "optional building key override; normally derived from the room's Building ancestor or gateway id",
                     "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "liebherr_cloud": {
+                "description": "liebherr_cloud integration settings",
+                "type": "object",
+                "properties": {
+                  "scale": {
+                    "description": "display temperature unit ('F' or 'C')",
+                    "type": "string",
+                    "enum": [
+                      "F",
+                      "C"
+                    ]
+                  },
+                  "nickname": {
+                    "description": "optional non-secret appliance nickname hint for automatic cloud matching",
+                    "type": "string"
+                  },
+                  "poll_interval_s": {
+                    "description": "optional cloud poll interval override in seconds (60..900)",
+                    "type": "number"
                   }
                 },
                 "additionalProperties": false

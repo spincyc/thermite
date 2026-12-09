@@ -20,6 +20,7 @@ const View = require("./view");
 const Topology = require("./topology");
 const Access = require("./administration");
 const ClimateScreen = require("./climate-screen");
+const AppliancesScreen = require("./appliances-screen");
 const Navigation = require("../../web/remote/navigation");
 
 const TOAST_MS = 1900;
@@ -150,6 +151,23 @@ function create(options) {
     }
   }
 
+  // Dedicated Appliances screen session: active only while Appliances is shown.
+  const appliancesSession = options.appliancesSession || null;
+  const appliancesState = {};
+  let appliancesRunning = false;
+  function syncAppliances() {
+    if (!appliancesSession) return;
+    const wanted = !stopped && ui.ready && ui.screen === "appliances";
+    if (wanted === appliancesRunning) return;
+    appliancesRunning = wanted;
+    if (wanted) {
+      appliancesSession.setActive(true);
+      appliancesSession.start().then(changed).catch(() => {});
+    } else {
+      appliancesSession.setActive(false);
+    }
+  }
+
   // Listen's sessions read the speakers, and Music Assistant's stream is
   // held, only while a room list can show what they play.
   function syncListen() {
@@ -184,7 +202,7 @@ function create(options) {
   function context() {
     return {
       session: session, Session: Session, Remote: options.Remote, layouts: options.layouts, house: options.house,
-      Pairing: Pairing, hints: hints, ui: ui, access, alerts, climateSession, climateState, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
+      Pairing: Pairing, hints: hints, ui: ui, access, alerts, climateSession, climateState, appliancesSession, appliancesState, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
       now: now(), still: ui.still, animate: undefined, onChange: changed
     };
   }
@@ -222,11 +240,22 @@ function create(options) {
         changed();
       });
     }
+    if (appliancesSession && typeof appliancesSession.subscribe === "function") {
+      appliancesSession.subscribe((event) => {
+        if (!event) return;
+        if (event.type === "toast") return toast(event.title, event.body, event.tone);
+        if (event.type === "announce") ui.announce = event.message;
+        changed();
+      });
+    }
     if (options.access && typeof options.access.subscribe === "function") {
       options.access.subscribe((event) => {
         if (!event || stopped) return;
         if (event.type === "change" && climateSession && climateRunning) {
           climateSession.refresh().catch(() => {});
+        }
+        if (event.type === "change" && appliancesSession && appliancesRunning) {
+          appliancesSession.refresh().catch(() => {});
         }
         changed();
       });
@@ -258,6 +287,7 @@ function create(options) {
         syncListen();
         syncAlerts();
         syncClimate();
+        syncAppliances();
         if (ui.screen === "cameras") openCameras();
         if (ui.screen === "topology") openTopology();
         if (ui.screen === "system") system.backend?.open().then(changed);
@@ -286,6 +316,8 @@ function create(options) {
     if (alerts && typeof alerts.setActive === "function") alerts.setActive(false);
     if (climateSession) climateSession.stop();
     climateRunning = false;
+    if (appliancesSession) appliancesSession.stop();
+    appliancesRunning = false;
     syncListen();
     if (listen) listen.stop();
     system.backend?.close();
@@ -346,6 +378,8 @@ function create(options) {
       if (alerts && typeof alerts.setActive === "function") alerts.setActive(false);
       if (climateSession) climateSession.setActive(false);
       climateRunning = false;
+      if (appliancesSession) appliancesSession.setActive(false);
+      appliancesRunning = false;
       music.typed = null;
       system.backend?.close(); system.expanded = false; system.link = null;
       access.cancel(); access.state.users = []; access.state.policy = null;
@@ -853,6 +887,7 @@ function create(options) {
     syncListen();
     syncAlerts();
     syncClimate();
+    syncAppliances();
     if (name === "pairing") openPairing();
     if (name === "cameras") openCameras();
     if (name === "topology") openTopology();
@@ -898,6 +933,15 @@ function create(options) {
   function activate(hit) {
     if ((ui.screen === "climate" || ui.overlay?.kind?.startsWith("climate-")) && hit.kind && hit.kind.startsWith("climate-")) {
       const res = ClimateScreen.handleHit(hit, context());
+      if (res && res.handled) {
+        if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
+        else if (res.closeSheet) closeSheet();
+        else if (res.changed) changed();
+      }
+      return;
+    }
+    if ((ui.screen === "appliances" || ui.overlay?.kind?.startsWith("appliances-")) && hit.kind && hit.kind.startsWith("appliances-")) {
+      const res = AppliancesScreen.handleHit(hit, context());
       if (res && res.handled) {
         if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
         else if (res.closeSheet) closeSheet();
@@ -1426,6 +1470,25 @@ function create(options) {
       if (name === "up" || name === "down") scroll("sheet:" + ui.overlay.kind, name === "up" ? -1 : 1);
       return;
     }
+    if (ui.overlay.kind.startsWith("appliances-")) {
+      if (name === "escape") {
+        AppliancesScreen.handleKey({ name: "escape" }, context());
+        return closeSheet();
+      }
+      if (name === "pageup" || name === "pagedown") return pageScroll(name === "pageup" ? -1 : 1);
+      const keyInput = AppliancesScreen.isTextSheet && AppliancesScreen.isTextSheet(ui.overlay.kind)
+        ? { name, ch }
+        : (ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name);
+      const res = AppliancesScreen.handleKey(keyInput, context());
+      if (res && res.handled) {
+        if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
+        else if (res.closeSheet) closeSheet();
+        else if (res.changed) changed();
+        return;
+      }
+      if (name === "up" || name === "down") scroll("sheet:" + ui.overlay.kind, name === "up" ? -1 : 1);
+      return;
+    }
     if (name === "escape") {
       closeSheet();
       return;
@@ -1646,6 +1709,11 @@ function create(options) {
       if (keyEvent.ctrl && name === "c") return quit();
       return sheetKey(ch, keyEvent);
     }
+    if (AppliancesScreen.isTextSheet && AppliancesScreen.isTextSheet(ui.overlay?.kind)) {
+      if (name === "return") return;
+      if (keyEvent.ctrl && name === "c") return quit();
+      return sheetKey(ch, keyEvent);
+    }
     // A letter typed into the library's search goes there, q and the remote's keys included.
     if (musicTyping(ch, keyEvent)) return;
     // blessed reports Enter twice, as "enter" and "return".
@@ -1666,7 +1734,28 @@ function create(options) {
     if (ui.screen === "pairing") return pairingKey(ch, keyEvent);
     if (ui.screen === "remote") return remoteKey(ch, keyEvent);
     if (ui.screen === "climate") return climateKey(ch, keyEvent);
+    if (ui.screen === "appliances") return appliancesKey(ch, keyEvent);
     return pageKey(ch, keyEvent);
+  }
+
+  function appliancesKey(ch, event) {
+    const name = event.name;
+    if (name === "escape") return setScreen("home");
+    if (name === "pageup" || name === "pagedown") return pageScroll(name === "pageup" ? -1 : 1);
+    if (ch === "t" || ch === "T") return toggleTheme();
+    if (ch === "a" || ch === "A") return toggleStill();
+    const token = ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name;
+    const res = AppliancesScreen.handleKey(token, context());
+    if (res && res.handled) {
+      if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
+      else if (res.closeSheet) closeSheet();
+      else if (res.changed) changed();
+      return;
+    }
+    if (name === "enter" || name === "space") {
+      const hit = focusedHit();
+      if (hit) activate(hit);
+    }
   }
 
   function climateKey(ch, event) {
@@ -1731,6 +1820,7 @@ function create(options) {
       if (name === "enter" || name === "space") { const hit = focusedHit(); if (hit) activate(hit); }
       if (ch === "h" || ch === "H") return openSheet("day");
       if (ch === "c" || ch === "C") return setScreen("climate");
+      if (ch === "f" || ch === "F") return setScreen("appliances");
       if (ch === "y" || ch === "Y") return session.toggleMode();
     } else if (ui.screen === "cameras") {
       if (["up", "down", "left", "right"].includes(name)) return stepCamera(name === "up" || name === "left" ? -1 : 1);

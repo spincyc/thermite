@@ -103,7 +103,7 @@ class AccessModel(Site, TestCase):
         me = self.call("get", "/api/v1/me").json()
         self.assertEqual({key: me[key] for key in ("id", "admin", "username", "can_edit", "is_guest", "permissions")},
                          {"id": 0, "admin": False, "username": "Guest", "can_edit": False, "is_guest": True,
-                          "permissions": ["climate.read", "room.control", "site.read"]})
+                          "permissions": ["appliance.read", "climate.read", "room.control", "site.read"]})
         self.assertEqual(self.call("get", "/rest/items/loc_den_source/state").content, b"player")
         self.assertEqual(self.call("post", "/api/v1/rooms/den/commands", {"action": "source", "value": "off"}).status_code, 202)
         self.assertEqual(self.call("get", "/rest/items/unrelated_secret/state").status_code, 404)
@@ -113,8 +113,9 @@ class AccessModel(Site, TestCase):
     def test_each_principal_is_given_its_part_and_no_setting_gives_a_guest_more_than_the_cameras(self):
         clients = self.principals()
         self.assertEqual((GUEST, MEMBER[len(GUEST):], ADMIN[len(MEMBER):]),
-                         (("site.read", "room.control", "climate.read"), ("camera.view", "climate.control"),
-                          ("settings.manage", "users.manage", "pairing.manage", "climate.manage")))
+                         (("site.read", "room.control", "climate.read", "appliance.read"),
+                          ("camera.view", "climate.control", "appliance.control"),
+                          ("settings.manage", "users.manage", "pairing.manage", "climate.manage", "appliance.manage")))
         # What each is refused, as (cameras, accounts, tokens, pairing, guest settings).
         expected = {"guest": (401, 401, 401, 401, 401), "member": (200, 403, 200, 403, 403),
                     "admin": (200, 200, 200, 202, 200)}
@@ -476,7 +477,7 @@ class Migrations(TransactionTestCase):
                 guest = Client()
                 self.assertEqual(guest.get(SNAPSHOT, secure=True).status_code, 401)
                 me = guest.get("/api/v1/me", secure=True).json()
-                self.assertEqual(me["permissions"], ["climate.read", "room.control", "site.read"])
+                self.assertEqual(me["permissions"], ["appliance.read", "climate.read", "room.control", "site.read"])
                 # A room locked under the switch stays locked; one the switch
                 # being off left open stays open.
                 locked = guest.get("/api/v1/locks", secure=True).json()["rooms"]["den"]["locked"]
