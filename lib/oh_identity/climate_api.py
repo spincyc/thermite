@@ -645,19 +645,28 @@ def _merge_helper_overview(
             )
             raw_z_online = raw_z.get("online")
             z_error = raw_z.get("error")
-            z_initializing = z_error == "initializing" or (
-                raw_z_online is None and raw_z.get("ok") is True and raw_z.get("temp") is None and raw_z.get("air_temp") is None
+            z_missing = z_error == "zone_not_reported"
+            z_initializing = (not z_missing) and (
+                z_error == "initializing"
+                or (
+                    raw_z_online is None
+                    and raw_z.get("ok") is True
+                    and raw_z.get("temp") is None
+                    and raw_z.get("air_temp") is None
+                )
             )
             z_unavailable = (
-                raw_z_online is None
+                (not z_missing)
+                and raw_z_online is None
                 and isinstance(z_error, str)
                 and bool(z_error)
                 and z_error != "initializing"
                 and z_error != "not_commissioned"
             )
-            z_online = True if (z_initializing or z_unavailable or raw_z_online is None) else bool(raw_z_online)
+            z_online = False if z_missing else (True if (z_initializing or z_unavailable or raw_z_online is None) else bool(raw_z_online))
             z_status = raw_z.get("status") or (
-                "initializing" if z_initializing
+                "offline" if z_missing
+                else "initializing" if z_initializing
                 else "uncommissioned" if z_error == "not_commissioned"
                 else "unavailable" if z_unavailable
                 else "error" if raw_z.get("has_error")

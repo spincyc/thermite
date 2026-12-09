@@ -252,7 +252,10 @@
           : "Climate service unavailable \u2014 waiting for readings.";
       banners.push({ kind: "unavailable", tone: "warn", text: msg });
     } else if (zone.online === false || zone.status === "offline") {
-      banners.push({ kind: "offline", tone: "bad", text: "Thermostat offline \u2014 no response from controller." });
+      const offlineMsg = zone.helper_error === "zone_not_reported"
+        ? "Thermostat not reporting on Tekmar bus \u2014 check thermostat power or bus wiring."
+        : "Thermostat offline \u2014 no response from controller.";
+      banners.push({ kind: "offline", tone: "bad", text: offlineMsg });
     }
     if (zone.has_error || zone.status === "error") {
       banners.push({ kind: "error", tone: "bad", text: "Thermostat reports a fault \u2014 check floor sensor or display." });

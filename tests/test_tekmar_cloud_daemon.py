@@ -936,6 +936,70 @@ class TekmarCliCommands(unittest.TestCase):
         self.assertEqual(snap.error_history[0].name, "Internet Unavailable")
         self.assertIsNotNone(snap.error_history[0].time)
 
+    def test_short_active_error_token_matches_history_and_missing_zone_reports_offline(self):
+        buildings = {"main_house": oh_climate_sim.default_tekmar_buildings()["main_house"]}
+        cloud = oh_climate_sim.FakeTekmarCloud(buildings, expected_bearer="test-token")
+        contracts = oh_climate_sim.default_tekmar_contracts(buildings, writes_enabled=False)
+        contract = contracts["main_house"]
+        dropped_zone = contract.zones[0]
+        kept_zone = contract.zones[1]
+
+        bus_err = {
+            "name": "Mix 2 Bus",
+            "type": "Error",
+            "desc": "Communication has been lost on the tN4 Mix 2 Bus.",
+            "time": "2026-12-09T15:52:45Z",
+        }
+
+        def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tekmar_api.TekmarResponse:
+            resp = cloud(method, url, headers, body)
+            if method == "GET" and url.startswith("/buildings?"):
+                rows = json.loads(resp.body)
+                rows[0]["status"] = "Alert"
+                rows[0]["errors"] = ["lost"]
+                return tekmar_api.TekmarResponse(200, json.dumps(rows).encode("utf-8"), resp.headers)
+            if method == "GET" and url.endswith("/errors"):
+                return tekmar_api.TekmarResponse(200, json.dumps([bus_err]).encode("utf-8"), resp.headers)
+            if method == "GET" and url.endswith("/devices"):
+                devs = [d for d in json.loads(resp.body) if str(d.get("addr")) != dropped_zone.addr]
+                return tekmar_api.TekmarResponse(200, json.dumps(devs).encode("utf-8"), resp.headers)
+            return resp
+
+        # Active short token "lost" resolves to the matching error_history entry.
+        client = tekmar_api.TekmarClient(transport, lambda: "test-token", contracts=tuple(contracts.values()))
+        snap = client.poll_building(contract)
+        self.assertTrue(snap.online)
+        self.assertEqual(len(snap.errors), 1)
+        self.assertEqual(snap.errors[0].name, "Mix 2 Bus")
+        self.assertIn("lost", snap.errors[0].desc or "")
+
+        # Defensive address matching handles leading-zero and case differences.
+        padded_contract = tekmar_api.TekmarBuildingContract(
+            building_id="test_b",
+            building_uuid="test-uuid-1",
+            zones=(
+                tekmar_api.TekmarZoneContract(device_id="z_five", addr="05"),
+                tekmar_api.TekmarZoneContract(device_id="z_bfour", addr="b04"),
+            ),
+        )
+        self.assertEqual(padded_contract.zone_by_addr("5").device_id, "z_five")  # type: ignore[union-attr]
+        self.assertEqual(padded_contract.zone_by_addr("B04").device_id, "z_bfour")  # type: ignore[union-attr]
+
+        # Daemon payload marks a zone missing from a live building snapshot offline (zone_not_reported), not unknown/initializing.
+        with tempfile.TemporaryDirectory() as tmp:
+            sec = Path(tmp)
+            daemon.write_tekmar_building(sec, contract)
+            state = daemon._TekmarBuildingState("main_house")
+            state.snapshot = snap
+            svc = daemon.ClimateService(secrets=sec, tekmar_transport=transport, now=lambda: datetime(2026, 12, 9, 16, 0, tzinfo=timezone.utc))
+            missing_payload = svc.tekmar_zone_payload(dropped_zone.device_id, contract, dropped_zone, state)
+            kept_payload = svc.tekmar_zone_payload(kept_zone.device_id, contract, kept_zone, state)
+            self.assertIs(missing_payload["online"], False)
+            self.assertEqual(missing_payload["error"], "zone_not_reported")
+            self.assertTrue(missing_payload["stale"])
+            self.assertIs(kept_payload["online"], True)
+            self.assertIsNone(kept_payload["error"])
+
     def test_fan_setting_numeric_enum_decodes_and_maps_wire_value(self):
         spec = tekmar_api._parse_setting_spec({
             "name": "Fan",

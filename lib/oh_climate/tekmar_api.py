@@ -144,6 +144,42 @@ def _validate_uuid(value: object) -> str:
     return value
 
 
+def _addr_matches(candidate: str, target: str) -> bool:
+    if candidate == target:
+        return True
+    c_low = candidate.strip().lower()
+    t_low = target.strip().lower()
+    if c_low == t_low:
+        return True
+    if c_low.isdigit() and t_low.isdigit():
+        return int(c_low) == int(t_low)
+    return False
+
+
+def _match_history_error(token: str, history: Sequence[TekmarErrorEntry]) -> TekmarErrorEntry | None:
+    """Resolve a Tekmar /buildings?field=errors token (e.g. 'lost' or 'Mix 2 Bus') against error history."""
+    low = token.strip().lower()
+    if not low:
+        return None
+    for entry in history:
+        if entry.name and entry.name.strip().lower() == low:
+            return entry
+    word_re = re.compile(rf"\b{re.escape(low)}\b", re.IGNORECASE)
+    best: TekmarErrorEntry | None = None
+    best_rank: tuple[int, int] = (-1, -1)
+    for entry in history:
+        haystack = " ".join(part for part in (entry.name, entry.error_type, entry.desc) if part)
+        if not haystack or not word_re.search(haystack):
+            continue
+        is_error = 1 if (entry.error_type or "").strip().lower() == "error" else 0
+        has_time = 1 if entry.time is not None else 0
+        rank = (is_error, has_time)
+        if rank > best_rank:
+            best = entry
+            best_rank = rank
+    return best
+
+
 def _validate_addr(value: object) -> str:
     if type(value) is int and value >= 0:
         text = str(value)
@@ -1007,6 +1043,9 @@ class TekmarBuildingContract:
         for zone in self.zones:
             if zone.addr == target:
                 return zone
+        for zone in self.zones:
+            if _addr_matches(zone.addr, target):
+                return zone
         return None
 
     def to_dict(self) -> dict[str, Any]:
@@ -1209,6 +1248,9 @@ class TekmarBuildingSnapshot:
         target = str(addr)
         for zone in self.zones:
             if zone.addr == target:
+                return zone
+        for zone in self.zones:
+            if _addr_matches(zone.addr, target):
                 return zone
         return None
 
@@ -1923,17 +1965,12 @@ class TekmarClient:
                 raise
         parsed_history = _parse_errors(fetched_history_raw)
         if summary_errors:
-            history_by_name = {
-                (entry.name or "").strip().lower(): entry
-                for entry in parsed_history
-                if entry.name
-            }
             active_entries: list[TekmarErrorEntry] = []
             for item in summary_errors[:128]:
                 if isinstance(item, Mapping):
                     active_entries.extend(_parse_errors([item]))
                 elif isinstance(item, str) and (cleaned := _clean_text(item, limit=160)):
-                    matched = history_by_name.get(cleaned.lower())
+                    matched = _match_history_error(cleaned, parsed_history)
                     if matched is not None:
                         active_entries.append(matched)
                     else:
@@ -1980,7 +2017,10 @@ class TekmarClient:
                 continue
             valid_rows.append((addr, row))
 
-        detail_addrs = [addr for addr, _ in valid_rows if not commissioned_addrs or addr in commissioned_addrs]
+        detail_addrs = [
+            addr for addr, _ in valid_rows
+            if not commissioned_addrs or contract.zone_by_addr(addr) is not None
+        ]
         details_by_addr: dict[str, dict[str, Any] | None] = {}
 
         def _fetch_detail(target_addr: str) -> dict[str, Any] | None:

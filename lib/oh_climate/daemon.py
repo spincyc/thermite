@@ -1130,6 +1130,7 @@ class ClimateService:
     ) -> dict[str, Any]:
         snap = state.snapshot if state is not None else None
         zone_snap = snap.zone_by_id(device_id) if snap is not None else None
+        zone_missing = snap is not None and zone_snap is None and zone_contract is not None
         track = state.zone_write(device_id) if state is not None else _TekmarWriteTrack()
         current_now = self.now()
         stale = True if zone_snap is None else zone_snap.stale(current_now, self.tekmar_stale_after_s)
@@ -1146,6 +1147,14 @@ class ClimateService:
         writes_allowed = bool(
             contract is not None and contract.writes_enabled and zone_contract is not None and zone_contract.writes_enabled
         )
+        zone_online: bool | None = (
+            zone_snap.online if zone_snap is not None else (False if zone_missing else None)
+        )
+        zone_error = (
+            error
+            if error is not None
+            else (track.error or (state.error if state is not None else None) or ("zone_not_reported" if zone_missing else None))
+        )
         payload: dict[str, Any] = {
             "id": device_id,
             "provider": TEKMAR_PROVIDER,
@@ -1154,7 +1163,7 @@ class ClimateService:
             "addr": zone_contract.addr if zone_contract is not None else (zone_snap.addr if zone_snap else None),
             "name": zone_snap.name if zone_snap is not None else None,
             "product": zone_snap.product if zone_snap is not None else None,
-            "online": zone_snap.online if zone_snap is not None else None,
+            "online": zone_online,
             "temp": zone_snap.temp if zone_snap is not None else None,
             "temperature_display": zone_snap.temp if zone_snap is not None else None,
             "floor_temp": zone_snap.floor_temp if zone_snap is not None else None,
@@ -1188,7 +1197,7 @@ class ClimateService:
             "hard_floor_max": zone_contract.hard_floor_max if zone_contract is not None else None,
             "last_write_state": track.last_write_state,
             "ok": ok,
-            "error": error if error is not None else (track.error or (state.error if state is not None else None)),
+            "error": zone_error,
         }
         if indeterminate is not None:
             payload["indeterminate"] = indeterminate

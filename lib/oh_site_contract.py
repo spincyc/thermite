@@ -210,7 +210,7 @@ def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics
         if item is None:
             return False
         readonly = ((item.get("metadata") or {}).get("stateDescription") or {}).get("config", {}).get("readOnly") is True
-        return not is_guarded(item) or name in conf.executor_controls and not readonly
+        return (not is_guarded(item) or name in conf.executor_controls) and not readonly
     owner = {name: next((ident for ident in item.get("groups", ()) if ident in devices), None)
              for name, item in all_items.items()}
     states = {name: spec for name, item in all_items.items() if (spec := _state(name, item)) is not None}

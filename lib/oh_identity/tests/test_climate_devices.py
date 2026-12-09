@@ -98,10 +98,40 @@ class ClimateContract(TestCase):
         self.assertIn(f"{FLOOR}_climate_setpoint", authority["views"]["remote"]["statechanged"])
         self.assertIn(f"{FLOOR}_problem", authority["views"]["remote"]["statechanged"])
 
-        # Guest listener serves climate assets and device commands route.
-        self.assertIn("climate.js", ASSETS)
-        self.assertIn("climate.css", ASSETS)
+        # Guest listener serves climate page assets and device commands route.
+        self.assertIn("climate-page.js", ASSETS)
+        self.assertIn("climate-page.css", ASSETS)
+        self.assertNotIn("climate.js", ASSETS)
+        self.assertNotIn("climate.css", ASSETS)
         self.assertEqual(ROUTES["api/v1/devices/<slug:device>/commands"], ("POST",))
+
+    def test_observe_only_thermostat_not_commandable_in_contract(self):
+        house = climate_house()
+        house["devices"] += [
+            {
+                "id": "example_tekmar_gw",
+                "room": "example_west",
+                "kind": "climate_gateway",
+                "make": "tekmar",
+                "model": "486",
+                "name": "Example Gateway",
+                "controls": {"observe": ["tekmar_cloud"]},
+                "config": {"tekmar_cloud": {"building": "example_main", "scale": "F"}},
+            },
+            {
+                "id": "example_observe_floor",
+                "room": "example_west",
+                "kind": "thermostat",
+                "make": "tekmar",
+                "model": "553",
+                "name": "Observe Floor",
+                "via": "example_tekmar_gw",
+                "controls": {"observe": ["tekmar_cloud"]},
+                "config": {"tekmar_cloud": {"address": "05", "scale": "F", "hard_min": 50, "hard_max": 78}},
+            },
+        ]
+        authority = compiled(house)
+        self.assertNotIn("example_observe_floor", authority["devices"])
 
 
 class ClimateDispatch(Requests, TestCase):

@@ -530,6 +530,24 @@ class ClimateApiTests(TestCase):
         self.assertTrue(gr["online"])
         self.assertNotIn("providers", ov_guest)
 
+        # 1b. A zone missing from a live building snapshot (zone_not_reported) must report offline, never initializing.
+        self.helper_state["buildings"][0]["online"] = True
+        self.helper_state["buildings"][0]["status"] = "Alert"
+        self.helper_state["zones"][0]["online"] = False
+        self.helper_state["zones"][0]["status"] = None
+        self.helper_state["zones"][0]["error"] = "zone_not_reported"
+        self.helper_state["zones"][0]["temp"] = None
+        self.helper_state["zones"][0]["air_temp"] = None
+        ov_missing = self.call(guest, "get", "/api/v1/climate").json()
+        gr_missing = next(z for z in ov_missing["zones"] if z["id"] == "great_room_stat")
+        self.assertEqual(gr_missing["status"], "offline")
+        self.assertFalse(gr_missing["online"])
+        self.assertEqual(gr_missing["helper_error"], "zone_not_reported")
+        self.helper_state["zones"][0]["online"] = True
+        self.helper_state["zones"][0]["error"] = None
+        self.helper_state["zones"][0]["temp"] = 70.0
+        self.helper_state["zones"][0]["air_temp"] = 70.0
+
         # 2. Save & overwrite live profile with TitleCase modes, fan, scope="estate", and omitted slug.
         admin = self.signed_in("owner")
         created = self.call(admin, "post", "/api/v1/climate/presets", {

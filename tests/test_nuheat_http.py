@@ -393,18 +393,17 @@ const backend = ctx.RemoteBackend.create(house, {
 const session = ctx.RemoteSession.create({ backend, house, store: ctx.RemoteSession.memoryStore() });
 (async () => {
   await session.start("example_west");
-  const doc = new DOM.Document(read("index.html"));
-  const box = doc.querySelector("[data-climate]");
-  ctx.RemoteClimate.render(box, session);
-  assert.equal(box.hidden, false, "climate card visible on room with thermostat");
-  assert.equal(doc.querySelector('[data-climate-temp="example_west_floor"]').textContent, "70.5°F");
-  assert.equal(doc.querySelector('[data-climate-target="example_west_floor"]').textContent, "72°F");
-  assert.equal(doc.querySelector("[data-climate-heating]").textContent, "Heating");
-  assert.ok(doc.querySelector("[data-climate-hold]").textContent.includes("Hold until"));
-  assert.ok(doc.querySelector('[data-climate-banner="stale"]'), "stale banner rendered");
-  assert.ok(doc.querySelector('[data-climate-banner="indeterminate"]'), "indeterminate banner rendered");
+  const indexHtml = read("index.html");
+  const doc = new DOM.Document(indexHtml);
+  assert.equal(doc.querySelector("[data-climate]"), null, "remote page omits inline climate container");
+  assert.ok(!indexHtml.includes('href="climate.css"'), "remote page omits climate.css");
+  assert.ok(!indexHtml.includes('src="climate.js"'), "remote page omits climate.js");
 
-  // Step setpoint +1 (+100 raw -> 7300) and switch mode to Auto.
+  // RemoteSession still tracks climate state and commands on rooms with thermostats.
+  const snap = session.climateOf("example_west_floor");
+  assert.equal(snap.temperature, "70.5");
+  assert.equal(snap.setpoint, "7200");
+  assert.equal(snap.heating, "ON");
   await session.stepClimateSetpoint("example_west_floor", 1);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(session.climateOf("example_west_floor").setpoint, "7300");
@@ -413,13 +412,7 @@ const session = ctx.RemoteSession.create({ backend, house, store: ctx.RemoteSess
   assert.equal(session.climateOf("example_west_floor").mode, "Auto");
   assert.equal(session.climateOf("example_west_floor").writeState, "confirmed");
 
-  // Switch to room without thermostat -> hidden completely.
-  session.selectRoom("example_east");
-  ctx.RemoteClimate.render(box, session);
-  assert.equal(box.hidden, true, "climate card hidden on AV-only room");
-  assert.equal(box.children.length, 0);
-
-  // 2. TUI Climate renderer + Controller interaction
+  // 2. TUI Remotes screen omits inline climate controls (climate lives on its dedicated screen).
   session.selectRoom("example_west");
   const View = require(path.join(tuiDir, "view"));
   const Controller = require(path.join(tuiDir, "controller"));
@@ -431,31 +424,10 @@ const session = ctx.RemoteSession.create({ backend, house, store: ctx.RemoteSess
   });
   await ctrl.start("example_west");
   const frame = ctrl.frame(120, 40);
-  const text = frame.grid.rows.map((r) => r.map((c) => c.ch).join("")).join("\n");
-  assert.ok(text.includes("Climate"), "TUI draws Climate section");
-  assert.ok(text.includes("West Floor"), "TUI draws thermostat label");
-  assert.ok(text.includes("70.5°F"), "TUI draws temperature");
-  assert.ok(text.includes("Heating"), "TUI draws heating indicator");
-  assert.ok(frame.focusables.some((h) => h.key === "climate-step:up:example_west_floor"), "TUI exposes + hit");
-  assert.ok(frame.focusables.some((h) => h.key === "climate-mode:Manual:example_west_floor"), "TUI exposes Manual hit");
-
-  // Clicking TUI + hit steps setpoint.
-  const upHit = frame.focusables.find((h) => h.key === "climate-step:up:example_west_floor");
-  assert.ok(upHit);
-  const before = Number(session.climateOf("example_west_floor").setpoint);
-  const coords = [];
-  frame.grid.hits.forEach((h) => { if (h.hit.key === upHit.key) coords.push(h); });
-  assert.ok(coords.length > 0);
-  ctrl.mouse({ action: "mousedown", button: "left", x: coords[0].x, y: coords[0].y });
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(Number(session.climateOf("example_west_floor").setpoint), before + 100);
-
-  // AV-only room in TUI draws NO Climate heading or climate hits in the remote body.
-  session.selectRoom("example_east");
-  const eastFrame = ctrl.frame(120, 40);
-  const eastBodyText = eastFrame.grid.rows.slice(1).map((r) => r.map((c) => c.ch).join("")).join("\n");
-  assert.ok(!eastBodyText.includes("Climate"), "AV-only room has no Climate section in TUI");
-  assert.ok(!eastFrame.focusables.some((h) => String(h.key).startsWith("climate-")));
+  const bodyText = frame.grid.rows.slice(1).map((r) => r.map((c) => c.ch).join("")).join("\n");
+  assert.ok(!bodyText.includes("Climate"), "TUI remote body omits inline Climate section");
+  assert.ok(!bodyText.includes("70.5°F"), "TUI remote body omits inline thermostat reading");
+  assert.ok(!frame.focusables.some((h) => String(h.key).startsWith("climate-")), "TUI remote exposes no inline climate hits");
   ctrl.stop();
   process.stdout.write(JSON.stringify({ ok: true }));
 })().catch((err) => { process.stderr.write(err.stack + "\n"); process.exit(1); });
