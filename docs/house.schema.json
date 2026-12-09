@@ -379,7 +379,8 @@
                       "heavy_slab",
                       "light_radiant",
                       "baseboard",
-                      "fan_coil"
+                      "fan_coil",
+                      "forced_air"
                     ]
                   },
                   "flooring": {
@@ -959,7 +960,8 @@
                       "heavy_slab",
                       "light_radiant",
                       "baseboard",
-                      "fan_coil"
+                      "fan_coil",
+                      "forced_air"
                     ]
                   },
                   "flooring": {

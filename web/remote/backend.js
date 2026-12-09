@@ -382,6 +382,7 @@
     if (climate && climate.items) {
       if (action === "climate_mode" && climate.items.mode) return ["climate_mode", climate.items.mode];
       if (action === "climate_setpoint" && climate.items.setpoint) return ["climate_setpoint", climate.items.setpoint];
+      if (action === "climate_cool_setpoint" && climate.items.cool_setpoint) return ["climate_cool_setpoint", climate.items.cool_setpoint];
     }
     const control = controlOf(house, deviceId);
     const page = target && target.audio;
@@ -399,7 +400,7 @@
     return (known && known.climate) || null;
   }
 
-  const CLIMATE_FIELDS = ["temperature", "setpoint", "mode", "heating", "hold_until", "online", "error", "stale", "write_state", "status"];
+  const CLIMATE_FIELDS = ["temperature", "setpoint", "cool_setpoint", "mode", "heating", "cooling", "hold_until", "online", "error", "stale", "write_state", "status"];
 
   // Item name -> [device id, field] for every climate Item (problem is in problemItems).
   function climateItems(house) {
@@ -728,13 +729,16 @@
       return {
         device: deviceId,
         label: desc.label || (this.house.devices[deviceId] && this.house.devices[deviceId].label) || deviceId,
+        control: desc.control !== false,
         scale: desc.scale || null,
         step: Number.isInteger(desc.step) && desc.step > 0 ? desc.step : 100,
         modes: Array.isArray(desc.modes) ? desc.modes.slice() : ["Auto", "Hold", "Manual"],
         temperature: state.temperature,
         setpoint: state.setpoint,
+        coolSetpoint: state.cool_setpoint,
         mode: state.mode,
         heating: state.heating,
+        cooling: state.cooling,
         holdUntil: state.hold_until,
         online: state.online,
         error: state.error,
@@ -759,13 +763,14 @@
         return this.command(deviceId, "climate_mode", mode);
       });
     },
-    climateSetpoint: function (deviceId, rawSetpoint) {
+    climateSetpoint: function (deviceId, rawSetpoint, kind) {
       return settled(() => {
         const desc = climateOf(this.house, deviceId);
         if (!desc) throw new Error("thermite has no climate control for " + deviceId);
         const value = Number(rawSetpoint);
         if (!Number.isInteger(value)) throw new Error("Climate setpoint must be an integer: " + rawSetpoint);
-        return this.command(deviceId, "climate_setpoint", value);
+        const action = kind === "cool" && desc.items && desc.items.cool_setpoint ? "climate_cool_setpoint" : "climate_setpoint";
+        return this.command(deviceId, action, value);
       });
     },
     updateAudio: function (deviceId, item, value) {

@@ -792,10 +792,10 @@ def render_climate_quadlet(versions: dict, host: dict) -> str:
     oh_service.validate_identity(host["uid"], host["gid"])
     layout = state(host)
     lines = [
-        "# The NuHeat climate helper for openHAB (bin/thermite climate, lib/oh_climate/daemon.py).",
+        "# Climate helper for openHAB (bin/thermite climate, lib/oh_climate/daemon.py).",
         *HEADER,
         "[Unit]",
-        "Description=NuHeat climate helper for openHAB",
+        "Description=Climate helper for openHAB",
         f"PartOf={oh_units.TARGET}",
         "Wants=network-online.target",
         "After=network-online.target",

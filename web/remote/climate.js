@@ -134,30 +134,29 @@
 
     container.textContent = "";
     list.forEach((state) => {
-      const disabled = readOnly || connected === false || state.status === "uncommissioned" || state.status === "unavailable";
-      const hasSetpoint = isKnown(state.setpoint) && Number.isFinite(Number(state.setpoint));
+      const writable = !readOnly && state.control !== false;
+      const disabled = !writable || connected === false || state.status === "uncommissioned" || state.status === "unavailable";
+      const isCool = String(state.mode || "").toLowerCase() === "cool" && isKnown(state.coolSetpoint);
+      const activeSetpoint = isCool ? state.coolSetpoint : state.setpoint;
+      const hasSetpoint = isKnown(activeSetpoint) && Number.isFinite(Number(activeSetpoint));
       const heating = state.heating === "ON";
+      const cooling = state.cooling === "ON";
       const holdText = state.mode === "Hold" ? formatHoldUntil(state.holdUntil) : "";
 
       const headBadges = [
         make(doc, "span", {
-          class: "climate-pill" + (heating ? " climate-pill--heating" : ""),
+          class: "climate-pill" + (heating ? " climate-pill--heating" : cooling ? " climate-pill--cooling" : ""),
           "data-climate-heating": heating ? "on" : "off"
-        }, [heating ? "Heating" : "Idle"])
+        }, [heating ? "Heating" : cooling ? "Cooling" : "Idle"])
       ];
+      if (!writable && isKnown(state.mode)) {
+        headBadges.push(make(doc, "span", { class: "climate-pill" }, [String(state.mode)]));
+      }
       if (holdText) {
         headBadges.push(make(doc, "span", { class: "climate-pill climate-pill--hold", "data-climate-hold": "" }, ["Hold until " + holdText]));
       }
 
-      const head = make(doc, "header", { class: "climate-card__head" }, [
-        make(doc, "h3", { class: "climate-card__title" }, [state.label]),
-        make(doc, "div", { class: "climate-card__badges" }, headBadges)
-      ]);
-
       const notices = banners(state, connected);
-      if (readOnly) {
-        notices.unshift({ kind: "readonly", tone: "warn", text: "Read-only \u00b7 Sign in on HTTPS to adjust climate." });
-      }
       const bannerList = notices.length
         ? make(doc, "div", { class: "climate-banners", role: "status" }, notices.map((entry) =>
             make(doc, "p", {
@@ -167,62 +166,71 @@
           ))
         : null;
 
-      const readings = make(doc, "div", { class: "climate-card__main" }, [
-        make(doc, "div", { class: "climate-reading" }, [
-          make(doc, "span", { class: "climate-reading__label" }, ["Current"]),
-          make(doc, "span", { class: "climate-reading__value", "data-climate-temp": state.device }, [formatTemp(state.temperature, state.scale)])
+      const targetText = formatSetpoint(activeSetpoint, state.scale, state.step);
+      const targetControl = writable
+        ? make(doc, "div", { class: "climate-setpoint", role: "group", "aria-label": state.label + " target temperature" }, [
+            make(doc, "button", {
+              type: "button",
+              class: "climate-step",
+              "data-action": "climate-step",
+              "data-device": state.device,
+              "data-step": "-1",
+              "data-climate-focus": "down:" + state.device,
+              "aria-label": "Lower " + state.label + " target",
+              disabled: disabled || !hasSetpoint
+            }, ["\u2212"]),
+            make(doc, "span", { class: "climate-reading__target", "data-climate-target": state.device }, [targetText]),
+            make(doc, "button", {
+              type: "button",
+              class: "climate-step",
+              "data-action": "climate-step",
+              "data-device": state.device,
+              "data-step": "1",
+              "data-climate-focus": "up:" + state.device,
+              "aria-label": "Raise " + state.label + " target",
+              disabled: disabled || !hasSetpoint
+            }, ["+"])
+          ])
+        : make(doc, "span", { class: "climate-reading__target climate-reading__target--ro", "data-climate-target": state.device }, [
+            hasSetpoint ? "\u2192 " + targetText : targetText
+          ]);
+
+      const row = make(doc, "div", { class: "climate-card__row" }, [
+        make(doc, "div", { class: "climate-card__lead" }, [
+          make(doc, "h3", { class: "climate-card__title" }, [state.label]),
+          make(doc, "div", { class: "climate-card__badges" }, headBadges)
         ]),
-        make(doc, "div", { class: "climate-setpoint", role: "group", "aria-label": state.label + " target temperature" }, [
-          make(doc, "button", {
-            type: "button",
-            class: "climate-step",
-            "data-action": "climate-step",
-            "data-device": state.device,
-            "data-step": "-1",
-            "data-climate-focus": "down:" + state.device,
-            "aria-label": "Lower " + state.label + " target",
-            disabled: disabled || !hasSetpoint
-          }, ["\u2212"]),
-          make(doc, "div", { class: "climate-setpoint__value" }, [
-            make(doc, "span", { class: "climate-reading__label" }, ["Target"]),
-            make(doc, "span", { class: "climate-reading__target", "data-climate-target": state.device }, [formatSetpoint(state.setpoint, state.scale, state.step)])
-          ]),
-          make(doc, "button", {
-            type: "button",
-            class: "climate-step",
-            "data-action": "climate-step",
-            "data-device": state.device,
-            "data-step": "1",
-            "data-climate-focus": "up:" + state.device,
-            "aria-label": "Raise " + state.label + " target",
-            disabled: disabled || !hasSetpoint
-          }, ["+"])
+        make(doc, "div", { class: "climate-card__temps" }, [
+          make(doc, "span", { class: "climate-reading__value", "data-climate-temp": state.device }, [formatTemp(state.temperature, state.scale)]),
+          targetControl
         ])
       ]);
 
-      const modes = make(doc, "div", {
-        class: "climate-modes",
-        role: "group",
-        "aria-label": state.label + " mode"
-      }, (state.modes || ["Auto", "Hold", "Manual"]).map((mode) => {
-        const current = state.mode === mode;
-        return make(doc, "button", {
-          type: "button",
-          class: "climate-mode" + (current ? " is-active" : ""),
-          "data-action": "climate-mode",
-          "data-device": state.device,
-          "data-mode": mode,
-          "data-climate-focus": "mode:" + mode + ":" + state.device,
-          "aria-pressed": current ? "true" : "false",
-          disabled: disabled
-        }, [mode]);
-      }));
+      const modes = writable
+        ? make(doc, "div", {
+            class: "climate-modes",
+            role: "group",
+            "aria-label": state.label + " mode"
+          }, (state.modes || ["Auto", "Hold", "Manual"]).map((mode) => {
+            const current = String(state.mode || "").toLowerCase() === String(mode || "").toLowerCase();
+            return make(doc, "button", {
+              type: "button",
+              class: "climate-mode" + (current ? " is-active" : ""),
+              "data-action": "climate-mode",
+              "data-device": state.device,
+              "data-mode": mode,
+              "data-climate-focus": "mode:" + mode + ":" + state.device,
+              "aria-pressed": current ? "true" : "false",
+              disabled: disabled
+            }, [mode]);
+          }))
+        : null;
 
       const card = make(doc, "article", {
         class: "climate-card",
         "data-climate-device": state.device,
         "data-climate-status": isKnown(state.status) ? state.status : "unknown"
-      }, [head, bannerList, readings, modes]);
+      }, [row, bannerList, modes]);
       container.appendChild(card);
     });
 

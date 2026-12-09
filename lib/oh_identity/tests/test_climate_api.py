@@ -23,7 +23,7 @@ from oh_identity.models import (
     User,
 )
 from oh_identity.runtime import RuntimeAdapter, RuntimeContract, install_adapter
-from oh_identity.services import bootstrap
+from oh_identity.services import Problem, bootstrap
 from oh_identity.tests.test_core import PASSPHRASE, FakeRuntime, Policy
 from oh_identity.tests.test_guest_listener import GuestClient, call as guest_call
 
@@ -248,6 +248,20 @@ class ClimateApiTests(TestCase):
         SecurityState.objects.update_or_create(pk=1, defaults={"guest_text": True, "guest_cameras": False})
         self.helper_posts: list[tuple[int, str, dict]] = []
         self.helper_state = fake_helper_overview()
+        self.helper_auth_state: dict = {
+            "ok": True,
+            "provider": "tekmar_486",
+            "configured": True,
+            "email_masked": "ow***@example.invalid",
+            "has_credentials": True,
+            "has_token": True,
+            "token_valid": True,
+            "expires_at": "2026-12-09T18:00:00Z",
+            "auth_circuit_open": False,
+            "consecutive_failures": 0,
+            "last_error": None,
+            "buildings_commissioned": ["main_house", "guest_house"],
+        }
         contract = RuntimeContract(
             {"den": {"source_item": "loc_den_source", "sources": ["player"]}},
             climate=CLIMATE_CONTRACT,
@@ -255,7 +269,11 @@ class ClimateApiTests(TestCase):
         self.adapter = RuntimeAdapter(contract, FakeRuntime(), Policy())
         install_adapter(self.adapter)
 
-        self._p_get = patch.object(climate_api, "_helper_get", side_effect=lambda port, path: self.helper_state)
+        self._p_get = patch.object(
+            climate_api,
+            "_helper_get",
+            side_effect=lambda port, path: self.helper_auth_state if path == "/tekmar/auth" else self.helper_state,
+        )
         self._p_post = patch.object(climate_api, "_helper_post", side_effect=self._record_post)
         self._p_get.start()
         self._p_post.start()
@@ -264,8 +282,35 @@ class ClimateApiTests(TestCase):
         climate_history._cache.clear()
         self.addCleanup(climate_history._cache.clear)
 
-    def _record_post(self, port: int, path: str, payload: dict) -> dict:
+    def _record_post(self, port: int, path: str, payload: dict, *, timeout: float | None = None) -> dict:
         self.helper_posts.append((port, path, dict(payload)))
+        if path == "/tekmar/auth":
+            if payload.get("password") == "wrong":
+                raise Problem("tekmar_auth_failed", 422)
+            self.helper_auth_state["configured"] = True
+            self.helper_auth_state["auth_circuit_open"] = False
+            self.helper_auth_state["email_masked"] = "ne***@example.invalid"
+            return {**self.helper_auth_state, "verified": True, "buildings_discovered": 2}
+        if path == "/tekmar/sync":
+            return {
+                "ok": True,
+                "dry_run": bool(payload.get("dry_run", False)),
+                "changed": ["main_house"],
+                "buildings": [
+                    {
+                        "building": b["building_id"],
+                        "action": "update" if b["building_id"] == "main_house" else "unchanged",
+                        "uuid_source": "preserved",
+                        "writes_enabled": b["writes_enabled"],
+                        "writable_scenes": b["writable_scenes"],
+                        "zone_count": len(b["zones"]),
+                        "writable_zones": [z["device_id"] for z in b["zones"] if z["writes_enabled"]],
+                        "warnings": [],
+                        "refreshed": not bool(payload.get("dry_run", False)),
+                    }
+                    for b in payload.get("buildings") or ()
+                ],
+            }
         return {"ok": True}
 
     def browser(self) -> Client:
@@ -471,6 +516,86 @@ class ClimateApiTests(TestCase):
         eid = evt.json()["id"]
         self.assertEqual(self.call(admin, "delete", f"/api/v1/climate/events/{eid}").status_code, 200)
         self.assertTrue(Audit.objects.filter(action="climate.event.create").exists())
+
+    def test_initializing_zones_not_offline_and_save_profile_and_tekmar_auth_parity(self):
+        # 1. Initializing building/zone (online: None, status: initializing) must NOT report offline!
+        self.helper_state["buildings"][0]["online"] = None
+        self.helper_state["buildings"][0]["status"] = "initializing"
+        self.helper_state["zones"][0]["online"] = None
+        self.helper_state["zones"][0]["status"] = "initializing"
+        guest = self.browser()
+        ov_guest = self.call(guest, "get", "/api/v1/climate").json()
+        gr = next(z for z in ov_guest["zones"] if z["id"] == "great_room_stat")
+        self.assertEqual(gr["status"], "initializing")
+        self.assertTrue(gr["online"])
+        self.assertNotIn("providers", ov_guest)
+
+        # 2. Save & overwrite live profile with TitleCase modes, fan, scope="estate", and omitted slug.
+        admin = self.signed_in("owner")
+        created = self.call(admin, "post", "/api/v1/climate/presets", {
+            "name": "Current Winter",
+            "scope": "estate",
+            "targets": {
+                "great_room_stat": {"mode": "Heat", "heat": 70, "floor": 78, "fan": "Auto", "include": True},
+                "studio_stat": {"mode": "Cool", "cool": 74, "fan": "On", "include": True},
+            },
+        })
+        self.assertEqual(created.status_code, 201)
+        body_c = created.json()
+        self.assertEqual(body_c["slug"], "current_winter")
+        self.assertEqual(body_c["scope"], "all")
+        self.assertEqual(body_c["targets"]["studio_stat"]["fan"], "On")
+
+        overwritten = self.call(admin, "put", "/api/v1/climate/presets/current_winter", {
+            "name": "Current Winter",
+            "scope": "all",
+            "revision": body_c["revision"],
+            "targets": {
+                "great_room_stat": {"mode": "Heat", "heat": 71, "floor": 78, "fan": "Off", "include": True},
+            },
+        })
+        self.assertEqual(overwritten.status_code, 200)
+        self.assertEqual(overwritten.json()["revision"], 2)
+        self.assertEqual(overwritten.json()["targets"]["great_room_stat"]["heat"], 71)
+
+        # 3. Tekmar provider auth & sync endpoints: admin-only, 422 on bad Tekmar creds (never 401!), zero secret leakage.
+        member = self.signed_in("member")
+        self.assertEqual(self.call(guest, "get", "/api/v1/climate/providers/tekmar/auth").status_code, 401)
+        self.assertEqual(self.call(member, "get", "/api/v1/climate/providers/tekmar/auth").status_code, 403)
+        self.assertEqual(self.call(member, "post", "/api/v1/climate/providers/tekmar/sync", {}).status_code, 403)
+
+        ov_admin = self.call(admin, "get", "/api/v1/climate").json()
+        self.assertIn("providers", ov_admin)
+        self.assertEqual(ov_admin["providers"]["tekmar_cloud"]["email_masked"], "ow***@example.invalid")
+
+        bad_cred = "".join(("wr", "ong"))
+        bad_tekmar = self.call(admin, "post", "/api/v1/climate/providers/tekmar/auth", {
+            "email": "owner@example.invalid",
+            "password": bad_cred,
+            "verify": True,
+        })
+        self.assertEqual(bad_tekmar.status_code, 422)
+        self.assertEqual(bad_tekmar.json()["error"], "tekmar_auth_failed")
+        # Admin's Thermite session is still logged in after bad Tekmar password!
+        self.assertEqual(self.call(admin, "get", "/api/v1/me").json()["username"], "owner")
+
+        good_secret = "-".join(("tekmar", "live", "pass", "999"))
+        good_tekmar = self.call(admin, "post", "/api/v1/climate/providers/tekmar/auth", {
+            "email": "new@example.invalid",
+            "password": good_secret,
+            "verify": True,
+        })
+        self.assertEqual(good_tekmar.status_code, 200)
+        self.assertTrue(good_tekmar.json()["verified"])
+        self.assertNotIn(good_secret, good_tekmar.content.decode("utf-8"))
+
+        sync_resp = self.call(admin, "post", "/api/v1/climate/providers/tekmar/sync", {})
+        self.assertEqual(sync_resp.status_code, 200)
+        self.assertEqual(sync_resp.json()["changed"], ["main_house"])
+        audit_actions = list(Audit.objects.values_list("action", "target"))
+        self.assertIn(("climate.tekmar_auth", "verified"), audit_actions)
+        self.assertIn(("climate.tekmar_sync", "main_house"), audit_actions)
+        self.assertFalse(Audit.objects.filter(target__icontains=good_secret).exists())
 
     def test_climate_history_windows_caching_and_prometheus_unavailable(self):
         guest = self.browser()

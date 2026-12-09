@@ -39,7 +39,7 @@ from .views import body
 LOG = logging.getLogger(__name__)
 UTC = timezone.utc
 
-HELPER_TIMEOUT_SECONDS = 4.0
+HELPER_TIMEOUT_SECONDS = 6.0
 HELPER_MAX_BYTES = 2 * 1024 * 1024
 
 _client_lock = threading.Lock()
@@ -105,11 +105,14 @@ def _helper_get(port: int, path: str) -> dict[str, Any] | None:
         return None
 
 
-def _helper_post(port: int, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+def _helper_post(port: int, path: str, payload: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
     """POST JSON command to localhost climate helper; raises Problem on failure."""
     client = _http_client()
     try:
-        response = client.post(f"http://127.0.0.1:{port}{path}", json=payload)
+        kwargs: dict[str, Any] = {"json": payload}
+        if timeout is not None:
+            kwargs["timeout"] = timeout
+        response = client.post(f"http://127.0.0.1:{port}{path}", **kwargs)
     except httpx.HTTPError:
         raise Problem("climate_unavailable", 502) from None
     if response.status_code in (200, 202):
@@ -118,11 +121,26 @@ def _helper_post(port: int, path: str, payload: dict[str, Any]) -> dict[str, Any
             return data if isinstance(data, dict) else {"ok": True}
         except ValueError:
             return {"ok": True}
+    err_code = None
+    try:
+        body_json = response.json()
+        if isinstance(body_json, dict) and isinstance(body_json.get("error"), str):
+            err_code = body_json["error"]
+    except ValueError:
+        body_json = None
     if response.status_code == 400:
         raise Problem("invalid_command", 400)
+    if response.status_code == 401:
+        if path.startswith("/tekmar/"):
+            raise Problem("tekmar_auth_failed", 422)
+        raise Problem("login_required", 401)
     if response.status_code == 404:
         raise Problem("unknown_zone", 404)
     if response.status_code == 409:
+        if err_code == "tekmar_auth_required":
+            raise Problem("tekmar_auth_required", 409)
+        if path == "/tekmar/sync":
+            raise Problem("tekmar_sync_conflict", 409)
         raise Problem("climate_forbidden", 403)
     raise Problem("climate_unavailable", 502)
 
@@ -233,7 +251,12 @@ def _contract_meta(adapter: Any) -> tuple[dict[str, dict[str, Any]], dict[str, d
         else:
             b_id, b_label = building_of(room_id)
         if dev.get("kind") in ("climate_gateway", "boiler", "climate_plant"):
-            buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
+            b_entry = buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
+            if dev.get("kind") == "climate_gateway":
+                if provider in (controls.get("control") or ()):
+                    b_entry["gateway_control"] = True
+                if dev.get("name") and not b_entry.get("gateway_name"):
+                    b_entry["gateway_name"] = str(dev["name"])
             continue
         buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
         scale = str(cfg.get("scale") or "F").upper()
@@ -542,13 +565,17 @@ def _merge_helper_overview(
             scenes = raw_b.get("scenes")
             if scenes is None:
                 scenes = raw_b.get("scene_enum") or []
+            raw_b_online = raw_b.get("online")
+            b_error = raw_b.get("error")
+            b_initializing = b_error == "initializing" or (raw_b_online is None and raw_b.get("ok") is True)
             merged_b = {
                 **base,
                 "label": raw_b.get("label") or base.get("label") or raw_b.get("name") or b_id,
                 "provider": raw_b.get("provider") or base.get("provider") or "tekmar_cloud",
-                "online": bool(raw_b.get("online", True)),
-                "stale": bool(raw_b.get("stale", False)),
-                "status": raw_b.get("status") or ("ok" if raw_b.get("online", True) else "offline"),
+                "online": True if b_initializing else (True if raw_b_online is None else bool(raw_b_online)),
+                "stale": False if b_initializing else bool(raw_b.get("stale", False)),
+                "status": "initializing" if b_initializing else (raw_b.get("status") or ("ok" if raw_b_online is not False else "offline")),
+                "helper_error": b_error if isinstance(b_error, str) and b_error else None,
                 "updated_at": raw_b.get("updated_at") or raw_b.get("gateway_updated_at") or raw_b.get("received_at"),
                 "time_basis": raw_b.get("time_basis") or "cloud_receipt",
                 "outdoor_temp": outdoor,
@@ -599,17 +626,44 @@ def _merge_helper_overview(
             else:
                 fan_modes = list(meta.get("fan_modes") or ())
             if emitter in ("forced_air", "fan_coil"):
-                # Ensure forced-air zones always expose Off / Auto / On fan options.
+                # Ensure forced-air zones always expose Off / Auto / On fan options,
+                # plus any active custom value (e.g. intermittent circulation %) so it highlights.
                 present_low = {str(m).lower() for m in fan_modes}
                 for opt in ("Off", "Auto", "On"):
                     if opt.lower() not in present_low:
                         fan_modes.append(opt)
+                        present_low.add(opt.lower())
+                cur_fan = raw_z.get("fan_mode")
+                if isinstance(cur_fan, str) and cur_fan.strip() and cur_fan.strip().lower() not in present_low:
+                    fan_modes.append(cur_fan.strip())
                 order = {"off": 0, "auto": 1, "on": 2}
-                fan_modes.sort(key=lambda m: (order.get(str(m).lower(), 9), str(m)))
+                fan_modes.sort(key=lambda m: (order.get(str(m).lower(), 5), str(m)))
             writes_enabled = (
                 bool(raw_z["writes_enabled"])
                 if "writes_enabled" in raw_z
                 else (bool(meta["control"]) if "control" in meta else True)
+            )
+            raw_z_online = raw_z.get("online")
+            z_error = raw_z.get("error")
+            z_initializing = z_error == "initializing" or (
+                raw_z_online is None and raw_z.get("ok") is True and raw_z.get("temp") is None and raw_z.get("air_temp") is None
+            )
+            z_unavailable = (
+                raw_z_online is None
+                and isinstance(z_error, str)
+                and bool(z_error)
+                and z_error != "initializing"
+                and z_error != "not_commissioned"
+            )
+            z_online = True if (z_initializing or z_unavailable or raw_z_online is None) else bool(raw_z_online)
+            z_status = raw_z.get("status") or (
+                "initializing" if z_initializing
+                else "uncommissioned" if z_error == "not_commissioned"
+                else "unavailable" if z_unavailable
+                else "error" if raw_z.get("has_error")
+                else "stale" if raw_z.get("stale")
+                else "ok" if z_online
+                else "offline"
             )
             zones[z_id] = {
                 "id": z_id,
@@ -638,10 +692,11 @@ def _merge_helper_overview(
                 "heating": heating,
                 "cooling": cooling,
                 "limit_active": bool(raw_z.get("limit_active")),
-                "online": bool(raw_z.get("online", True)),
-                "stale": bool(raw_z.get("stale", False)),
+                "online": z_online,
+                "stale": False if z_initializing else bool(raw_z.get("stale", False)),
                 "has_error": bool(raw_z.get("has_error", False)),
-                "status": raw_z.get("status") or ("error" if raw_z.get("has_error") else "stale" if raw_z.get("stale") else "ok" if raw_z.get("online", True) else "offline"),
+                "status": z_status,
+                "helper_error": z_error if isinstance(z_error, str) and z_error else None,
                 "write_state": raw_z.get("write_state") or raw_z.get("last_write_state") or "idle",
                 "writes_enabled": writes_enabled,
                 "received_at": raw_z.get("received_at"),
@@ -769,7 +824,7 @@ def build_overview(adapter: Any, user: Any = None, *, now: datetime | None = Non
         if active_slug and participation == "normal":
             raw_target = (presets_by_slug[active_slug].get("targets") or {}).get(z_id)
             if raw_target and raw_target.get("include", True) is not False:
-                preset_target = {k: raw_target.get(k) for k in ("heat", "cool", "floor", "mode") if k in raw_target}
+                preset_target = {k: raw_target.get(k) for k in ("heat", "cool", "floor", "mode", "fan") if k in raw_target}
                 drifted = not scheduler._zone_matches_target(zone, raw_target)
                 if drifted and b_id in buildings:
                     buildings[b_id]["drifted_count"] += 1
@@ -804,7 +859,130 @@ def build_overview(adapter: Any, user: Any = None, *, now: datetime | None = Non
             "can_control": "climate.control" in perms,
             "can_manage": "climate.manage" in perms,
         }
+        if "climate.manage" in perms:
+            tekmar_expected = sorted(
+                b_id for b_id, b in buildings.items() if b.get("provider") == "tekmar_cloud"
+            )
+            if tekmar_expected:
+                result["providers"] = {
+                    "tekmar_cloud": _tekmar_provider_status(adapter, tekmar_expected),
+                }
     return result
+
+
+def _tekmar_provider_status(adapter: Any, expected_buildings: list[str]) -> dict[str, Any]:
+    auth_info = _helper_get(_helper_port(adapter.contract), "/tekmar/auth")
+    if auth_info is None:
+        return {
+            "helper_reachable": False,
+            "configured": None,
+            "email_masked": None,
+            "has_token": False,
+            "token_valid": False,
+            "auth_circuit_open": False,
+            "last_error": "helper_unreachable",
+            "buildings_commissioned": [],
+            "uncommissioned_buildings": list(expected_buildings),
+            "needs_auth": False,
+            "needs_sync": False,
+        }
+    commissioned = [
+        str(b) for b in (auth_info.get("buildings_commissioned") or ()) if isinstance(b, str)
+    ]
+    uncommissioned = [b for b in expected_buildings if b not in commissioned]
+    configured = bool(auth_info.get("configured"))
+    circuit_open = bool(auth_info.get("auth_circuit_open"))
+    return {
+        "helper_reachable": True,
+        "configured": configured,
+        "email_masked": auth_info.get("email_masked"),
+        "has_token": bool(auth_info.get("has_token")),
+        "token_valid": bool(auth_info.get("token_valid")),
+        "expires_at": auth_info.get("expires_at"),
+        "auth_circuit_open": circuit_open,
+        "last_error": auth_info.get("last_error"),
+        "buildings_commissioned": commissioned,
+        "uncommissioned_buildings": uncommissioned,
+        "needs_auth": (not configured) or circuit_open,
+        "needs_sync": configured and bool(uncommissioned),
+    }
+
+
+def _tekmar_sync_specs(adapter: Any, *, read_only: bool = False) -> list[dict[str, Any]]:
+    """Build non-secret Tekmar building sync specs from the compiled site contract / house."""
+    buildings_meta, zones_meta, _ = _contract_meta(adapter)
+    # Also read house devices as fallback for address/gateway_control if compiled by an older contract.
+    house_data = getattr(adapter.contract, "_plain_house", None)
+    house_devices = (house_data.get("devices") or []) if isinstance(house_data, dict) else []
+    dev_by_id = {d["id"]: d for d in house_devices if isinstance(d, dict) and isinstance(d.get("id"), str)}
+
+    by_building: dict[str, dict[str, Any]] = {}
+    for b_id, b_meta in buildings_meta.items():
+        if b_meta.get("provider") != "tekmar_cloud":
+            continue
+        by_building[b_id] = {
+            "building_id": b_id,
+            "gateway_name": b_meta.get("gateway_name") or b_meta.get("label") or b_id,
+            "gateway_control": bool(b_meta.get("gateway_control", False)),
+            "zones": [],
+        }
+
+    for dev in house_devices:
+        if not isinstance(dev, dict) or dev.get("kind") != "climate_gateway":
+            continue
+        controls = dev.get("controls") or {}
+        if "tekmar_cloud" not in (*(controls.get("observe") or ()), *(controls.get("control") or ())):
+            continue
+        cfg = (dev.get("config") or {}).get("tekmar_cloud") or {}
+        b_id = cfg.get("building")
+        if isinstance(b_id, str) and b_id in by_building:
+            if "tekmar_cloud" in (controls.get("control") or ()):
+                by_building[b_id]["gateway_control"] = True
+            if dev.get("name") and not by_building[b_id].get("gateway_name"):
+                by_building[b_id]["gateway_name"] = str(dev["name"])
+
+    default_modes = ["Off", "Heat", "Cool", "Auto", "Vent"]
+    default_scenes = ["Normal", "Away", "Perm UnOcc", "Temp Occ"]
+    for z_id, z_meta in sorted(zones_meta.items()):
+        if z_meta.get("provider") != "tekmar_cloud":
+            continue
+        b_id = str(z_meta.get("building") or "house")
+        bucket = by_building.setdefault(
+            b_id,
+            {"building_id": b_id, "gateway_name": b_id, "gateway_control": False, "zones": []},
+        )
+        addr = z_meta.get("address")
+        if not addr:
+            raw_dev = dev_by_id.get(z_id)
+            if isinstance(raw_dev, dict):
+                addr = ((raw_dev.get("config") or {}).get("tekmar_cloud") or {}).get("address")
+        if not isinstance(addr, str) or not addr.strip():
+            continue
+        z_writes = (not read_only) and bool(z_meta.get("control", False))
+        bucket["zones"].append({
+            "device_id": z_id,
+            "addr": addr.strip(),
+            "writes_enabled": z_writes,
+            "hard_min": z_meta.get("hard_min"),
+            "hard_max": z_meta.get("hard_max"),
+            "hard_floor_min": None,
+            "hard_floor_max": z_meta.get("hard_floor_max"),
+            "writable_modes": default_modes,
+        })
+
+    specs: list[dict[str, Any]] = []
+    for b_id in sorted(by_building):
+        bucket = by_building[b_id]
+        gw_ctrl = (not read_only) and bool(bucket["gateway_control"])
+        any_zone = any(z["writes_enabled"] for z in bucket["zones"])
+        specs.append({
+            "building_id": b_id,
+            "gateway_name": bucket["gateway_name"],
+            "writes_enabled": (not read_only) and (gw_ctrl or any_zone),
+            "writable_scenes": default_scenes if gw_ctrl else [],
+            "zones": bucket["zones"],
+        })
+    return specs
 
 
 def dispatch_zone_target(
@@ -1133,7 +1311,7 @@ def preset_apply(request):
             results.append({"zone": z_id, "label": zone["label"], "building": b_id, "status": "skipped", "from": before, "to": None, "reason": "excluded"})
             continue
         clamped, was_clamped = scheduler.clamp_target_to_zone(raw_t, zone)
-        desired = {k: v for k, v in clamped.items() if k in ("mode", "heat", "cool", "floor") and v is not None}
+        desired = {k: v for k, v in clamped.items() if k in ("mode", "heat", "cool", "floor", "fan") and v is not None}
         if scheduler._zone_matches_target(zone, desired):
             touched_buildings.add(b_id)
             results.append({"zone": z_id, "label": zone["label"], "building": b_id, "status": "unchanged", "from": before, "to": desired, "clamped": was_clamped})
@@ -1196,9 +1374,15 @@ def presets_collection(request):
     snapshot = build_overview(adapter, actor)
     known_buildings = {b["id"] for b in snapshot["buildings"]}
     zones_by_id = {z["id"]: z for z in snapshot["zones"]}
+    raw_slug = data.get("slug")
+    if not raw_slug and isinstance(data.get("name"), str):
+        import re as _re
+        raw_slug = _re.sub(r"[^a-z0-9]+", "_", data["name"].strip().lower()).strip("_")[:64]
+        if raw_slug and not raw_slug[0].isalpha():
+            raw_slug = "p_" + raw_slug[:62]
     try:
         validated = scheduler.validate_preset(
-            data.get("slug"),
+            raw_slug,
             data.get("name"),
             data.get("scope", "all"),
             data.get("targets", {}),
@@ -1443,6 +1627,77 @@ def zone_policy_detail(request, zone):
         "schedule_owner": row.schedule_owner,
         "revision": row.revision,
     })
+
+
+@api("climate.manage", methods=("GET", "POST"), admin=True)
+def tekmar_auth_view(request):
+    """Inspect or update Tekmar 486 Cloud credentials (admin-only, never returns secrets)."""
+    adapter = get_adapter()
+    buildings_meta, _, _ = _contract_meta(adapter)
+    expected = sorted(b_id for b_id, b in buildings_meta.items() if b.get("provider") == "tekmar_cloud")
+    if request.method == "GET":
+        _query(request, ())
+        return JsonResponse(_tekmar_provider_status(adapter, expected))
+
+    actor = admin_actor(request.identity_user)
+    data = body(request)
+    if set(data) - {"email", "password", "access_token", "verify"}:
+        raise Problem("invalid_command")
+    verify = data.get("verify", True)
+    if not isinstance(verify, bool):
+        raise Problem("invalid_command")
+    email = data.get("email")
+    password = data.get("password")
+    access_token = data.get("access_token")
+    payload: dict[str, Any] = {"verify": verify}
+    if isinstance(email, str) and email.strip():
+        payload["email"] = email.strip()
+    if isinstance(password, str) and password:
+        payload["password"] = password
+    if isinstance(access_token, str) and access_token.strip():
+        payload["access_token"] = access_token.strip()
+    if ("email" in payload) != ("password" in payload) and "access_token" not in payload:
+        raise Problem("invalid_command")
+    if "email" not in payload and "access_token" not in payload:
+        raise Problem("invalid_command")
+
+    # Never log credential values; forward strictly over loopback to the climate helper.
+    answer = _helper_post(_helper_port(adapter.contract), "/tekmar/auth", payload, timeout=30.0)
+    audit(actor, "climate.tekmar_auth", "verified" if answer.get("verified") else "updated", request=request)
+    climate_hub.notify_changed(adapter)
+    status_out = _tekmar_provider_status(adapter, expected)
+    status_out["verified"] = bool(answer.get("verified"))
+    if answer.get("buildings_discovered") is not None:
+        status_out["buildings_discovered"] = answer["buildings_discovered"]
+    return JsonResponse(status_out)
+
+
+@api("climate.manage", methods=("POST",), admin=True)
+def tekmar_sync_view(request):
+    """Sync Tekmar building contracts from the compiled house inventory (admin-only)."""
+    adapter = get_adapter()
+    actor = admin_actor(request.identity_user)
+    data = body(request) if request.body else {}
+    if set(data) - {"dry_run", "discover", "read_only"}:
+        raise Problem("invalid_command")
+    dry_run = bool(data.get("dry_run", False))
+    discover = bool(data.get("discover", False))
+    read_only = bool(data.get("read_only", False))
+
+    specs = _tekmar_sync_specs(adapter, read_only=read_only)
+    if not specs:
+        raise Problem("climate_not_configured", 404)
+    answer = _helper_post(
+        _helper_port(adapter.contract),
+        "/tekmar/sync",
+        {"buildings": specs, "discover": discover, "dry_run": dry_run},
+        timeout=30.0,
+    )
+    if not dry_run:
+        changed = ",".join(answer.get("changed") or ()) or "none"
+        audit(actor, "climate.tekmar_sync", changed, request=request)
+        climate_hub.notify_changed(adapter)
+    return JsonResponse(answer)
 
 
 def _close_if_idle() -> None:

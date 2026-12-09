@@ -24,8 +24,19 @@ POLL_SECONDS = 5.0
 _hubs: weakref.WeakKeyDictionary[Any, ClimateHub] = weakref.WeakKeyDictionary()
 
 
+_VOLATILE_KEYS = frozenset({"received_at", "updated_at", "gateway_updated_at"})
+
+
+def _strip_volatile(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _strip_volatile(v) for k, v in value.items() if k not in _VOLATILE_KEYS}
+    if isinstance(value, list):
+        return [_strip_volatile(v) for v in value]
+    return value
+
+
 def _payload_digest(data: dict[str, Any]) -> str:
-    return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return json.dumps(_strip_volatile(data), sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 class ClimateHub(Fanout):

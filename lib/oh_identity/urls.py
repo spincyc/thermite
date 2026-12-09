@@ -35,6 +35,8 @@ urlpatterns = [
     path("api/v1/climate/schedules/<slug:building>", climate_api.schedule_detail),
     path("api/v1/climate/events", climate_api.events_collection),
     path("api/v1/climate/events/<uuid:ident>", climate_api.event_detail),
+    path("api/v1/climate/providers/tekmar/auth", climate_api.tekmar_auth_view),
+    path("api/v1/climate/providers/tekmar/sync", climate_api.tekmar_sync_view),
     path("api/v1/rooms/<room:room>/policy", views.room_policy),
     path("api/v1/rooms/<room:room>/lock", views.room_lock),
     path("api/v1/rooms/<room:room>/commands", views.command),

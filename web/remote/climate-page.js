@@ -454,6 +454,9 @@
     const win = cfg.window || global;
     const root = cfg.root || (doc && doc.querySelector("[data-climate-app]"));
     if (!root) return null;
+    if (root.__climateInstance && typeof root.__climateInstance.stop === "function") {
+      root.__climateInstance.stop();
+    }
 
     const Session = cfg.ClimateSession || global.ClimateSession;
     const Backend = cfg.ClimateBackend || global.ClimateBackend;
@@ -468,9 +471,12 @@
     const estateStripEl = $("[data-climate-estate]");
     const readOnlyEl = $("[data-climate-readonly]");
     const alertEl = $("[data-climate-alert]");
+    const providerBannerEl = $("[data-climate-provider-banner]");
     const buildingsEl = $("[data-climate-buildings]");
     const quickPresetsWrapEl = $("[data-climate-presets-wrap]");
     const quickPresetsEl = $("[data-climate-quick-presets]");
+    const tekmarAuthBtn = $("[data-climate-tekmar-auth]");
+    const saveProfileBtn = $("[data-climate-save-profile]");
     const tabsEl = $("[data-climate-tabs]");
     const zonesListEl = $("[data-climate-zones]");
     const detailPaneEl = $("[data-climate-detail]");
@@ -491,6 +497,38 @@
     let rafId = 0;
     let pointerHandled = false;
     let stopped = false;
+
+    // In-place reconciliation caches (eliminates full-DOM flashing on SSE/poll refreshes).
+    let lastBuildingsSig = "";
+    let lastPresetsSig = "";
+    let lastProviderBannerSig = "";
+    let lastZonesStructureSig = "";
+    let lastScheduleSig = "";
+    let lastPlantSig = "";
+    let lastHistorySig = "";
+    const zoneRowRefs = new Map();
+    const buildingHeadingMetaRefs = new Map();
+    const detailState = new WeakMap();
+    const openErrorDetails = new Set();
+
+    function setText(node, value) {
+      if (node && node.textContent !== value) node.textContent = value;
+    }
+
+    function setAttr(node, name, value) {
+      if (!node) return;
+      const str = String(value);
+      if (node.getAttribute(name) !== str) node.setAttribute(name, str);
+    }
+
+    function historySigOf(zHist, outdoor) {
+      const air = (zHist && Array.isArray(zHist.air)) ? zHist.air : [];
+      const fl = (zHist && Array.isArray(zHist.floor)) ? zHist.floor : [];
+      const dm = (zHist && Array.isArray(zHist.demand)) ? zHist.demand : [];
+      const out = Array.isArray(outdoor) ? outdoor : [];
+      const tail = (arr) => (arr.length ? arr.length + ":" + JSON.stringify(arr[arr.length - 1]) : "0");
+      return tail(air) + "|" + tail(fl) + "|" + tail(dm) + "|" + tail(out);
+    }
 
     const repeater = Hold && typeof Hold.createRepeater === "function"
       ? Hold.createRepeater({
@@ -589,6 +627,149 @@
 
     // ---- Preset Preview / Apply & Editor Dialogs ---------------------------
 
+    function openTekmarAuthDialog() {
+      if (!presetDialog || !presetDialogBody || !session.canManage()) return;
+      presetDialogTitle.textContent = "Tekmar 486 Cloud";
+      presetDialogBody.textContent = "";
+
+      const statusBox = el("div", { class: "climate-provider-status" });
+      const errorBox = el("p", { class: "climate-notice climate-notice--alert", hidden: true });
+      const syncOut = el("div", { class: "climate-provider-sync-out" });
+
+      function drawStatus(info) {
+        statusBox.textContent = "";
+        if (!info) {
+          statusBox.appendChild(el("p", { class: "climate-muted" }, "Checking Tekmar Cloud status\u2026"));
+          return;
+        }
+        let stateText = "Connected";
+        let tone = "ok";
+        if (info.helper_reachable === false) {
+          stateText = "Climate helper unreachable";
+          tone = "bad";
+        } else if (!info.configured) {
+          stateText = "Not signed in";
+          tone = "warn";
+        } else if (info.auth_circuit_open) {
+          stateText = "Sign-in paused after repeated failures";
+          tone = "bad";
+        } else if (info.last_error) {
+          stateText = "Needs attention (" + clean(info.last_error) + ")";
+          tone = "warn";
+        }
+        const metaParts = [];
+        if (info.email_masked) metaParts.push("Account: " + clean(info.email_masked));
+        const comm = Array.isArray(info.buildings_commissioned) ? info.buildings_commissioned : [];
+        const uncomm = Array.isArray(info.uncommissioned_buildings) ? info.uncommissioned_buildings : [];
+        if (comm.length) metaParts.push("Commissioned: " + comm.join(", "));
+        if (uncomm.length) metaParts.push("Not synced yet: " + uncomm.join(", "));
+        statusBox.appendChild(el("div", { class: "climate-provider-status__row" },
+          el("span", { class: "climate-badge climate-badge--" + tone }, stateText),
+          metaParts.length ? el("span", { class: "climate-muted" }, metaParts.join(" \u00b7 ")) : null
+        ));
+      }
+
+      drawStatus(session.tekmarProvider());
+      if (typeof session.tekmarAuth === "function") {
+        session.tekmarAuth().then((fresh) => { if (fresh) drawStatus(fresh); }).catch(() => {});
+      }
+
+      const emailInput = el("input", {
+        type: "email",
+        class: "climate-input",
+        autocomplete: "username",
+        placeholder: "name@example.com",
+        required: true
+      });
+      const passInput = el("input", {
+        type: "password",
+        class: "climate-input",
+        autocomplete: "current-password",
+        placeholder: "Tekmar Cloud password",
+        required: true
+      });
+      const submitBtn = el("button", { type: "submit", class: "climate-btn climate-btn--primary" }, "Sign in & Verify");
+      const syncBtn = el("button", { type: "button", class: "climate-btn climate-btn--ghost" }, "Sync Buildings");
+      const closeBtn = el("button", { type: "button", class: "climate-btn climate-btn--ghost" }, "Close");
+      closeBtn.addEventListener("click", () => closeDialog(presetDialog));
+
+      function renderSyncResult(res) {
+        syncOut.textContent = "";
+        if (!res || !Array.isArray(res.buildings)) return;
+        const list = el("ul", { class: "climate-provider-sync-list" });
+        res.buildings.forEach((item) => {
+          const wCount = Array.isArray(item.writable_zones) ? item.writable_zones.length : 0;
+          const modeTxt = item.writes_enabled ? ("writes enabled (" + wCount + " writable)") : "read-only";
+          const line = clean(item.building) + ": " + clean(item.action) + " \u00b7 " + (item.zone_count || 0) + " zones \u00b7 " + modeTxt;
+          list.appendChild(el("li", {}, line));
+        });
+        syncOut.appendChild(list);
+      }
+
+      syncBtn.addEventListener("click", () => {
+        errorBox.hidden = true;
+        syncBtn.disabled = true;
+        syncBtn.textContent = "Syncing\u2026";
+        session.tekmarSync({}).then((res) => {
+          renderSyncResult(res);
+          return session.tekmarAuth();
+        }).then((fresh) => {
+          if (fresh) drawStatus(fresh);
+        }).catch((err) => {
+          errorBox.textContent = (err && err.message) ? err.message : "Could not sync buildings.";
+          errorBox.hidden = false;
+        }).finally(() => {
+          syncBtn.disabled = false;
+          syncBtn.textContent = "Sync Buildings";
+        });
+      });
+
+      const form = el("form", { class: "climate-form" },
+        statusBox,
+        el("p", { class: "climate-muted" }, "Credentials are verified live and stored in private 0600 service custody. Never written to devices.yaml or Git."),
+        errorBox,
+        el("label", { class: "climate-field" }, "Tekmar account email", emailInput),
+        el("label", { class: "climate-field" }, "Password", passInput),
+        syncOut,
+        el("div", { class: "climate-dialog__actions" }, closeBtn, syncBtn, submitBtn)
+      );
+
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        errorBox.hidden = true;
+        const email = emailInput.value.trim();
+        const password = passInput.value;
+        passInput.value = "";
+        if (!email || !password) {
+          errorBox.textContent = "Enter both email and password.";
+          errorBox.hidden = false;
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Signing in\u2026";
+        session.tekmarSignIn({ email, password, verify: true }).then((info) => {
+          drawStatus(info);
+          // If any house buildings still need initial commissioning, sync them automatically!
+          if (info && Array.isArray(info.uncommissioned_buildings) && info.uncommissioned_buildings.length) {
+            return session.tekmarSync({}).then((res) => {
+              renderSyncResult(res);
+              return session.tekmarAuth().then((fresh) => { if (fresh) drawStatus(fresh); });
+            });
+          }
+          return info;
+        }).catch((err) => {
+          errorBox.textContent = (err && err.message) ? err.message : "Tekmar sign-in failed.";
+          errorBox.hidden = false;
+        }).finally(() => {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Sign in & Verify";
+        });
+      });
+
+      presetDialogBody.appendChild(form);
+      openDialog(presetDialog);
+    }
+
     function openPresetPreview(slug) {
       const preset = session.preset(slug);
       if (!preset || !presetDialog) return;
@@ -662,6 +843,182 @@
       });
     }
 
+    function slugifyName(name) {
+      let slug = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
+      if (slug && !/^[a-z]/.test(slug)) slug = "p_" + slug.slice(0, 62);
+      return slug;
+    }
+
+    function captureCurrentTargets(scope) {
+      const allZones = session.zones();
+      const scoped = scope === "all" || scope === "estate" ? allZones : allZones.filter((z) => z.building === scope);
+      const targets = {};
+      scoped.forEach((z) => {
+        const entry = { include: true };
+        const mode = session.zoneDisplayMode(z);
+        if (mode) entry.mode = mode;
+        const isCool = String(mode || "").toLowerCase() === "cool";
+        const dispTarget = session.zoneDisplayTarget(z);
+        if (isCool) {
+          if (dispTarget != null) entry.cool = Number(dispTarget);
+          else if (z.cool_setpoint != null) entry.cool = Number(z.cool_setpoint);
+          if (z.heat_setpoint != null && (entry.cool == null || Number(z.heat_setpoint) <= entry.cool)) {
+            entry.heat = Number(z.heat_setpoint);
+          }
+        } else {
+          if (dispTarget != null) entry.heat = Number(dispTarget);
+          else if (z.heat_setpoint != null) entry.heat = Number(z.heat_setpoint);
+          if (z.cool_setpoint != null && (entry.heat == null || entry.heat <= Number(z.cool_setpoint))) {
+            entry.cool = Number(z.cool_setpoint);
+          }
+        }
+        const dispFloor = session.zoneDisplayFloor(z);
+        if (dispFloor != null) entry.floor = Number(dispFloor);
+        const dispFan = typeof session.zoneDisplayFan === "function" ? session.zoneDisplayFan(z) : z.fan_mode;
+        if (dispFan) entry.fan = String(dispFan);
+        targets[z.id] = entry;
+      });
+      return { scoped, targets };
+    }
+
+    function openSaveCurrentProfileDialog() {
+      if (!session.canManage() || !presetDialog) return;
+      const bFilter = session.buildingFilter();
+      let scope = bFilter === "all" ? "all" : bFilter;
+      const existing = session.presets();
+      const activeSet = new Set(session.buildings().map((b) => b.active_preset).filter(Boolean));
+      const defaultOverwrite = existing.find((p) => activeSet.has(p.slug)) || null;
+      let targetSlug = defaultOverwrite ? defaultOverwrite.slug : "__new__";
+
+      presetDialogTitle.textContent = "Save Current Settings as Profile";
+      presetDialogBody.textContent = "";
+
+      const modeSelect = el("select", { "aria-label": "Save as new or overwrite existing profile", "data-save-profile-target": "" },
+        el("option", { value: "__new__", selected: targetSlug === "__new__" }, "New profile\u2026"),
+        existing.map((p) => el("option", { value: p.slug, selected: targetSlug === p.slug }, "Overwrite: " + clean(p.name)))
+      );
+      const nameInput = el("input", {
+        type: "text",
+        value: defaultOverwrite ? defaultOverwrite.name : "",
+        placeholder: "e.g. Winter Evening",
+        "aria-label": "Profile name",
+        "data-save-profile-name": ""
+      });
+      const scopeSelect = el("select", { "aria-label": "Profile scope", "data-save-profile-scope": "" },
+        el("option", { value: "all", selected: scope === "all" }, "All buildings"),
+        session.buildings().map((b) => el("option", { value: b.id, selected: scope === b.id }, clean(b.label)))
+      );
+
+      const warningsBox = el("div", { class: "climate-card-banners" });
+      const summaryEl = el("p", { class: "climate-detail__sub" }, "");
+      const previewList = el("div", { class: "climate-diff-list" });
+      const saveBtn = el("button", { type: "button", class: "climate-btn climate-btn--primary", "data-save-profile-submit": "" }, "Save Profile");
+
+      const refreshPreview = () => {
+        const isOverwrite = targetSlug !== "__new__";
+        saveBtn.textContent = isOverwrite ? "Overwrite Profile" : "Save Profile";
+        const { scoped, targets } = captureCurrentTargets(scope);
+        const scale = session.units();
+        const scopeLabel = scope === "all" ? "All buildings" : (session.building(scope) ? session.building(scope).label : scope);
+        summaryEl.textContent = scoped.length + " zone" + (scoped.length === 1 ? "" : "s") + " captured \u00b7 " + clean(scopeLabel);
+
+        warningsBox.textContent = "";
+        const warns = session.slabSetbackWarnings({ slug: isOverwrite ? targetSlug : slugifyName(nameInput.value), targets });
+        warns.forEach((w) => {
+          warningsBox.appendChild(el("p", {
+            class: "climate-card-banner climate-card-banner--" + (w.severity === "bad" ? "bad" : "warn")
+          }, w.message));
+        });
+
+        previewList.textContent = "";
+        scoped.forEach((z) => {
+          const t = targets[z.id] || {};
+          const parts = [];
+          if (t.mode) parts.push(clean(t.mode));
+          if (String(t.mode || "").toLowerCase() === "cool" && t.cool != null) parts.push(Session.formatTemp(t.cool, scale, 0));
+          else if (t.heat != null) parts.push(Session.formatTemp(t.heat, scale, 0));
+          else if (t.cool != null) parts.push(Session.formatTemp(t.cool, scale, 0));
+          if (t.floor != null) parts.push("Fl " + Session.formatTemp(t.floor, scale, 0));
+          if (t.fan) parts.push("Fan " + clean(t.fan));
+          previewList.appendChild(el("div", { class: "climate-diff-row" },
+            el("strong", {}, clean(z.label)),
+            el("span", { class: "climate-detail__sub" }, parts.join(" \u00b7 ") || "\u2014")
+          ));
+        });
+      };
+
+      modeSelect.addEventListener("change", () => {
+        targetSlug = modeSelect.value;
+        if (targetSlug !== "__new__") {
+          const found = session.preset(targetSlug);
+          if (found) {
+            nameInput.value = found.name || "";
+            const nextScope = found.scope === "estate" ? "all" : (found.scope || "all");
+            scope = nextScope;
+            scopeSelect.value = nextScope;
+          }
+        } else {
+          nameInput.value = "";
+        }
+        refreshPreview();
+      });
+      scopeSelect.addEventListener("change", () => {
+        scope = scopeSelect.value;
+        refreshPreview();
+      });
+
+      const cancelBtn = el("button", { type: "button", class: "climate-btn climate-btn--ghost" }, "Cancel");
+      cancelBtn.addEventListener("click", () => closeDialog(presetDialog));
+      saveBtn.addEventListener("click", () => {
+        const cleanName = nameInput.value.trim();
+        if (!cleanName) {
+          showToast("Profile name required", "Enter a name for this climate profile.", "bad");
+          return;
+        }
+        const { targets } = captureCurrentTargets(scope);
+        saveBtn.disabled = true;
+        const isOverwrite = targetSlug !== "__new__";
+        let work;
+        if (isOverwrite) {
+          const found = session.preset(targetSlug);
+          const payload = { name: cleanName, scope: scope, targets: targets };
+          if (found && found.revision != null) payload.revision = found.revision;
+          work = session.updatePreset(targetSlug, payload);
+        } else {
+          const slug = slugifyName(cleanName);
+          if (!slug) {
+            saveBtn.disabled = false;
+            showToast("Profile name invalid", "Use letters or numbers in the profile name.", "bad");
+            return;
+          }
+          const existingSame = session.preset(slug);
+          if (existingSame) {
+            const payload = { name: cleanName, scope: scope, targets: targets };
+            if (existingSame.revision != null) payload.revision = existingSame.revision;
+            work = session.updatePreset(slug, payload);
+          } else {
+            work = session.createPreset({ slug: slug, name: cleanName, scope: scope, targets: targets });
+          }
+        }
+        Promise.resolve(work).then((res) => {
+          saveBtn.disabled = false;
+          if (res) closeDialog(presetDialog);
+        });
+      });
+
+      presetDialogBody.appendChild(el("div", { class: "climate-policy-grid" },
+        el("label", { class: "climate-field" }, "Target profile", modeSelect),
+        el("label", { class: "climate-field" }, "Scope", scopeSelect)
+      ));
+      presetDialogBody.appendChild(el("label", { class: "climate-field" }, "Profile name", nameInput));
+      presetDialogBody.appendChild(summaryEl);
+      presetDialogBody.appendChild(warningsBox);
+      presetDialogBody.appendChild(previewList);
+      presetDialogBody.appendChild(el("div", { class: "climate-dialog__foot" }, cancelBtn, saveBtn));
+      refreshPreview();
+      openDialog(presetDialog);
+    }
+
     function openPresetEditor(existingPreset) {
       if (!session.canManage() || !presetDialog) return;
       const editing = Boolean(existingPreset);
@@ -689,7 +1046,7 @@
 
       const nameInput = el("input", { type: "text", value: draft.name, placeholder: "e.g. Cozy Evening", "aria-label": "Preset name" });
       const scopeSelect = el("select", { "aria-label": "Preset scope" },
-        el("option", { value: "estate", selected: draft.scope === "estate" }, "All buildings (Estate)"),
+        el("option", { value: "all", selected: draft.scope === "all" || draft.scope === "estate" }, "All buildings (Estate)"),
         session.buildings().map((b) => el("option", { value: b.id, selected: draft.scope === b.id }, clean(b.label)))
       );
 
@@ -708,7 +1065,7 @@
 
       const renderRows = () => {
         rowsBox.textContent = "";
-        const scopedZones = draft.scope === "estate" ? allZones : allZones.filter((z) => z.building === draft.scope);
+        const scopedZones = draft.scope === "all" || draft.scope === "estate" ? allZones : allZones.filter((z) => z.building === draft.scope);
         scopedZones.forEach((z) => {
           const t = draft.targets[z.id] || (draft.targets[z.id] = { heat: z.heat_setpoint || 68, floor: z.floor_setpoint, mode: "heat", include: true });
           const incCheck = el("input", { type: "checkbox", checked: t.include !== false });
@@ -755,20 +1112,28 @@
         }
         saveBtn.disabled = true;
         const scopedTargets = {};
-        const scopedZones = draft.scope === "estate" ? allZones : allZones.filter((z) => z.building === draft.scope);
+        const scopedZones = draft.scope === "all" || draft.scope === "estate" ? allZones : allZones.filter((z) => z.building === draft.scope);
         scopedZones.forEach((z) => {
           if (draft.targets[z.id]) scopedTargets[z.id] = draft.targets[z.id];
         });
+        const cleanName = draft.name.trim();
         const payload = {
-          name: draft.name.trim(),
-          scope: draft.scope,
-          targets: scopedTargets,
-          revision: existingPreset ? existingPreset.revision : undefined
+          name: cleanName,
+          scope: draft.scope === "estate" ? "all" : draft.scope,
+          targets: scopedTargets
         };
+        if (editing && existingPreset && existingPreset.revision != null) {
+          payload.revision = existingPreset.revision;
+        } else if (!editing) {
+          payload.slug = slugifyName(cleanName);
+        }
         const call = editing
           ? session.updatePreset(existingPreset.slug, payload)
           : session.createPreset(payload);
-        Promise.resolve(call).then(() => closeDialog(presetDialog));
+        Promise.resolve(call).then((res) => {
+          saveBtn.disabled = false;
+          if (res) closeDialog(presetDialog);
+        });
       });
 
       presetDialogBody.appendChild(el("div", { class: "climate-policy-grid" },
@@ -785,9 +1150,13 @@
     // ---- Detail Renderer (Desktop right pane & Phone dialog) ---------------
 
     function renderZoneDetailInto(container, zone) {
-      container.textContent = "";
+      if (!container) return;
       if (!zone) {
+        const prevEmpty = detailState.get(container);
+        if (prevEmpty && prevEmpty.zoneId === null) return;
+        container.textContent = "";
         container.appendChild(el("p", { class: "climate-detail__sub" }, "Select a zone to inspect temperatures, 24h history, and policy."));
+        detailState.set(container, { zoneId: null, detailSig: "empty" });
         return;
       }
       const b = session.building(zone.building);
@@ -804,16 +1173,129 @@
       const dispFloor = session.zoneDisplayFloor(zone);
       const dispMode = session.zoneDisplayMode(zone);
       const dispFan = typeof session.zoneDisplayFan === "function" ? session.zoneDisplayFan(zone) : zone.fan_mode;
+      const isForcedAir = zone.emitter === "forced_air" || zone.emitter === "fan_coil";
+      const fanModes = Array.isArray(zone.fan_modes) && zone.fan_modes.length
+        ? zone.fan_modes
+        : (isForcedAir ? ["Off", "Auto", "On"] : []);
+      const showFan = isForcedAir || fanModes.length > 0 || dispFan != null;
+      const showFloor = dispFloor != null || zone.floor_temp != null || zone.hard_floor_max != null;
+      const activeHold = Session.hasActiveHold ? Session.hasActiveHold(zone) : Boolean(zone.hold && zone.hold.kind && zone.hold.kind !== "none");
+      const chartSig = [
+        zone.id, scale, dispTarget, zone.floor_temp != null,
+        historySigOf(zHist, hist && hist.outdoor)
+      ].join("|");
+      const controlsSig = JSON.stringify({
+        zoneId: zone.id,
+        canCtrl, canMng, zoneWritable, locked, controlsDisabled,
+        showFloor, showFan,
+        modes: zone.modes || ["heat", "off"],
+        fanModes: showFan ? (fanModes.length ? fanModes : ["Off", "Auto", "On"]) : [],
+        activeHold,
+        holdKind: activeHold ? zone.hold.kind : "none",
+        holdUntil: activeHold ? zone.hold.until : null,
+        drifted: Boolean(zone.drifted),
+        nextAt: zone.next_transition ? zone.next_transition.at : null,
+        banners: meta.banners
+      });
+      const detailSig = controlsSig + "|" + JSON.stringify({
+        label: zone.label,
+        bLabel: b ? b.label : "",
+        emitter: zone.emitter,
+        flooring: zone.flooring,
+        tone: meta.tone,
+        glyph: meta.glyph,
+        why: meta.text,
+        air: zone.air_temp,
+        floor: zone.floor_temp,
+        hum: zone.humidity,
+        dispTarget, dispFloor, dispMode, dispFan,
+        fanActive: zone.fan_active,
+        part: zone.participation,
+        owner: zone.schedule_owner,
+        hMin: zone.hard_min,
+        hMax: zone.hard_max,
+        hFl: zone.hard_floor_max,
+        model: zone.model,
+        addr: zone.address,
+        ws: zone.write_state,
+        chartSig
+      });
 
+      const prev = detailState.get(container);
+      if (prev && prev.detailSig === detailSig) return;
+
+      const subText = [b ? clean(b.label) : "", Session.emitterLabel(zone.emitter), Session.flooringLabel(zone.flooring)].filter(Boolean).join(" \u00b7 ");
+      const metaTempText = [
+        zone.floor_temp != null ? "Floor " + Session.formatTemp(zone.floor_temp, scale) + (zone.hard_floor_max ? " / " + Session.formatTemp(zone.hard_floor_max, scale, 0) + " Max" : "") : null,
+        zone.humidity != null ? zone.humidity + "% RH" : null
+      ].filter(Boolean).join(" \u00b7 ");
+      const fanHeadParts = ["Fan"];
+      if (dispFan) fanHeadParts.push(clean(dispFan));
+      if (zone.fan_active === true) fanHeadParts.push("Running");
+      else if (zone.fan_active === false) fanHeadParts.push("Idle");
+      const fanHead = fanHeadParts.join(" \u00b7 ");
+      const wsText = !zoneWritable ? "read-only" : clean(zone.write_state || "confirmed");
+
+      // Fast in-place patch when staying on the same zone with same structure (zero flash!).
+      if (prev && prev.zoneId === zone.id && prev.controlsSig === controlsSig && prev.refs) {
+        const r = prev.refs;
+        setText(r.titleEl, clean(zone.label));
+        setText(r.subEl, subText);
+        setAttr(r.whyEl, "data-tone", meta.tone);
+        setText(r.whyEl, meta.glyph + " " + meta.text);
+        if (prev.chartSig !== chartSig && r.chartHost) {
+          const nextSvg = buildZoneDetailChartSvg(zone, zHist, hist && hist.outdoor, Session);
+          if (r.chartSvg && typeof r.chartSvg.replaceWith === "function") {
+            r.chartSvg.replaceWith(nextSvg);
+          } else {
+            r.chartHost.textContent = "";
+            r.chartHost.appendChild(nextSvg);
+          }
+          r.chartSvg = nextSvg;
+        }
+        setText(r.airEl, Session.formatTemp(zone.air_temp, scale));
+        setText(r.airMetaEl, metaTempText);
+        setText(r.targetEl, Session.formatTemp(dispTarget, scale, 0));
+        if (r.floorNumEl) {
+          setText(r.floorNumEl, Session.formatTemp(dispFloor, scale, 0));
+          setText(r.floorSubEl, "Current floor: " + Session.formatTemp(zone.floor_temp, scale) + (zone.hard_floor_max ? " (Hard max " + Session.formatTemp(zone.hard_floor_max, scale, 0) + ")" : ""));
+        }
+        const dispModeLow = String(dispMode || "").toLowerCase();
+        r.modeBtns.forEach(({ mode, btn }) => {
+          const active = dispModeLow === String(mode || "").toLowerCase();
+          btn.className = "climate-mode-btn" + (active ? " is-active" : "");
+          setAttr(btn, "aria-pressed", active ? "true" : "false");
+        });
+        if (r.fanHeadEl) {
+          setText(r.fanHeadEl, fanHead);
+          const dispFanLow = String(dispFan || "").toLowerCase();
+          r.fanBtns.forEach(({ fm, btn }) => {
+            const active = dispFanLow !== "" && dispFanLow === String(fm || "").toLowerCase();
+            btn.className = "climate-mode-btn" + (active ? " is-active" : "");
+            setAttr(btn, "aria-pressed", active ? "true" : "false");
+          });
+        }
+        if (r.partSelect && doc.activeElement !== r.partSelect) {
+          r.partSelect.value = zone.participation === "normal" ? "follow" : (zone.participation || "follow");
+        }
+        if (r.ownerSelect && doc.activeElement !== r.ownerSelect) {
+          r.ownerSelect.value = zone.schedule_owner === "observe_only" ? "observe" : (zone.schedule_owner || "observe");
+        }
+        setText(r.wsEl, wsText);
+        prev.detailSig = detailSig;
+        prev.chartSig = chartSig;
+        return;
+      }
+
+      container.textContent = "";
       const wrap = el("div", { class: "climate-detail" });
+      const titleEl = el("h2", {}, clean(zone.label));
+      const subEl = el("p", { class: "climate-detail__sub" }, subText);
+      const whyEl = el("span", { class: "climate-why-pill", "data-tone": meta.tone }, meta.glyph + " " + meta.text);
 
       wrap.appendChild(el("div", { class: "climate-detail__head" },
-        el("div", {},
-          el("h2", {}, clean(zone.label)),
-          el("p", { class: "climate-detail__sub" },
-            [b ? clean(b.label) : "", Session.emitterLabel(zone.emitter), Session.flooringLabel(zone.flooring)].filter(Boolean).join(" \u00b7 "))
-        ),
-        el("span", { class: "climate-why-pill", "data-tone": meta.tone }, meta.glyph + " " + meta.text)
+        el("div", {}, titleEl, subEl),
+        whyEl
       ));
 
       if (meta.banners.length) {
@@ -825,8 +1307,10 @@
       }
 
       // Dual-axis 24h pure-SVG chart
+      const chartSvg = buildZoneDetailChartSvg(zone, zHist, hist && hist.outdoor, Session);
+      const chartHost = el("div", {}, chartSvg);
       const chartCard = el("div", { class: "climate-chart-card" },
-        buildZoneDetailChartSvg(zone, zHist, hist && hist.outdoor, Session),
+        chartHost,
         el("div", { class: "climate-chart-legend" },
           el("span", { class: "climate-legend-item" }, el("span", { class: "climate-swatch climate-swatch--air" }), "Air"),
           zone.floor_temp != null ? el("span", { class: "climate-legend-item" }, el("span", { class: "climate-swatch climate-swatch--floor" }), "Floor") : null,
@@ -842,21 +1326,17 @@
       const upAir = el("button", { type: "button", class: "climate-step-btn", "aria-label": "Raise " + clean(zone.label) + " target", disabled: controlsDisabled }, "+");
       bindStepperButton(downAir, zone.id, -1, "heat");
       bindStepperButton(upAir, zone.id, 1, "heat");
+      const airEl = el("span", { class: "climate-temps__air" }, Session.formatTemp(zone.air_temp, scale));
+      const airMetaEl = el("span", { class: "climate-temps__meta" }, metaTempText);
+      const targetEl = el("span", { class: "climate-stepper__num" }, Session.formatTemp(dispTarget, scale, 0));
 
       const stepRow = el("div", { class: "climate-zone-card__body" },
-        el("div", { class: "climate-temps" },
-          el("span", { class: "climate-temps__air" }, Session.formatTemp(zone.air_temp, scale)),
-          el("span", { class: "climate-temps__meta" },
-            [
-              zone.floor_temp != null ? "Floor " + Session.formatTemp(zone.floor_temp, scale) + (zone.hard_floor_max ? " / " + Session.formatTemp(zone.hard_floor_max, scale, 0) + " Max" : "") : null,
-              zone.humidity != null ? zone.humidity + "% RH" : null
-            ].filter(Boolean).join(" \u00b7 "))
-        ),
+        el("div", { class: "climate-temps" }, airEl, airMetaEl),
         el("div", { class: "climate-stepper", role: "group", "aria-label": clean(zone.label) + " air target" },
           downAir,
           el("div", { class: "climate-stepper__val" },
             el("span", { class: "climate-stepper__label" }, "Air Target"),
-            el("span", { class: "climate-stepper__num" }, Session.formatTemp(dispTarget, scale, 0))
+            targetEl
           ),
           upAir
         )
@@ -864,20 +1344,24 @@
       wrap.appendChild(stepRow);
 
       // Floor setpoint stepper when supported
-      if (dispFloor != null || zone.floor_temp != null || zone.hard_floor_max != null) {
+      let floorNumEl = null;
+      let floorSubEl = null;
+      if (showFloor) {
         const downFl = el("button", { type: "button", class: "climate-step-btn", "aria-label": "Lower " + clean(zone.label) + " floor target", disabled: controlsDisabled }, "\u2212");
         const upFl = el("button", { type: "button", class: "climate-step-btn", "aria-label": "Raise " + clean(zone.label) + " floor target", disabled: controlsDisabled }, "+");
         bindStepperButton(downFl, zone.id, -1, "floor");
         bindStepperButton(upFl, zone.id, 1, "floor");
+        floorSubEl = el("span", { class: "climate-detail__sub" }, "Current floor: " + Session.formatTemp(zone.floor_temp, scale) + (zone.hard_floor_max ? " (Hard max " + Session.formatTemp(zone.hard_floor_max, scale, 0) + ")" : ""));
+        floorNumEl = el("span", { class: "climate-stepper__num" }, Session.formatTemp(dispFloor, scale, 0));
         wrap.appendChild(el("div", { class: "climate-detail-section" },
           el("h3", {}, "Floor Setpoint"),
           el("div", { class: "climate-zone-card__body" },
-            el("span", { class: "climate-detail__sub" }, "Current floor: " + Session.formatTemp(zone.floor_temp, scale) + (zone.hard_floor_max ? " (Hard max " + Session.formatTemp(zone.hard_floor_max, scale, 0) + ")" : "")),
+            floorSubEl,
             el("div", { class: "climate-stepper", role: "group", "aria-label": clean(zone.label) + " floor target" },
               downFl,
               el("div", { class: "climate-stepper__val" },
                 el("span", { class: "climate-stepper__label" }, "Floor"),
-                el("span", { class: "climate-stepper__num" }, Session.formatTemp(dispFloor, scale, 0))
+                floorNumEl
               ),
               upFl
             )
@@ -888,6 +1372,7 @@
       // Mode selector
       const modeRow = el("div", { class: "climate-modes-row", role: "group", "aria-label": clean(zone.label) + " mode" });
       const dispModeLow = String(dispMode || "").toLowerCase();
+      const modeBtns = [];
       (zone.modes || ["heat", "off"]).forEach((m) => {
         const active = dispModeLow === String(m || "").toLowerCase();
         const btn = el("button", {
@@ -898,15 +1383,14 @@
         }, m);
         btn.addEventListener("click", () => session.setMode(zone.id, m));
         modeRow.appendChild(btn);
+        modeBtns.push({ mode: m, btn });
       });
       wrap.appendChild(el("div", { class: "climate-detail-section" }, el("h3", {}, "Mode"), modeRow));
 
       // Fan selector for forced-air / fan-coil zones (or any zone reporting fan settings)
-      const isForcedAir = zone.emitter === "forced_air" || zone.emitter === "fan_coil";
-      const fanModes = Array.isArray(zone.fan_modes) && zone.fan_modes.length
-        ? zone.fan_modes
-        : (isForcedAir ? ["Off", "Auto", "On"] : []);
-      if (isForcedAir || fanModes.length || dispFan != null) {
+      let fanHeadEl = null;
+      const fanBtns = [];
+      if (showFan) {
         const fanRow = el("div", { class: "climate-modes-row", role: "group", "aria-label": clean(zone.label) + " fan" });
         const dispFanLow = String(dispFan || "").toLowerCase();
         (fanModes.length ? fanModes : ["Off", "Auto", "On"]).forEach((fm) => {
@@ -919,16 +1403,14 @@
           }, fm);
           btn.addEventListener("click", () => session.setFanMode(zone.id, fm));
           fanRow.appendChild(btn);
+          fanBtns.push({ fm, btn });
         });
-        const fanHead = zone.fan_active === true ? "Fan \u00b7 Running"
-          : zone.fan_active === false ? "Fan \u00b7 Idle"
-          : "Fan";
-        wrap.appendChild(el("div", { class: "climate-detail-section" }, el("h3", {}, fanHead), fanRow));
+        fanHeadEl = el("h3", {}, fanHead);
+        wrap.appendChild(el("div", { class: "climate-detail-section" }, fanHeadEl, fanRow));
       }
 
       // Hold & Next Transition
       const holdInfo = [];
-      const activeHold = Session.hasActiveHold ? Session.hasActiveHold(zone) : Boolean(zone.hold && zone.hold.kind && zone.hold.kind !== "none");
       if (activeHold) {
         const cd = zone.hold.until ? Session.formatCountdown(zone.hold.until) : "";
         holdInfo.push(el("p", { class: "climate-detail__sub" },
@@ -969,17 +1451,29 @@
       ));
 
       // Hard Safety Clamps & Hardware Facts
+      const wsEl = el("dd", {}, wsText);
       wrap.appendChild(el("div", { class: "climate-detail-section" },
         el("h3", {}, "Safety Clamps & Hardware"),
         el("dl", { class: "climate-facts" },
           el("div", {}, el("dt", {}, "Hard Air Range"), el("dd", {}, Session.formatTemp(zone.hard_min, scale, 0) + " \u2013 " + Session.formatTemp(zone.hard_max, scale, 0))),
           el("div", {}, el("dt", {}, "Hard Floor Max"), el("dd", {}, zone.hard_floor_max != null ? Session.formatTemp(zone.hard_floor_max, scale, 0) : "\u2014")),
           el("div", {}, el("dt", {}, "Thermostat"), el("dd", {}, [clean(zone.model), clean(zone.address)].filter(Boolean).join(" \u00b7 ") || "\u2014")),
-          el("div", {}, el("dt", {}, "Write State"), el("dd", {}, !zoneWritable ? "read-only" : clean(zone.write_state || "confirmed")))
+          el("div", {}, el("dt", {}, "Write State"), wsEl)
         )
       ));
 
       container.appendChild(wrap);
+      detailState.set(container, {
+        zoneId: zone.id,
+        detailSig,
+        controlsSig,
+        chartSig,
+        refs: {
+          titleEl, subEl, whyEl, chartHost, chartSvg,
+          airEl, airMetaEl, targetEl, floorNumEl, floorSubEl,
+          modeBtns, fanHeadEl, fanBtns, partSelect, ownerSelect, wsEl
+        }
+      });
     }
 
     function buildHoldBar(zone) {
@@ -1012,50 +1506,142 @@
 
     // ---- View Renderers ----------------------------------------------------
 
+    function buildZoneTargetNode(zone, controlsDisabled, dispTarget, scale) {
+      if (!controlsDisabled) {
+        const downBtn = el("button", {
+          type: "button",
+          class: "climate-step-btn climate-step-btn--row",
+          "aria-label": "Lower " + clean(zone.label) + " target",
+          disabled: false
+        }, "\u2212");
+        const upBtn = el("button", {
+          type: "button",
+          class: "climate-step-btn climate-step-btn--row",
+          "aria-label": "Raise " + clean(zone.label) + " target",
+          disabled: false
+        }, "+");
+        const numEl = el("span", { class: "climate-stepper__num climate-stepper__num--row" }, Session.formatTemp(dispTarget, scale, 0));
+        bindStepperButton(downBtn, zone.id, -1, "heat");
+        bindStepperButton(upBtn, zone.id, 1, "heat");
+        return {
+          node: el("div", { class: "climate-stepper climate-stepper--row", role: "group", "aria-label": clean(zone.label) + " setpoint" }, downBtn, numEl, upBtn),
+          numEl,
+          roTargetEl: null,
+          interactive: true
+        };
+      }
+      const roTargetEl = el("span", { class: "climate-zone-row__target", "aria-label": "Target" },
+        "\u2192 " + Session.formatTemp(dispTarget, scale, 0));
+      return { node: roTargetEl, numEl: null, roTargetEl, interactive: false };
+    }
+
     function renderZonesView() {
-      zonesListEl.textContent = "";
       const zones = session.filteredZones();
       const sel = session.selectedZone();
       const canCtrl = session.canControl();
 
       if (!zones.length) {
-        zonesListEl.appendChild(el("p", { class: "climate-notice" }, session.loading() ? "Reading climate zones\u2026" : "No climate zones configured."));
+        const emptyText = session.loading() ? "Reading climate zones\u2026" : "No climate zones configured.";
+        if (lastZonesStructureSig !== "empty:" + emptyText) {
+          zonesListEl.textContent = "";
+          zonesListEl.appendChild(el("p", { class: "climate-notice" }, emptyText));
+          zoneRowRefs.clear();
+          buildingHeadingMetaRefs.clear();
+          lastZonesStructureSig = "empty:" + emptyText;
+        }
         renderZoneDetailInto(detailPaneEl, null);
         return;
       }
 
       const showGroups = session.buildingFilter() === "all" && session.buildings().length > 1;
-      let lastB = null;
-      let groupEl = null;
-      let rowsWrap = null;
-      const ensureGroup = (bId) => {
-        if (!groupEl || (showGroups && bId !== lastB)) {
-          lastB = bId;
-          groupEl = el("section", { class: "climate-building-group" });
-          if (showGroups) {
-            const b = session.building(bId);
-            const sum = session.buildingSummary(b);
-            const metaParts = [];
-            if (b && b.outdoor_temp != null) metaParts.push("Out " + Session.formatTemp(b.outdoor_temp, session.units(), 0));
-            if (sum && sum.presetBadge) metaParts.push(sum.presetBadge);
-            if (sum) metaParts.push(sum.heatingCount + "/" + sum.totalZones + " heating");
-            groupEl.appendChild(el("div", { class: "climate-building-heading" },
-              el("h2", {}, clean(b ? b.label : bId)),
-              el("span", { class: "climate-building-heading__meta" }, metaParts.join(" \u00b7 "))
-            ));
+      const structureSig = JSON.stringify({
+        showGroups,
+        rows: zones.map((z) => [z.building, z.id])
+      });
+
+      if (structureSig !== lastZonesStructureSig) {
+        zonesListEl.textContent = "";
+        zoneRowRefs.clear();
+        buildingHeadingMetaRefs.clear();
+        let lastB = null;
+        let groupEl = null;
+        let rowsWrap = null;
+
+        zones.forEach((zone) => {
+          if (!groupEl || (showGroups && zone.building !== lastB)) {
+            lastB = zone.building;
+            groupEl = el("section", { class: "climate-building-group" });
+            if (showGroups) {
+              const b = session.building(zone.building);
+              const metaSpan = el("span", { class: "climate-building-heading__meta" }, "");
+              buildingHeadingMetaRefs.set(zone.building, metaSpan);
+              groupEl.appendChild(el("div", { class: "climate-building-heading" },
+                el("h2", {}, clean(b ? b.label : zone.building)),
+                metaSpan
+              ));
+            }
+            rowsWrap = el("div", { class: "climate-building-rows" });
+            groupEl.appendChild(rowsWrap);
+            zonesListEl.appendChild(groupEl);
           }
-          rowsWrap = el("div", { class: "climate-building-rows" });
-          groupEl.appendChild(rowsWrap);
-          zonesListEl.appendChild(groupEl);
-        }
-        return rowsWrap;
-      };
+
+          const nameEl = el("span", { class: "climate-zone-card__name" }, clean(zone.label));
+          const subEl = el("span", { class: "climate-zone-card__sub", hidden: true }, "");
+          const titleBtn = el("button", {
+            type: "button",
+            class: "climate-zone-card__title-btn",
+            "data-climate-select": zone.id
+          }, nameEl, subEl);
+          titleBtn.addEventListener("click", () => {
+            session.selectZone(zone.id);
+            const isNarrow = typeof win.matchMedia === "function" && win.matchMedia("(max-width: 999px)").matches;
+            if (isNarrow && zoneSheet) {
+              const cur = session.zone(zone.id);
+              zoneSheetTitle.textContent = clean(cur ? cur.label : zone.label);
+              renderZoneDetailInto(zoneSheetBody, cur);
+              openDialog(zoneSheet);
+            }
+          });
+
+          const whyEl = el("span", { class: "climate-why-pill climate-why-pill--compact", "data-tone": "ok" }, "");
+          const airEl = el("span", { class: "climate-temps__air climate-temps__air--row" }, "");
+          const tgt = buildZoneTargetNode(zone, true, null, zone.scale || session.units());
+          const bannerWrap = el("div", { class: "climate-card-banners", hidden: true });
+          const rowEl = el("div", { class: "climate-zone-row" }, titleBtn, whyEl, airEl, tgt.node);
+          const card = el("article", {
+            class: "climate-zone-card",
+            "data-zone-id": zone.id,
+            "data-tone": "ok"
+          }, rowEl, bannerWrap);
+
+          rowsWrap.appendChild(card);
+          zoneRowRefs.set(zone.id, {
+            card, nameEl, subEl, whyEl, airEl,
+            targetNode: tgt.node, numEl: tgt.numEl, roTargetEl: tgt.roTargetEl, interactive: tgt.interactive,
+            bannerWrap, lastSig: "", lastBannerSig: ""
+          });
+        });
+        lastZonesStructureSig = structureSig;
+      }
+
+      if (showGroups) {
+        buildingHeadingMetaRefs.forEach((metaSpan, bId) => {
+          const b = session.building(bId);
+          const sum = session.buildingSummary(b);
+          const metaParts = [];
+          if (b && b.outdoor_temp != null) metaParts.push("Out " + Session.formatTemp(b.outdoor_temp, session.units(), 0));
+          if (sum && sum.presetBadge) metaParts.push(sum.presetBadge);
+          if (sum) metaParts.push(sum.heatingCount + "/" + sum.totalZones + " heating");
+          setText(metaSpan, metaParts.join(" \u00b7 "));
+        });
+      }
 
       zones.forEach((zone) => {
-        const container = ensureGroup(zone.building);
+        const ref = zoneRowRefs.get(zone.id);
+        if (!ref) return;
         const meta = session.zoneStatusMeta(zone);
         const scale = zone.scale || session.units();
-        const isSel = sel && sel.id === zone.id;
+        const isSel = Boolean(sel && sel.id === zone.id);
         const locked = zone.participation === "locked";
         const zoneWritable = zone.writes_enabled !== false;
         const controlsDisabled = !canCtrl || !zoneWritable || locked || zone.online === false || zone.status === "uncommissioned";
@@ -1072,89 +1658,83 @@
         if (Session.hasActiveHold ? Session.hasActiveHold(zone) : Boolean(zone.hold && zone.hold.kind && zone.hold.kind !== "none")) {
           inlineMetaParts.push("Hold");
         }
+        const subText = inlineMetaParts.join(" \u00b7 ");
+        const bannerSig = JSON.stringify(meta.banners);
+        const rowSig = JSON.stringify([
+          isSel, zone.label, subText, meta.tone, meta.glyph, meta.text,
+          zone.air_temp, dispTarget, scale, controlsDisabled, bannerSig
+        ]);
+        if (rowSig === ref.lastSig) return;
+        ref.lastSig = rowSig;
 
-        const titleBtn = el("button", {
-          type: "button",
-          class: "climate-zone-card__title-btn",
-          "data-climate-select": zone.id
-        },
-        el("span", { class: "climate-zone-card__name" }, clean(zone.label)),
-        inlineMetaParts.length
-          ? el("span", { class: "climate-zone-card__sub" }, inlineMetaParts.join(" \u00b7 "))
-          : null);
+        const nextClass = "climate-zone-card" + (isSel ? " is-selected" : "");
+        if (ref.card.className !== nextClass) ref.card.className = nextClass;
+        setAttr(ref.card, "data-tone", meta.tone);
+        setText(ref.nameEl, clean(zone.label));
+        setText(ref.subEl, subText);
+        ref.subEl.hidden = subText.length === 0;
+        setAttr(ref.whyEl, "data-tone", meta.tone);
+        setText(ref.whyEl, meta.glyph + " " + meta.text);
+        setText(ref.airEl, Session.formatTemp(zone.air_temp, scale));
 
-        titleBtn.addEventListener("click", () => {
-          session.selectZone(zone.id);
-          const isNarrow = typeof win.matchMedia === "function" && win.matchMedia("(max-width: 999px)").matches;
-          if (isNarrow && zoneSheet) {
-            zoneSheetTitle.textContent = clean(zone.label);
-            renderZoneDetailInto(zoneSheetBody, session.zone(zone.id));
-            openDialog(zoneSheet);
-          }
-        });
-
-        const bannerBox = meta.banners.length
-          ? el("div", { class: "climate-card-banners" }, meta.banners.map((bn) =>
-              el("p", { class: "climate-card-banner climate-card-banner--" + bn.tone }, bn.text)
-            ))
-          : null;
-
-        let targetControl;
-        if (!controlsDisabled) {
-          const downBtn = el("button", {
-            type: "button",
-            class: "climate-step-btn climate-step-btn--row",
-            "aria-label": "Lower " + clean(zone.label) + " target",
-            disabled: false
-          }, "\u2212");
-          const upBtn = el("button", {
-            type: "button",
-            class: "climate-step-btn climate-step-btn--row",
-            "aria-label": "Raise " + clean(zone.label) + " target",
-            disabled: false
-          }, "+");
-          bindStepperButton(downBtn, zone.id, -1, "heat");
-          bindStepperButton(upBtn, zone.id, 1, "heat");
-          targetControl = el("div", { class: "climate-stepper climate-stepper--row", role: "group", "aria-label": clean(zone.label) + " setpoint" },
-            downBtn,
-            el("span", { class: "climate-stepper__num climate-stepper__num--row" }, Session.formatTemp(dispTarget, scale, 0)),
-            upBtn
-          );
+        const wantInteractive = !controlsDisabled;
+        if (ref.interactive !== wantInteractive) {
+          const nextTgt = buildZoneTargetNode(zone, controlsDisabled, dispTarget, scale);
+          if (typeof ref.targetNode.replaceWith === "function") ref.targetNode.replaceWith(nextTgt.node);
+          ref.targetNode = nextTgt.node;
+          ref.numEl = nextTgt.numEl;
+          ref.roTargetEl = nextTgt.roTargetEl;
+          ref.interactive = nextTgt.interactive;
+        } else if (ref.interactive) {
+          setText(ref.numEl, Session.formatTemp(dispTarget, scale, 0));
         } else {
-          targetControl = el("span", { class: "climate-zone-row__target", "aria-label": "Target" },
-            "\u2192 " + Session.formatTemp(dispTarget, scale, 0));
+          setText(ref.roTargetEl, "\u2192 " + Session.formatTemp(dispTarget, scale, 0));
         }
 
-        const card = el("article", {
-          class: "climate-zone-card" + (isSel ? " is-selected" : ""),
-          "data-zone-id": zone.id,
-          "data-tone": meta.tone
-        },
-        el("div", { class: "climate-zone-row" },
-          titleBtn,
-          el("span", { class: "climate-why-pill climate-why-pill--compact", "data-tone": meta.tone }, meta.glyph + " " + meta.text),
-          el("span", { class: "climate-temps__air climate-temps__air--row" }, Session.formatTemp(zone.air_temp, scale)),
-          targetControl
-        ),
-        bannerBox);
-
-        container.appendChild(card);
+        if (bannerSig !== ref.lastBannerSig) {
+          ref.lastBannerSig = bannerSig;
+          ref.bannerWrap.textContent = "";
+          if (meta.banners.length) {
+            meta.banners.forEach((bn) => {
+              ref.bannerWrap.appendChild(el("p", { class: "climate-card-banner climate-card-banner--" + bn.tone }, bn.text));
+            });
+            ref.bannerWrap.hidden = false;
+          } else {
+            ref.bannerWrap.hidden = true;
+          }
+        }
       });
 
       renderZoneDetailInto(detailPaneEl, sel);
       if (zoneSheet && zoneSheet.open && sel) {
-        zoneSheetTitle.textContent = clean(sel.label);
+        setText(zoneSheetTitle, clean(sel.label));
         renderZoneDetailInto(zoneSheetBody, sel);
       }
     }
 
     function renderScheduleView() {
-      schedulePanelEl.textContent = "";
-      const stack = el("div", { class: "climate-section-stack" });
       const bFilter = session.buildingFilter();
       const canCtrl = session.canControl();
       const canMng = session.canManage();
       const allBuildings = session.buildings();
+      if (!scheduleBuildingId || !session.building(scheduleBuildingId)) {
+        scheduleBuildingId = bFilter !== "all" ? bFilter : (allBuildings[0] ? allBuildings[0].id : null);
+      } else if (bFilter !== "all" && scheduleBuildingId !== bFilter) {
+        scheduleBuildingId = bFilter;
+      }
+      const schedSig = JSON.stringify({
+        bFilter, scheduleBuildingId, canCtrl, canMng,
+        units: session.units(),
+        activePresets: allBuildings.map((b) => [b.id, b.active_preset]),
+        presets: session.presets(bFilter),
+        sched: scheduleBuildingId ? session.schedule(scheduleBuildingId) : null,
+        events: session.events(bFilter)
+      });
+      if (schedSig === lastScheduleSig) return;
+      lastScheduleSig = schedSig;
+
+      schedulePanelEl.textContent = "";
+      const stack = el("div", { class: "climate-section-stack" });
       const activePresetSet = new Set(allBuildings.map((b) => b.active_preset).filter(Boolean));
 
       // 1. Presets Section
@@ -1380,10 +1960,16 @@
     }
 
     function renderPlantView() {
-      plantPanelEl.textContent = "";
       const bFilter = session.buildingFilter();
       const scale = session.units();
       const bList = bFilter === "all" ? session.buildings() : session.buildings().filter((b) => b.id === bFilter);
+      const plantSig = JSON.stringify({
+        bFilter, scale,
+        plants: bList.map((b) => ({ id: b.id, label: b.label, plant: b.plant }))
+      });
+      if (plantSig === lastPlantSig) return;
+      lastPlantSig = plantSig;
+      plantPanelEl.textContent = "";
       const stack = el("div", { class: "climate-section-stack" });
 
       bList.forEach((b) => {
@@ -1502,11 +2088,16 @@
               er.desc ? el("span", { class: "climate-detail__sub" }, " \u2014 " + clean(er.desc)) : null
             );
           }));
-          card.appendChild(el("details", { class: "climate-error-history" },
+          const detailsEl = el("details", { class: "climate-error-history", open: openErrorDetails.has(b.id) },
             el("summary", { class: "climate-error-history__summary" },
               "Gateway error history (" + historyLog.length + " logged)"),
             histList
-          ));
+          );
+          detailsEl.addEventListener("toggle", () => {
+            if (detailsEl.open) openErrorDetails.add(b.id);
+            else openErrorDetails.delete(b.id);
+          });
+          card.appendChild(detailsEl);
         }
 
         stack.appendChild(card);
@@ -1516,10 +2107,20 @@
     }
 
     function renderHistoryView() {
-      historyPanelEl.textContent = "";
       const zones = session.filteredZones();
       const hist = session.history();
       const scale = session.units();
+      const histSig = JSON.stringify({
+        scale,
+        outdoor: hist && Array.isArray(hist.outdoor) ? hist.outdoor.length + ":" + JSON.stringify(hist.outdoor[hist.outdoor.length - 1]) : "0",
+        zones: zones.map((z) => [
+          z.id, z.label, z.building, z.air_temp, z.heat_setpoint, z.cool_setpoint, z.floor_temp, z.emitter,
+          historySigOf(session.zoneHistory(z.id), null)
+        ])
+      });
+      if (histSig === lastHistorySig) return;
+      lastHistorySig = histSig;
+      historyPanelEl.textContent = "";
 
       const legend = el("div", { class: "climate-chart-legend" },
         el("span", { class: "climate-legend-item" }, el("span", { class: "climate-swatch climate-swatch--outdoor" }), "Outdoor"),
@@ -1607,8 +2208,37 @@
         estateStripEl.textContent = session.loading() ? "Reading estate climate\u2026" : "Climate unavailable";
       }
 
-      // Guest read-only banner & connection/error alert
+      // Guest read-only banner, admin header actions, provider auth banner & connection/error alert
       readOnlyEl.hidden = !snap || session.canControl();
+      if (saveProfileBtn) saveProfileBtn.hidden = !snap || !session.canManage() || !session.zones().length;
+      const tekmarProv = typeof session.tekmarProvider === "function" ? session.tekmarProvider() : null;
+      const hasTekmar = Boolean(tekmarProv) || session.buildings().some((b) => b.provider === "tekmar_cloud");
+      if (tekmarAuthBtn) {
+        tekmarAuthBtn.hidden = !snap || !session.canManage() || !hasTekmar;
+        const attn = Boolean(tekmarProv && (tekmarProv.needs_auth || tekmarProv.needs_sync));
+        tekmarAuthBtn.classList.toggle("is-attention", attn);
+      }
+      if (providerBannerEl) {
+        const showProv = Boolean(snap && session.canManage() && tekmarProv && (tekmarProv.needs_auth || tekmarProv.needs_sync));
+        const provSig = showProv ? JSON.stringify([tekmarProv.needs_auth, tekmarProv.needs_sync, tekmarProv.auth_circuit_open, tekmarProv.uncommissioned_buildings]) : "";
+        providerBannerEl.hidden = !showProv;
+        if (showProv && provSig !== lastProviderBannerSig) {
+          lastProviderBannerSig = provSig;
+          providerBannerEl.textContent = "";
+          const msg = tekmarProv.needs_auth
+            ? (tekmarProv.auth_circuit_open
+              ? "Tekmar Cloud sign-in paused after repeated failures."
+              : "Tekmar 486 Cloud is not signed in yet.")
+            : ("Tekmar buildings need syncing: " + (tekmarProv.uncommissioned_buildings || []).join(", "));
+          const actBtn = el("button", { type: "button", class: "climate-btn climate-btn--primary climate-btn--sm" },
+            tekmarProv.needs_auth ? "Sign in to Tekmar Cloud" : "Sync Buildings");
+          actBtn.addEventListener("click", () => openTekmarAuthDialog());
+          providerBannerEl.appendChild(el("span", {}, msg));
+          providerBannerEl.appendChild(actBtn);
+        } else if (!showProv) {
+          lastProviderBannerSig = "";
+        }
+      }
       if (session.error()) {
         alertEl.textContent = session.error();
         alertEl.hidden = false;
@@ -1619,44 +2249,56 @@
         alertEl.hidden = true;
       }
 
-      // Building switcher pills
-      buildingsEl.textContent = "";
+      // Building switcher pills (reconciled only when buildings/filter/badges change)
       const filter = session.buildingFilter();
-      const allBtn = el("button", {
-        type: "button",
-        class: "climate-pill-btn",
-        "aria-pressed": filter === "all" ? "true" : "false"
-      }, "All");
-      allBtn.addEventListener("click", () => session.setBuilding("all"));
-      buildingsEl.appendChild(allBtn);
-
-      session.buildings().forEach((b) => {
-        const sum = session.buildingSummary(b);
-        const btn = el("button", {
+      const allBldgs = session.buildings();
+      const bldgsWithSummary = allBldgs.map((b) => ({ b, sum: session.buildingSummary(b) }));
+      const bSig = JSON.stringify({
+        filter,
+        list: bldgsWithSummary.map(({ b, sum }) => [b.id, b.label, sum ? sum.presetBadge : ""])
+      });
+      if (bSig !== lastBuildingsSig) {
+        lastBuildingsSig = bSig;
+        buildingsEl.textContent = "";
+        const allBtn = el("button", {
           type: "button",
           class: "climate-pill-btn",
-          "aria-pressed": filter === b.id ? "true" : "false"
-        },
-        el("span", {}, clean(b.label)),
-        sum && sum.presetBadge ? el("span", { class: "climate-pill-btn__meta" }, " \u00b7 " + clean(sum.presetBadge)) : null);
-        btn.addEventListener("click", () => session.setBuilding(b.id));
-        buildingsEl.appendChild(btn);
-      });
+          "aria-pressed": filter === "all" ? "true" : "false"
+        }, "All");
+        allBtn.addEventListener("click", () => session.setBuilding("all"));
+        buildingsEl.appendChild(allBtn);
 
-      // Quick presets strip (hidden when no presets exist so it adds zero vertical height)
-      quickPresetsEl.textContent = "";
+        bldgsWithSummary.forEach(({ b, sum }) => {
+          const btn = el("button", {
+            type: "button",
+            class: "climate-pill-btn",
+            "aria-pressed": filter === b.id ? "true" : "false"
+          },
+          el("span", {}, clean(b.label)),
+          sum && sum.presetBadge ? el("span", { class: "climate-pill-btn__meta" }, " \u00b7 " + clean(sum.presetBadge)) : null);
+          btn.addEventListener("click", () => session.setBuilding(b.id));
+          buildingsEl.appendChild(btn);
+        });
+      }
+
+      // Quick presets strip (reconciled only when presets/active set change)
       const visiblePresets = session.presets(filter);
       if (quickPresetsWrapEl) quickPresetsWrapEl.hidden = visiblePresets.length === 0;
-      const activePresetSet = new Set(session.buildings().map((b) => b.active_preset).filter(Boolean));
-      visiblePresets.forEach((p) => {
-        const active = activePresetSet.has(p.slug);
-        const btn = el("button", {
-          type: "button",
-          class: "climate-pill-btn climate-pill-btn--preset" + (active ? " is-active" : "")
-        }, clean(p.name));
-        btn.addEventListener("click", () => openPresetPreview(p.slug));
-        quickPresetsEl.appendChild(btn);
-      });
+      const activePresetSet = new Set(allBldgs.map((b) => b.active_preset).filter(Boolean));
+      const pSig = JSON.stringify(visiblePresets.map((p) => [p.slug, p.name, activePresetSet.has(p.slug)]));
+      if (pSig !== lastPresetsSig) {
+        lastPresetsSig = pSig;
+        quickPresetsEl.textContent = "";
+        visiblePresets.forEach((p) => {
+          const active = activePresetSet.has(p.slug);
+          const btn = el("button", {
+            type: "button",
+            class: "climate-pill-btn climate-pill-btn--preset" + (active ? " is-active" : "")
+          }, clean(p.name));
+          btn.addEventListener("click", () => openPresetPreview(p.slug));
+          quickPresetsEl.appendChild(btn);
+        });
+      }
 
       // Sub-view tabs & panel visibility
       const view = session.activeView();
@@ -1690,6 +2332,12 @@
         session.refresh();
         session.loadHistory("24h");
       });
+    }
+    if (saveProfileBtn) {
+      saveProfileBtn.addEventListener("click", () => openSaveCurrentProfileDialog());
+    }
+    if (tekmarAuthBtn) {
+      tekmarAuthBtn.addEventListener("click", () => openTekmarAuthDialog());
     }
 
     root.querySelectorAll("[data-dialog-close]").forEach((btn) => {
@@ -1726,6 +2374,7 @@
 
     function stop() {
       stopped = true;
+      if (root.__climateInstance === instance) root.__climateInstance = null;
       unsub();
       if (repeater) repeater.dispose();
       if (toastTimer) win.clearTimeout(toastTimer);
@@ -1734,7 +2383,9 @@
       session.stop();
     }
 
-    return { session, backend, render, stop, updateAllScrollCues };
+    const instance = { session, backend, render, stop, updateAllScrollCues };
+    root.__climateInstance = instance;
+    return instance;
   }
 
   const api = { mount, buildZoneDetailChartSvg, buildResetCurveSvg, buildWeeklyGanttSvg, buildMultiZoneHistorySvg };

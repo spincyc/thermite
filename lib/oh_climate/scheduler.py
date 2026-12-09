@@ -32,7 +32,7 @@ SENSITIVE_RE = re.compile(
 PARTICIPATIONS = ("normal", "independent", "locked")
 SCHEDULE_OWNERS = ("observe_only", "native", "thermite")
 HOLD_KINDS = ("none", "timed", "until_next_change", "permanent")
-VALID_MODES = ("off", "heat", "cool", "auto", "vent", "emerg", "Auto", "Hold", "Manual")
+VALID_MODES = ("off", "heat", "cool", "auto", "vent", "emerg", "Off", "Heat", "Cool", "Auto", "Vent", "Hold", "Manual")
 
 MAX_PRESETS = 32
 MAX_RULES = 48
@@ -89,6 +89,8 @@ def validate_preset(
     if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
         raise ClimateValidationError("invalid_preset", "preset slug must be lowercase snake/kebab case")
     clean_name = _clean_text(name, field="name", code="invalid_preset", max_len=80)
+    if scope == "estate":
+        scope = "all"
     if not isinstance(scope, str) or not (scope == "all" or SLUG_RE.fullmatch(scope)):
         raise ClimateValidationError("invalid_preset", "preset scope must be 'all' or a building id")
     if known_buildings is not None and scope != "all" and scope not in known_buildings:
@@ -96,6 +98,7 @@ def validate_preset(
     if not isinstance(targets, dict):
         raise ClimateValidationError("invalid_preset", "targets must be a mapping of zone id to target")
     low, high = TEMP_BOUNDS.get(units.upper(), TEMP_BOUNDS["F"])
+    valid_modes_low = {m.lower(): m for m in VALID_MODES}
     normalized_targets: dict[str, dict[str, Any]] = {}
     for zone_id, spec in targets.items():
         if not isinstance(zone_id, str) or not SLUG_RE.fullmatch(zone_id):
@@ -104,7 +107,7 @@ def validate_preset(
             raise ClimateValidationError("invalid_preset", f"unknown zone {zone_id}")
         if not isinstance(spec, dict):
             raise ClimateValidationError("invalid_preset", f"target for {zone_id} must be an object")
-        unknown_keys = set(spec) - {"heat", "cool", "floor", "mode", "include"}
+        unknown_keys = set(spec) - {"heat", "cool", "floor", "mode", "fan", "include"}
         if unknown_keys:
             raise ClimateValidationError("invalid_preset", f"unknown target keys: {sorted(unknown_keys)}")
         entry: dict[str, Any] = {}
@@ -118,9 +121,17 @@ def validate_preset(
         if "heat" in entry and "cool" in entry and entry["heat"] > entry["cool"]:
             raise ClimateValidationError("invalid_preset", f"heat setpoint exceeds cool setpoint for {zone_id}")
         if "mode" in spec and spec["mode"] is not None:
-            if not isinstance(spec["mode"], str) or spec["mode"] not in VALID_MODES:
+            if not isinstance(spec["mode"], str):
                 raise ClimateValidationError("invalid_preset", f"invalid mode for {zone_id}")
-            entry["mode"] = spec["mode"]
+            cleaned_mode = spec["mode"].strip()
+            if cleaned_mode in VALID_MODES:
+                entry["mode"] = cleaned_mode
+            elif cleaned_mode.lower() in valid_modes_low:
+                entry["mode"] = valid_modes_low[cleaned_mode.lower()]
+            else:
+                raise ClimateValidationError("invalid_preset", f"invalid mode for {zone_id}")
+        if "fan" in spec and spec["fan"] is not None:
+            entry["fan"] = _clean_text(spec["fan"], field="fan", code="invalid_preset", max_len=24)
         normalized_targets[zone_id] = entry
     return {"slug": slug, "name": clean_name, "scope": scope, "targets": normalized_targets}
 
@@ -604,6 +615,10 @@ def _zone_matches_target(zone: dict[str, Any], target: dict[str, Any], tolerance
     if "mode" in target and target["mode"] is not None:
         cur_mode = zone.get("mode")
         if cur_mode is None or str(cur_mode).lower() != str(target["mode"]).lower():
+            return False
+    if "fan" in target and target["fan"] is not None:
+        cur_fan = zone.get("fan_mode")
+        if cur_fan is None or str(cur_fan).lower() != str(target["fan"]).lower():
             return False
     for target_key, zone_key in (("heat", "heat_setpoint"), ("cool", "cool_setpoint"), ("floor", "floor_setpoint")):
         desired = target.get(target_key)

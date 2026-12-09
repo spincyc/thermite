@@ -50,6 +50,12 @@
         <p class="climate-estate-strip" data-climate-estate role="status">Reading estate climate…</p>
       </div>
       <div class="climate-header__actions">
+        <button type="button" class="climate-btn climate-btn--ghost" data-climate-tekmar-auth hidden>
+          <span>Tekmar Cloud</span>
+        </button>
+        <button type="button" class="climate-btn climate-btn--primary" data-climate-save-profile hidden>
+          <span>Save Profile</span>
+        </button>
         <button type="button" class="climate-btn climate-btn--ghost" data-climate-refresh aria-label="Refresh climate">
           <svg class="climate-icon" aria-hidden="true" focusable="false"><use href="#ic-refresh"></use></svg>
           <span>Refresh</span>
@@ -59,6 +65,7 @@
 
     <p class="climate-notice climate-notice--readonly" data-climate-readonly role="status" hidden>Read-only · Sign in on HTTPS to adjust climate</p>
     <p class="climate-notice climate-notice--alert" data-climate-alert role="status" hidden></p>
+    <div class="climate-notice climate-notice--provider" data-climate-provider-banner role="status" hidden></div>
 
     <section class="climate-controls-bar" aria-label="Buildings and views">
       <div class="climate-strip-wrap" data-scroll-cue data-climate-buildings-wrap>

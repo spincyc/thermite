@@ -1,13 +1,13 @@
 /*
- * Room climate controls: compact thermostat cards on the Remote page, shown
+ * Room climate controls: compact thermostat strips on the Remote page, shown
  * only when the active room owns one or more climate devices.
  */
 
 .climate {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
+  gap: 6px;
+  margin-top: var(--space-3);
   width: 100%;
   max-width: var(--remote-width);
 }
@@ -19,44 +19,55 @@
 .climate-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: 6px;
+  padding: 7px 10px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
   color: var(--ink);
 }
 
-.climate-card__head {
+.climate-card__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.climate-card__lead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
   flex-wrap: wrap;
 }
 
 .climate-card__title {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .climate-card__badges {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .climate-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 10px;
+  padding: 1px 7px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.45;
   background: var(--well);
   color: var(--ink-muted);
   border: 1px solid var(--panel-border);
@@ -68,6 +79,12 @@
   border-color: var(--accent);
 }
 
+.climate-pill--cooling {
+  background: var(--well);
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
 .climate-pill--hold {
   background: var(--well);
   color: var(--ink);
@@ -76,15 +93,15 @@
 .climate-banners {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 4px;
 }
 
 .climate-banner {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 4px 8px;
   border-radius: var(--radius-row);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 11.5px;
+  line-height: 1.35;
   border: 1px solid var(--panel-border);
 }
 
@@ -100,68 +117,55 @@
   border-color: var(--bad);
 }
 
-.climate-card__main {
-  display: flex;
+.climate-card__temps {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.climate-reading {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.climate-reading__label {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-muted);
+  gap: 8px;
+  flex: none;
 }
 
 .climate-reading__value {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 
 .climate-reading__target {
-  font-size: 18px;
+  font-size: 13.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  min-width: 34px;
+  text-align: center;
+}
+
+.climate-reading__target--ro {
+  color: var(--ink-muted);
+  min-width: auto;
 }
 
 .climate-setpoint {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.climate-setpoint__value {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 64px;
+  gap: 4px;
 }
 
 .climate-step {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
+  min-width: 32px;
+  min-height: 30px;
+  padding: 0 7px;
   border-radius: var(--radius-row);
   border: 1px solid var(--key-rim);
   background: var(--key-top);
   color: var(--key-ink);
   font-family: var(--font-ui);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -179,23 +183,24 @@
 }
 
 .climate-modes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .climate-mode {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
+  flex: 1 1 auto;
+  min-height: 28px;
+  padding: 2px 8px;
   border-radius: var(--radius-row);
   border: 1px solid var(--key-rim);
   background: var(--key-top);
   color: var(--key-ink);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -213,4 +218,15 @@
 .climate-mode:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .climate-step {
+    min-width: 38px;
+    min-height: 36px;
+  }
+
+  .climate-mode {
+    min-height: 34px;
+  }
 }

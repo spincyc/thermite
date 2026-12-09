@@ -1004,7 +1004,7 @@
 
         this._state.zones.forEach((zone) => {
           if (req.building && zone.building !== req.building) return;
-          if (!req.building && preset.scope && preset.scope !== "estate" && zone.building !== preset.scope) return;
+          if (!req.building && preset.scope && preset.scope !== "estate" && preset.scope !== "all" && zone.building !== preset.scope) return;
           const entry = preset.targets && preset.targets[zone.id];
           if (!entry || entry.include === false) return;
 
@@ -1045,7 +1045,11 @@
             zone.cool_setpoint = cool;
             if (zone.floor_setpoint != null || floor != null) zone.floor_setpoint = floor;
             if (zone.modes.includes(mode)) zone.mode = mode;
-            zone.preset_target = { heat, cool, floor, mode };
+            if (entry.fan) {
+              zone.fan_mode = entry.fan;
+              zone.fan_active = String(entry.fan).toLowerCase() === "on";
+            }
+            zone.preset_target = { heat, cool, floor, mode, fan: entry.fan || undefined };
             zone.hold = null;
             zone.write_state = "confirmed";
             zone.received_at = new Date(this.now()).toISOString();
@@ -1195,6 +1199,83 @@
         this._recomputeDerived();
         this._broadcast("update");
         return deepClone(zone);
+      });
+    };
+
+    MockClimate.prototype.tekmarAuth = function () {
+      return this._answer(() => {
+        this._requireManage();
+        if (!this._tekmarAuth) {
+          this._tekmarAuth = {
+            helper_reachable: true,
+            configured: true,
+            email_masked: "de***@example.invalid",
+            has_token: true,
+            token_valid: true,
+            auth_circuit_open: false,
+            last_error: null,
+            buildings_commissioned: this._state.buildings.map((b) => b.id),
+            uncommissioned_buildings: [],
+            needs_auth: false,
+            needs_sync: false
+          };
+        }
+        return deepClone(this._tekmarAuth);
+      });
+    };
+
+    MockClimate.prototype.tekmarSignIn = function (payload) {
+      const safe = { email: payload && payload.email ? String(payload.email) : "", verify: payload ? payload.verify !== false : true };
+      this.sent.push(["tekmarSignIn", safe]);
+      return this._answer(() => {
+        this._requireManage();
+        const email = payload && typeof payload.email === "string" ? payload.email.trim() : "";
+        const pass = payload && typeof payload.password === "string" ? payload.password : "";
+        if (!email || !pass) throw problem("invalid_command", 400);
+        if (pass === "wrong") throw problem("tekmar_auth_failed", 422);
+        const parts = email.split("@");
+        const masked = parts.length === 2 ? parts[0].slice(0, 2) + "***@" + parts[1] : email.slice(0, 1) + "***";
+        this._tekmarAuth = {
+          helper_reachable: true,
+          configured: true,
+          email_masked: masked,
+          has_token: true,
+          token_valid: true,
+          auth_circuit_open: false,
+          last_error: null,
+          buildings_commissioned: this._state.buildings.map((b) => b.id),
+          uncommissioned_buildings: [],
+          needs_auth: false,
+          needs_sync: false,
+          verified: payload.verify !== false,
+          buildings_discovered: this._state.buildings.length
+        };
+        this._state.providers = { tekmar_cloud: deepClone(this._tekmarAuth) };
+        this._broadcast("update");
+        return deepClone(this._tekmarAuth);
+      });
+    };
+
+    MockClimate.prototype.tekmarSync = function (opts) {
+      this.sent.push(["tekmarSync", deepClone(opts || {})]);
+      return this._answer(() => {
+        this._requireManage();
+        const dry = Boolean(opts && opts.dry_run);
+        const buildings = this._state.buildings.map((b) => {
+          const zs = this._state.zones.filter((z) => z.building === b.id);
+          return {
+            building: b.id,
+            action: "unchanged",
+            uuid_source: "preserved",
+            writes_enabled: true,
+            writable_scenes: [],
+            zone_count: zs.length,
+            writable_zones: zs.map((z) => z.id),
+            warnings: [],
+            refreshed: !dry
+          };
+        });
+        return { ok: true, dry_run: dry, changed: [], buildings };
       });
     };
 

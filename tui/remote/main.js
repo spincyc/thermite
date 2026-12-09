@@ -122,9 +122,12 @@ function assemble(args, env) {
   const Source = options.EventSource || EventSource;
   const environ = options.environ || process.env;
   const guest = args.guest === true;
+  const tokenTarget = guest || args.mock || args.native ? null : (environ.THERMITE_REMOTE_TOKEN_FILE || Credentials.pathFor(args.url, environ));
   const access = args.mock ? shared.Access.create({ mock: true, base: "http://127.0.0.1" }) : options.access || shared.Access.create({ base: args.url, fetch: options.fetch || globalThis.fetch,
     guest, secure: guest ? args.secure || null : null,
     getToken: guest ? () => null : () => Credentials.read(environ.THERMITE_REMOTE_TOKEN_FILE, args.url)?.token || null, native: args.native === true,  // lint: allow — read private credential only after authoritative discovery
+    saveToken: tokenTarget ? (record) => Credentials.write(tokenTarget, record) : undefined,
+    clearToken: tokenTarget ? () => Credentials.remove(tokenTarget) : undefined,
     client: clientLabel(options.hostname || require("os").hostname()) });
   const request = access && !access.native ? access.fetch : options.fetch;
   const Events = access && !access.native ? access.eventSource(Source) : Source;

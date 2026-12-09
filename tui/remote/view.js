@@ -336,15 +336,17 @@ function paneHelp(ctx, frame) {
   }
   switch (ctx.ui.pane) {
     case "home": return ["Home", [["↑↓←→"], "choose"], [["Enter"], "open"], ...(ctx.access?.guestOnly ? [] : [[["h"], "rooms through the day"]]), [["PgUp/PgDn"], "scroll"]];
-    case "security": return ["Security", [["F1"], "Home"]];
+    case "security": return ["Security", [["↑↓"], "choose"], [["Enter"], "open"], [["F1"], "Home"]];
     case "system": return ["System", [["↑↓"], "choose"], [["Enter"], "open"], [["PgUp/PgDn"], "scroll"]];
     case "cameras": return ["Cameras", [["↑↓"], "camera"], [["Enter"], "open web"], [["F1"], "Home"]];
     case "topology": return ["Site", [["↑↓"], "room"], [["←→"], "preview"], [["Enter"], "web map"], [["s/S"], "sort/reverse"]];
-    case "climate": return ["Climate", [["\u2191\u2193"], "zone"], [["+\u2212"], "target"], [["0-9"], "bldg"], [["p"], "presets"], [["s"], "sched"], [["h"], "hold"], [["m"], "plant"], [["r"], "resume"]];
+    case "climate": return ["Climate", [["\u2191\u2193"], "zone"], [["+\u2212"], "target"], [["0-9"], "bldg"], [["p"], "presets"], [["s"], "sched"], [["h"], "hold"], [["m"], "plant"], [["S"], "save"], [["c"], "cloud"], [["r"], "resume"]];
     case "sheet:climate-presets": return ["Presets", [["\u2191\u2193"], "choose"], [["Enter"], "apply"], [["Esc"], "close"]];
     case "sheet:climate-schedule": return ["Schedule", [["\u2191\u2193"], "scroll"], [["Esc"], "close"]];
     case "sheet:climate-hold": return ["Hold", [["\u2191\u2193"], "choose"], [["Enter"], "set"], [["Esc"], "close"]];
     case "sheet:climate-plant": return ["Plant", [["\u2191\u2193"], "scroll"], [["Esc"], "close"]];
+    case "sheet:climate-auth": return ["Tekmar Cloud", [["\u2191\u2193"], "field"], [["Enter"], "action"], [["Esc"], "close"]];
+    case "sheet:climate-save-profile": return ["Save Profile", [["\u2191\u2193"], "field"], [["\u2190\u2192"], "choice"], [["Enter"], "save"], [["Esc"], "close"]];
     case "settings": case "users": case "account": return ["Account & settings", [["↑↓"], "choose"], [["Enter"], "open"], [["PgUp/PgDn"], "scroll"]];
     case "rooms": return ["Rooms", [["\u2191\u2193"], "room"], [["\u2190\u2192"], "source"], [["Enter"], "apply source"]];
     case "sheet:rooms": return ["Rooms", [["\u2191\u2193"], "select room"], [["Enter"], "remote"]];
@@ -426,7 +428,7 @@ function shortcutBar(frame, ctx, width, y) {
         : (ctx.ui.screen === "home" ? other.concat([[["h"], "Day"]]) : [[["F1"], "Home"]]).concat([[["t"], "Theme"]]));
   g.fill(0, y, width, 1, "footer");
   const essentials = ctx.ui.overlay
-    ? [[[ctx.ui.overlay.kind === "access-form" ? "Ctrl-C" : "q"], "Quit"]]
+    ? [[[["access-form", "climate-auth", "climate-save-profile"].includes(ctx.ui.overlay.kind) ? "Ctrl-C" : "q"], "Quit"]]
     : [[["?"], "Help"], [["q"], "Quit"]];
   const essentialWidth = essentials.reduce((sum, entry) => sum + length(entry[0][0]) + length(entry[1]) + 4, 0);
   const right = Math.max(1, width - essentialWidth);
@@ -1207,7 +1209,7 @@ function sheet(frame, ctx, width, height) {
   const w = Math.min(width - 2, overlay.kind === "day" ? 160 : overlay.kind === "music-library" ? 100
     : overlay.kind === "climate-plant" ? 92 : overlay.kind === "climate-schedule" ? 84
     : overlay.kind === "signal" || overlay.kind === "climate-presets" ? 76
-    : ["info", "help"].includes(overlay.kind) ? 66 : overlay.kind === "climate-hold" ? 54
+    : ["info", "help", "climate-auth", "climate-save-profile"].includes(overlay.kind) ? 66 : overlay.kind === "climate-hold" ? 54
     : ["lock-menu", "audio-choice", "audio-inputs"].includes(overlay.kind) ? 40
       : overlay.kind === "music-group" ? 60 : 50);
   const content = {
@@ -1237,7 +1239,9 @@ function sheet(frame, ctx, width, height) {
     "climate-presets": (inner, iw) => ClimateScreen.sheetContent("climate-presets", inner, iw, Object.assign({}, ctx, { kit: KIT })),
     "climate-schedule": (inner, iw) => ClimateScreen.sheetContent("climate-schedule", inner, iw, Object.assign({}, ctx, { kit: KIT })),
     "climate-hold": (inner, iw) => ClimateScreen.sheetContent("climate-hold", inner, iw, Object.assign({}, ctx, { kit: KIT })),
-    "climate-plant": (inner, iw) => ClimateScreen.sheetContent("climate-plant", inner, iw, Object.assign({}, ctx, { kit: KIT }))
+    "climate-plant": (inner, iw) => ClimateScreen.sheetContent("climate-plant", inner, iw, Object.assign({}, ctx, { kit: KIT })),
+    "climate-auth": (inner, iw) => ClimateScreen.sheetContent("climate-auth", inner, iw, Object.assign({}, ctx, { kit: KIT })),
+    "climate-save-profile": (inner, iw) => ClimateScreen.sheetContent("climate-save-profile", inner, iw, Object.assign({}, ctx, { kit: KIT }))
   }[overlay.kind];
   const probe = new Grid(w - 2, null, "base");
   content(probe, w - 2);

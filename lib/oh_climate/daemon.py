@@ -55,7 +55,7 @@ from oh_ports import CLIMATE_PORT, listener
 SECRETS = AREA / "var/secrets/climate"
 LISTEN = f"127.0.0.1:{CLIMATE_PORT}"
 DEVICE_ID = re.compile(r"[a-z][a-z0-9_]{0,63}")
-MAX_BODY = 4096
+MAX_BODY = 65536
 MAX_HEAD = 8192
 READ_TIMEOUT = 10.0
 IDLE_TIMEOUT = 30.0
@@ -979,11 +979,12 @@ class ClimateService:
 
     def _tekmar_poll_sync(self, contract: tekmar_api.TekmarBuildingContract) -> tekmar_api.TekmarBuildingSnapshot:
         client = self._tekmar_client(contract, writes_enabled=False)
+        token_before = self._tekmar_auth._access_val if self._tekmar_auth is not None else None
         try:
             return client.poll_building(contract)
         except tekmar_api.TekmarError as err:
             if err.code == "unauthorized" and self._tekmar_auth is not None and not self._tekmar_auth.auth_circuit_open:
-                self._tekmar_auth.refresh(force=True)
+                self._tekmar_auth.refresh(force=True, if_token=token_before)
                 return client.poll_building(contract)
             raise
 
@@ -1280,8 +1281,8 @@ class ClimateService:
             "provider": TEKMAR_PROVIDER,
             "commissioned": True,
             "name": snap.name if snap is not None else None,
-            "status": snap.status if snap is not None else None,
-            "online": snap.online if snap is not None else False,
+            "status": snap.status if snap is not None else ("initializing" if error == "initializing" else None),
+            "online": snap.online if snap is not None else (None if error == "initializing" else False),
             "revision": snap.revision if snap is not None else None,
             "level": snap.level if snap is not None else None,
             "units": snap.units if snap is not None else None,
@@ -1325,11 +1326,23 @@ class ClimateService:
 
     async def get_tekmar_overview(self) -> tuple[int, dict[str, Any]]:
         contracts = self._tekmar_buildings()
+        items = sorted(contracts.items())
+        if len(items) > 1 and self.background_poll:
+            results = await asyncio.gather(
+                *(
+                    self._ensure_tekmar_building_polled(contract, self._tekmar_state(b_id), force=False)
+                    for b_id, contract in items
+                )
+            )
+        else:
+            results = [
+                await self._ensure_tekmar_building_polled(contract, self._tekmar_state(b_id), force=False)
+                for b_id, contract in items
+            ]
         buildings_out: dict[str, Any] = {}
         all_ok = True
-        for b_id, contract in sorted(contracts.items()):
+        for (b_id, contract), (ok, err) in zip(items, results, strict=True):
             state = self._tekmar_state(b_id)
-            ok, err = await self._ensure_tekmar_building_polled(contract, state, force=False)
             if not ok:
                 all_ok = False
             buildings_out[b_id] = self.tekmar_building_payload(contract, state, ok=ok, error=err)
@@ -1391,8 +1404,8 @@ class ClimateService:
             if not contract.writes_enabled:
                 self._inc_write_outcome(building_id, "_scene", "refused")
                 return 409, self.tekmar_building_payload(contract, state, ok=False, error="writes_disabled")
-            if contract.writable_scenes and scene not in contract.writable_scenes:
-                self._inc_write_outcome(building_id, "_scene", "refused")
+            if not contract.writable_scenes or scene not in contract.writable_scenes:
+                self._inc_write_outcome(contract.building_id, "_scene", "refused")
                 return 409, self.tekmar_building_payload(contract, state, ok=False, error="scene_not_writable")
             if (
                 state.snapshot is not None
@@ -1616,6 +1629,334 @@ class ClimateService:
             return 200, self.tekmar_zone_payload(
                 device_id, contract, z_contract, state, ok=True, error=None, indeterminate=False
             )
+
+    # ---- Tekmar provider auth & house sync (loopback only) ----
+
+    def get_tekmar_auth(self) -> tuple[int, dict[str, Any]]:
+        if self._tekmar_auth is not None:
+            info = self._tekmar_auth.status_summary()
+        else:
+            info = {
+                "configured": True,
+                "email_masked": None,
+                "has_credentials": False,
+                "has_token": True,
+                "token_valid": True,
+                "expires_at": None,
+                "auth_circuit_open": False,
+                "consecutive_failures": 0,
+            }
+        contracts = self._tekmar_buildings()
+        last_error: str | None = None
+        for b_id in sorted(contracts):
+            st = self._tekmar_states.get(b_id)
+            if st is not None and st.error and st.error != "initializing":
+                last_error = st.error
+                break
+        return 200, {
+            "ok": True,
+            "provider": TEKMAR_PROVIDER,
+            **info,
+            "last_error": last_error,
+            "buildings_commissioned": sorted(contracts),
+        }
+
+    def _verify_and_stage_tekmar_auth_sync(
+        self,
+        email: str | None,
+        password: str | None,
+        access_value: str | None,
+        *,
+        verify: bool,
+    ) -> dict[str, Any]:
+        if not verify:
+            write_tekmar_auth(self.secrets, email=email, password=password, access_value=access_value)
+            return {"verified": False, "buildings_discovered": None}
+        tmp_dir = Path(tempfile.mkdtemp(prefix="thermite-tekmar-verify-"))
+        try:
+            os.chmod(tmp_dir, 0o700)
+            tmp_auth_path = write_tekmar_auth(tmp_dir, email=email, password=password, access_value=access_value)
+            test_session = tekmar_api.TekmarAuthSession(
+                tmp_auth_path,
+                transport=self.tekmar_transport,
+                now=self.now,
+            )
+            client = tekmar_api.TekmarClient(
+                self.tekmar_transport,
+                test_session,
+                writes_enabled=False,
+                now=self.now,
+            )
+            acct = client.account()
+            raw_buildings = client.buildings()
+            # Copy the verified auth file (including fresh Bearer token & cookies) atomically.
+            verified_payload = json.loads(tmp_auth_path.read_text(encoding="utf-8"))
+            if not isinstance(verified_payload, dict):
+                raise tekmar_api.TekmarError("authorization_failed")
+            _write_private_json(tekmar_auth_path(self.secrets), verified_payload)
+            return {"verified": True, "units": acct.units, "buildings_discovered": len(raw_buildings)}
+        finally:
+            for root_p, dirs_p, files_p in os.walk(tmp_dir, topdown=False):
+                for fn in files_p:
+                    with contextlib.suppress(OSError):
+                        os.unlink(Path(root_p) / fn)
+                for dn in dirs_p:
+                    with contextlib.suppress(OSError):
+                        os.rmdir(Path(root_p) / dn)
+            with contextlib.suppress(OSError):
+                os.rmdir(tmp_dir)
+
+    async def set_tekmar_auth(self, data: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        unknown = set(data) - {"email", "password", "access_token", "verify"}
+        if unknown:
+            raise HttpError(400, f"Unknown field(s): {', '.join(sorted(unknown))}.")
+        raw_email = data.get("email")
+        raw_pass = data.get("password")
+        raw_tok = data.get("access_token")
+        verify = data.get("verify", True)
+        if not isinstance(verify, bool):
+            raise HttpError(400, "verify must be a boolean.")
+        email = raw_email.strip() if isinstance(raw_email, str) and raw_email.strip() else None
+        password = raw_pass if isinstance(raw_pass, str) and raw_pass else None
+        access_val = raw_tok.strip() if isinstance(raw_tok, str) and raw_tok.strip() else None
+        if email is not None and len(email) > 320:
+            raise HttpError(400, "email is too long.")
+        if password is not None and len(password) > 1024:
+            raise HttpError(400, "password is too long.")
+        if access_val is not None and len(access_val) > 4096:
+            raise HttpError(400, "access_token is too long.")
+        if (email is None) != (password is None) and access_val is None:
+            raise HttpError(400, "both email and password are required.")
+        if email is None and password is None and access_val is None:
+            raise HttpError(400, "provide email and password (or access_token).")
+
+        try:
+            ver_info = await asyncio.to_thread(
+                self._verify_and_stage_tekmar_auth_sync,
+                email,
+                password,
+                access_val,
+                verify=verify,
+            )
+        except tekmar_api.TekmarError as err:
+            self.log(f"tekmar auth update rejected ({err.code})")
+            status = 401 if err.code in ("authorization_failed", "unauthorized", "auth_circuit_open") else 502
+            return status, {"ok": False, "error": err.code}
+        except ValueError as err:
+            raise HttpError(400, str(err)) from None
+
+        if self._tekmar_auth is not None:
+            self._tekmar_auth.reload_now()
+        self.log("tekmar auth credentials updated")
+
+        contracts = self._tekmar_buildings()
+        if contracts:
+            async def _refresh_one(b_id: str, contract: tekmar_api.TekmarBuildingContract) -> None:
+                st = self._tekmar_state(b_id)
+                async with st.lock:
+                    st.error = None
+                    await self._poll_tekmar_locked(contract, st)
+
+            await asyncio.gather(
+                *(_refresh_one(b_id, contract) for b_id, contract in sorted(contracts.items())),
+                return_exceptions=True,
+            )
+
+        _, summary = self.get_tekmar_auth()
+        summary["verified"] = bool(ver_info.get("verified"))
+        if ver_info.get("buildings_discovered") is not None:
+            summary["buildings_discovered"] = ver_info["buildings_discovered"]
+        return 200, summary
+
+    def _discover_tekmar_cloud_sync(self) -> list[dict[str, Any]]:
+        client = tekmar_api.TekmarClient(
+            self.tekmar_transport,
+            self._tekmar_token_provider,
+            writes_enabled=False,
+            now=self.now,
+            on_request=lambda outcome: self._inc_cloud_request(TEKMAR_PROVIDER, outcome),
+        )
+        acct = client.account()
+        raw_buildings = client.buildings()
+        out: list[dict[str, Any]] = []
+        for idx, row in enumerate(raw_buildings, start=1):
+            uid = row.get("uuid")
+            if not isinstance(uid, str) or not uid.strip():
+                continue
+            uid = uid.strip()
+            slug = re.sub(r"[^a-z0-9]+", "_", str(row.get("name") or "").strip().lower()).strip("_") or f"building_{idx}"
+            if not slug[0].isalpha():
+                slug = f"building_{idx}"
+            temp_contract = tekmar_api.TekmarBuildingContract(
+                building_id=slug[:48],
+                building_uuid=uid,
+                writes_enabled=False,
+                zones=(),
+            )
+            snap = client.poll_building(temp_contract, account_units=acct.units, building_summary=row)
+            out.append({
+                "suggested_id": slug[:48],
+                "name": snap.name,
+                "uuid": uid,
+                "uuid_suffix": uid[-4:] if len(uid) >= 4 else uid,
+                "zones": [{"addr": z.addr, "name": z.name} for z in snap.zones],
+            })
+        return out
+
+    async def sync_tekmar_buildings(self, data: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        unknown = set(data) - {"buildings", "discover", "dry_run"}
+        if unknown:
+            raise HttpError(400, f"Unknown field(s): {', '.join(sorted(unknown))}.")
+        raw_buildings = data.get("buildings")
+        if not isinstance(raw_buildings, list):
+            raise HttpError(400, "buildings must be a list.")
+        discover = bool(data.get("discover", False))
+        dry_run = bool(data.get("dry_run", False))
+
+        existing = self._tekmar_buildings()
+        parsed_specs: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for entry in raw_buildings:
+            if not isinstance(entry, Mapping):
+                raise HttpError(400, "each building entry must be an object.")
+            b_id = entry.get("building_id")
+            if not isinstance(b_id, str) or not DEVICE_ID.fullmatch(b_id):
+                raise HttpError(400, f"invalid building_id: {b_id!r}")
+            if b_id in seen_ids:
+                raise HttpError(400, f"duplicate building_id: {b_id!r}")
+            seen_ids.add(b_id)
+            raw_zones = entry.get("zones")
+            if not isinstance(raw_zones, list):
+                raise HttpError(400, f"zones for {b_id!r} must be a list.")
+            try:
+                zones = tuple(tekmar_api.TekmarZoneContract.from_dict(z) for z in raw_zones)
+            except (ValueError, TypeError) as err:
+                raise HttpError(400, f"invalid zone contract in {b_id!r}: {err}") from None
+            raw_scenes = entry.get("writable_scenes")
+            if raw_scenes is None:
+                raw_scenes = []
+            if not isinstance(raw_scenes, list) or not all(isinstance(s, str) and s.strip() for s in raw_scenes):
+                raise HttpError(400, f"writable_scenes for {b_id!r} must be a list of strings.")
+            uid_override = entry.get("building_uuid")
+            if uid_override is not None and (not isinstance(uid_override, str) or not uid_override.strip()):
+                raise HttpError(400, f"invalid building_uuid for {b_id!r}.")
+            parsed_specs.append({
+                "building_id": b_id,
+                "gateway_name": str(entry["gateway_name"]) if isinstance(entry.get("gateway_name"), str) else None,
+                "writes_enabled": bool(entry.get("writes_enabled", False)),
+                "writable_scenes": tuple(s.strip() for s in raw_scenes),
+                "zones": zones,
+                "building_uuid": uid_override.strip() if isinstance(uid_override, str) else None,
+            })
+
+        need_discover = discover or any(
+            spec["building_uuid"] is None and spec["building_id"] not in existing
+            for spec in parsed_specs
+        )
+        cloud_buildings: list[dict[str, Any]] = []
+        if need_discover:
+            if self._tekmar_auth is not None and not self._tekmar_auth.status_summary().get("configured"):
+                return 409, {"ok": False, "error": "tekmar_auth_required"}
+            try:
+                cloud_buildings = await asyncio.to_thread(self._discover_tekmar_cloud_sync)
+            except tekmar_api.TekmarError as err:
+                status = 401 if err.code in ("authorization_failed", "unauthorized", "auth_circuit_open") else 502
+                return status, {"ok": False, "error": err.code}
+
+        taken_uuids: set[str] = {
+            spec["building_uuid"] for spec in parsed_specs if spec["building_uuid"]
+        }
+        for b_id, contract in existing.items():
+            if b_id not in seen_ids:
+                taken_uuids.add(contract.building_uuid)
+
+        planned: list[dict[str, Any]] = []
+        to_write: list[tekmar_api.TekmarBuildingContract] = []
+        for spec in parsed_specs:
+            b_id = spec["building_id"]
+            ex = existing.get(b_id)
+            warnings: list[str] = []
+            matched_cloud: str | None = None
+            if spec["building_uuid"] is not None:
+                chosen_uuid = spec["building_uuid"]
+                uuid_source = "override"
+            elif ex is not None and not discover:
+                chosen_uuid = ex.building_uuid
+                uuid_source = "preserved"
+            else:
+                try:
+                    matched_cb, missing_addrs = tekmar_api.match_cloud_building(
+                        b_id,
+                        [z.addr for z in spec["zones"]],
+                        spec["gateway_name"],
+                        cloud_buildings,
+                        taken_uuids,
+                    )
+                except ValueError as err:
+                    raise HttpError(409, str(err)) from None
+                matched_cloud = str(matched_cb.get("name") or matched_cb.get("suggested_id") or "")
+                if missing_addrs:
+                    warnings.append(f"addresses not seen on cloud: {', '.join(missing_addrs)}")
+                chosen_uuid = str(matched_cb["uuid"])
+                taken_uuids.add(chosen_uuid)
+                uuid_source = "discovered"
+
+            try:
+                desired = tekmar_api.TekmarBuildingContract(
+                    building_id=b_id,
+                    building_uuid=chosen_uuid,
+                    writes_enabled=spec["writes_enabled"],
+                    writable_scenes=spec["writable_scenes"],
+                    zones=spec["zones"],
+                )
+            except ValueError as err:
+                raise HttpError(400, str(err)) from None
+
+            if ex is None:
+                action = "create"
+            elif ex.to_dict() != desired.to_dict():
+                action = "update"
+            else:
+                action = "unchanged"
+            if action != "unchanged":
+                to_write.append(desired)
+            planned.append({
+                "building": b_id,
+                "action": action,
+                "uuid_source": uuid_source,
+                "matched_cloud": matched_cloud,
+                "writes_enabled": desired.writes_enabled,
+                "writable_scenes": list(desired.writable_scenes),
+                "zone_count": len(desired.zones),
+                "writable_zones": [z.device_id for z in desired.zones if z.writes_enabled],
+                "warnings": warnings,
+                "refreshed": False,
+            })
+
+        changed = [item["building"] for item in planned if item["action"] != "unchanged"]
+        if not dry_run and to_write:
+            for contract in to_write:
+                write_tekmar_building(self.secrets, contract)
+            self.log(f"tekmar sync updated buildings: {', '.join(changed)}")
+
+            async def _refresh_synced(item: dict[str, Any], contract: tekmar_api.TekmarBuildingContract) -> None:
+                st = self._tekmar_state(contract.building_id)
+                async with st.lock:
+                    ok_poll, _ = await self._poll_tekmar_locked(contract, st)
+                    item["refreshed"] = ok_poll
+
+            by_bid = {c.building_id: c for c in to_write}
+            await asyncio.gather(
+                *(_refresh_synced(item, by_bid[item["building"]]) for item in planned if item["building"] in by_bid),
+                return_exceptions=True,
+            )
+
+        return 200, {
+            "ok": True,
+            "dry_run": dry_run,
+            "changed": changed,
+            "buildings": planned,
+        }
 
     # ---- Prometheus /metrics ----
 
@@ -1967,6 +2308,9 @@ class ClimateService:
 
         # Tekmar routes:
         #   GET  /tekmar/overview
+        #   GET  /tekmar/auth
+        #   POST /tekmar/auth
+        #   POST /tekmar/sync
         #   GET  /tekmar/buildings/<b_id>
         #   POST /tekmar/buildings/<b_id>/refresh
         #   POST /tekmar/buildings/<b_id>/scene
@@ -1978,6 +2322,16 @@ class ClimateService:
                 if method != "GET":
                     raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
                 return await self.get_tekmar_overview()
+            if sub == "auth" and len(segments) == 3:
+                if method == "GET":
+                    return self.get_tekmar_auth()
+                if method == "POST":
+                    return await self.set_tekmar_auth(parse_body(body))
+                raise HttpError(405, f"{method} is not allowed here; use GET or POST.", allow="GET, POST")
+            if sub == "sync" and len(segments) == 3:
+                if method != "POST":
+                    raise HttpError(405, f"{method} is not allowed here; use POST.", allow="POST")
+                return await self.sync_tekmar_buildings(parse_body(body))
             if sub == "buildings" and len(segments) in (4, 5):
                 b_id = urllib.parse.unquote(segments[3])
                 if not DEVICE_ID.fullmatch(b_id):
@@ -2010,7 +2364,11 @@ class ClimateService:
                 return await self.command_tekmar_device(ident, parse_body(body))
             raise HttpError(404, f"No such path: {split.path[:100]}")
 
-        # Existing /devices/<id>[/mode|/refresh] routes (NuHeat + transparent Tekmar zone GET/refresh).
+        # Existing /devices and /devices/<id>[/mode|/refresh] routes (NuHeat + transparent Tekmar zone GET/refresh).
+        if split.path == "/devices":
+            if method != "GET":
+                raise HttpError(405, f"{method} is not allowed here; use GET.", allow="GET")
+            return 200, {"ok": True, "devices": sorted(self._contracts())}
         if len(segments) not in (3, 4) or segments[:2] != ["", "devices"]:
             raise HttpError(404, f"No such path: {split.path[:100]}")
         ident = urllib.parse.unquote(segments[2])

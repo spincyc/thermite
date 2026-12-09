@@ -810,6 +810,50 @@
   border-color: var(--th-accent);
 }
 
+.climate-mode-btn.is-active:disabled {
+  opacity: 0.88;
+}
+
+.climate-btn.is-attention {
+  border-color: var(--th-busy);
+  color: var(--th-busy);
+}
+
+.climate-notice--provider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--th-busy) 45%, var(--th-line));
+  background: color-mix(in srgb, var(--th-busy) 10%, var(--cl-card));
+}
+
+.climate-notice--provider[hidden] {
+  display: none;
+}
+
+.climate-provider-status {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--cl-well);
+  border: 1px solid var(--th-line);
+}
+
+.climate-provider-status__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.climate-provider-sync-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+  color: var(--th-muted);
+}
+
 .climate-policy-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

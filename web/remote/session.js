@@ -874,11 +874,11 @@
         });
     }
 
-    function setClimateSetpoint(deviceId, rawSetpoint) {
+    function setClimateSetpoint(deviceId, rawSetpoint, kind) {
       if (!backend.climateSetpoint) return Promise.resolve(null);
       const before = climateOf(deviceId);
       const label = (before && before.label) || deviceId;
-      return backend.climateSetpoint(deviceId, rawSetpoint)
+      return backend.climateSetpoint(deviceId, rawSetpoint, kind)
         .then((result) => {
           toast(label, "Target updated", "", result && result.sent === false ? result.tag || "Mock" : "");
           return result;
@@ -891,14 +891,19 @@
     function stepClimateSetpoint(deviceId, deltaSteps) {
       const info = climateOf(deviceId);
       if (!info) return Promise.resolve(null);
-      const currentRaw = Number(info.setpoint);
+      if (info.control === false) {
+        toast(info.label, "Thermostat is read-only", "muted");
+        return Promise.resolve(null);
+      }
+      const isCool = String(info.mode || "").toLowerCase() === "cool" && Number.isFinite(Number(info.coolSetpoint));
+      const currentRaw = Number(isCool ? info.coolSetpoint : info.setpoint);
       if (!Number.isFinite(currentRaw)) {
         toast(info.label, "Current setpoint is unknown", "muted");
         return Promise.resolve(null);
       }
       const step = Number.isInteger(info.step) && info.step > 0 ? info.step : 100;
       const nextRaw = Math.round(currentRaw) + Math.trunc(deltaSteps) * step;
-      return setClimateSetpoint(deviceId, nextRaw);
+      return setClimateSetpoint(deviceId, nextRaw, isCool ? "cool" : "heat");
     }
 
     // ---- volume --------------------------------------------------------------

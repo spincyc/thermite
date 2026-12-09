@@ -54,6 +54,7 @@ COMPONENTS: dict[str, str | None] = {
     "worker": oh_units.ACCESS_WORKER,
     "callbacks": oh_units.ACCESS_CALLBACKS,
     "atv": oh_units.ATV,
+    "climate": oh_units.CLIMATE,
     "music": oh_units.MUSIC,
     "prometheus": oh_units.PROMETHEUS,
     "grafana": oh_units.GRAFANA,

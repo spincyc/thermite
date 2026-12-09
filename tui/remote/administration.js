@@ -48,17 +48,26 @@ function create(client, house, changed) {
       const mode = client.security();
       line(mode ? (mode.bootstrap_required ? "No accounts yet" : "Accounts exist") : "Access settings unavailable", "strong");
       if (mode) line("Guests " + (mode.guest_cameras ? "see" : "do not see") + " the cameras; they " + (mode.guest_text ? "see" : "do not see") + " titles, artists and apps.");
-      line("Accounts and what guests see are set in your browser:"); line(client.origin + "/security/", "link"); y++;
+      y++;
       if (mode?.bootstrap_required) {
         line("Complete the HTTPS gateway setup and restrict direct runtime access before relying on accounts or room locks.");
         line("For first setup, generate a short-lived code on the thermite host:");
         line("thermite access setup --descriptor /path/to/access/config.json");
-        line("Run the staged release as the thermite service account, using its access configuration.");
-        line("Enter that code and create an administrator on the Security page.");
-      } else line("Changing what guests see needs an administrator: sign in as one in the browser first.");
+        y++;
+        if (!client.guestOnly) item("Create first administrator", "setup");
+      } else if (canEdit()) {
+        item((mode?.guest_cameras ? "[x]" : "[ ]") + " Guests see cameras", "toggle-guest-cameras");
+        item((mode?.guest_text ? "[x]" : "[ ]") + " Guests see titles, artists and apps", "toggle-guest-text");
+        y++;
+        item("Users · F8", "users");
+      } else if (!client.guestOnly) {
+        line("Changing what guests see needs an administrator.");
+        item("Sign in as administrator", "login");
+      } else {
+        line("Changing what guests see needs an administrator on the HTTPS gateway.");
+      }
       y++;
-      line("To elevate terminal access, quit and run thermite access login --url " + client.origin + " --user ADMIN, then reopen the remote.");
-      line("An administrator can make an account an administrator in Users (F8); that user must sign in again.");
+      line("Browser Security page: " + client.origin + "/security/", "link");
       return y;
     }
     if (!client.security()) { line("Access settings unavailable. Reopen the remote after the access service is ready."); return y; }
@@ -73,24 +82,23 @@ function create(client, house, changed) {
         const secure = client.secureSite?.();
         if (secure) {
           line("To sign in, lock rooms or manage the site, use the HTTPS gateway:");
-          line("thermite access login --url " + secure + " --user ADMIN");
           line("thermite tui --url " + secure);
         }
         return y;
       }
       const user = client.current(); line(user?.is_guest ? "Guest · no sign-in required" : user ? "Signed in as " + user.username : "Not signed in", "strong");
-      if (user?.is_guest) {
-        line("Use the remotes in unlocked rooms. Locked rooms remain visible.");
-        line("To lock rooms or manage the site, sign in as an administrator:");
-        line("thermite access login --url " + client.origin + " --user ADMIN");
-        line("Then reopen the remote."); return y;
+      if (user?.is_guest || !user) {
+        line("Use the remotes in unlocked rooms. Climate is read-only for guests.");
+        line("Sign in here to control climate, view cameras, lock rooms or manage the site:");
+        y++;
+        item("Sign in", "login");
+        return y;
       }
-      if (!user) { line("Run thermite access login for this address, then reopen the remote."); return y; }
-      line(user.can_edit ? "Administrator" : "Account · unlocked rooms and camera media");
-      line("To switch or elevate access, quit and run thermite access login --url " + client.origin + " --user ADMIN, then reopen the remote.");
+      line(user.can_edit ? "Administrator" : "Account · unlocked rooms, climate control and camera media");
       if (!user.can_edit) line("An administrator can make your account an administrator in Users; then sign in again.");
       y++;
       item("Room settings · F7", "settings"); if (canEdit()) item("Users · F8", "users");
+      item("Switch account", "login");
       item("Sign out this terminal", "logout"); return y;
     }
     if (state.kind === "settings") {
@@ -123,7 +131,12 @@ function create(client, house, changed) {
   function fields() {
     const form = state.form; if (!form) return [];
     const data = form.data, rows = [];
-    if (form.kind === "user") {
+    if (form.kind === "login") {
+      rows.push(field("username", "Username", data, "username"), field("password", "Password", data, "password", "password"));
+    } else if (form.kind === "setup") {
+      rows.push(field("setup_code", "Setup code", data, "setup_code"), field("username", "First admin username", data, "username"),
+        field("password", "Password (12+ chars)", data, "password", "password"), field("confirm", "Confirm password", data, "confirm", "password"));
+    } else if (form.kind === "user") {
       rows.push(field("username", "Username", data, "username"), field("password", form.id ? "New password (blank keeps it)" : "Password", data, "password", "password"),
         field("admin", "Administrator", data, "admin", "boolean"), field("active", "Active", data, "active", "boolean"));
     } else {
@@ -156,39 +169,81 @@ function create(client, house, changed) {
     if (state.error) line(state.error, "alert");
     const action = (label, id) => { const key = "access:" + id; g.put(1, y++, label, ctx.ui.focusVisible && ctx.ui.focus === key ? "row.focus" : "link", { kind: "access-action", action: id, key, focus: true, label }); };
     if (form.kind === "policy") { action("+ Add daily off", "add-off"); action("+ Add lock window", "add-lock"); }
-    action(state.loading ? "Saving…" : "Save", "save"); action("Cancel", "cancel"); return y;
+    const submitLabel = form.kind === "login" ? (state.loading ? "Signing in…" : "Sign in")
+      : form.kind === "setup" ? (state.loading ? "Creating…" : "Create administrator")
+      : (state.loading ? "Saving…" : "Save");
+    action(submitLabel, "save"); action("Cancel", "cancel"); return y;
   }
   function edit(kind, existing) {
-    if (!canEdit()) return;
+    if (!["login", "setup"].includes(kind) && !canEdit()) return;
     if (kind === "policy" && (!state.room || !state.policy)) return;
     state.error = "";
-    const data = kind === "user" ? { username: "", admin: false, active: true, ...existing, password: "" }
+    const data = kind === "login" ? { username: "", password: "" }
+      : kind === "setup" ? { setup_code: "", username: "", password: "", confirm: "" }
+      : kind === "user" ? { username: "", admin: false, active: true, ...existing, password: "" }
       : { version: 1, enabled: false, daily_off: [], locks: [], ...state.policy?.config };
     state.form = { kind, id: existing?.id, data: JSON.parse(JSON.stringify(data)) }; changed();
   }
   async function save() {
-    if (!state.form || state.loading || !canEdit()) return;
+    if (!state.form || state.loading) return;
     const form = state.form, value = JSON.parse(JSON.stringify(form.data)), turn = generation;
+    if (!["login", "setup"].includes(form.kind) && !canEdit()) return;
     if (form.kind === "policy" && (!state.room || !state.policy)) return;
     delete value.id;
-    if (form.kind === "user") { if (!value.password) delete value.password; form.data.password = ""; }
-    state.loading = true; changed();
+    if (form.kind === "login") {
+      form.data.password = "";
+      if (!String(value.username || "").trim() || !value.password) { state.error = "Enter username and password."; changed(); return; }
+    } else if (form.kind === "setup") {
+      form.data.password = ""; form.data.confirm = "";
+      if (!String(value.setup_code || "").trim() || !String(value.username || "").trim()) { state.error = "Enter setup code and username."; changed(); return; }
+      if (!value.password || value.password.length < 12 || value.password !== value.confirm) { state.error = "Passwords must match and contain at least 12 characters."; changed(); return; }
+    } else if (form.kind === "user") { if (!value.password) delete value.password; form.data.password = ""; }
+    state.loading = true; state.error = ""; changed();
     try {
-      if (form.kind === "policy") await client.savePolicy(state.room, state.policy.revision, value);
-      else await client.json("/api/v1/users" + (form.id ? "/" + form.id : ""), form.id ? "PATCH" : "POST", value);
-      if (turn !== generation) return;
-      state.form = null; await open(state.kind, state.room);
+      if (form.kind === "login") {
+        await client.tokenLogin(value.username, value.password);
+        if (turn !== generation) return;
+        state.form = null; await open(state.kind, state.room);
+      } else if (form.kind === "setup") {
+        await client.setSecurity({ action: "enable", setup_code: value.setup_code.trim(), username: value.username.trim(), password: value.password });
+        await client.tokenLogin(value.username.trim(), value.password);
+        if (turn !== generation) return;
+        state.form = null; await open(state.kind, state.room);
+      } else if (form.kind === "policy") {
+        await client.savePolicy(state.room, state.policy.revision, value);
+        if (turn !== generation) return;
+        state.form = null; await open(state.kind, state.room);
+      } else {
+        await client.json("/api/v1/users" + (form.id ? "/" + form.id : ""), form.id ? "PATCH" : "POST", value);
+        if (turn !== generation) return;
+        state.form = null; await open(state.kind, state.room);
+      }
     } catch (error) { if (turn === generation) state.error = error.message; }
     finally { if (turn === generation) { state.loading = false; changed(); } }
   }
+  async function toggleGuest(which) {
+    if (!canEdit() || state.loading) return;
+    const mode = client.security(); if (!mode) return;
+    state.loading = true; state.error = ""; changed();
+    try {
+      if (which === "cameras") await client.setGuestCameras(!mode.guest_cameras);
+      else await client.setGuestText(!mode.guest_text);
+    } catch (error) { state.error = error.message; }
+    finally { state.loading = false; changed(); }
+  }
   function activate(hit) {
     if (hit.kind === "access-field") {
-      const entry = fields().find((entry) => entry.key === hit.field); if (!entry || !canEdit()) return;
+      const entry = fields().find((entry) => entry.key === hit.field);
+      if (!entry || (!["login", "setup"].includes(state.form?.kind) && !canEdit())) return;
       if (entry.type === "boolean") entry.set(!entry.get());
       else if (entry.type === "choice") entry.set(entry.options[(entry.options.findIndex((choice) => choice[0] === entry.get()) + 1) % entry.options.length][0]);
       else if (entry.type === "remove") entry.set(); changed(); return;
     }
     switch (hit.action) {
+      case "login": return edit("login");
+      case "setup": return edit("setup");
+      case "toggle-guest-cameras": return toggleGuest("cameras");
+      case "toggle-guest-text": return toggleGuest("text");
       case "room": return open("settings", hit.id);
       case "settings": return open("settings", state.room);
       case "users": return open("users");
@@ -196,7 +251,7 @@ function create(client, house, changed) {
       case "new-user": return edit("user");
       case "edit-policy": return edit("policy");
       case "save": return save();
-      case "cancel": state.form = null; changed(); break;
+      case "cancel": if (state.form?.data) { state.form.data.password = ""; state.form.data.confirm = ""; } state.form = null; changed(); break;
       case "add-off": state.form.data.daily_off.push({ id: ruleId("daily"), time: "22:00", days: [0, 1, 2, 3, 4, 5, 6] }); changed(); break;
       case "add-lock": state.form.data.locks.push({ id: ruleId("lock"), start: "23:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6], desired: "off", unlock: "leave" }); changed(); break;
       case "logout": client.logout().catch(() => {}).finally(changed); break;
@@ -216,6 +271,6 @@ function create(client, house, changed) {
     }
     return false;
   }
-  return { native: !client || client.native, guestOnly: Boolean(client?.guestOnly), secureSite: () => client?.secureSite?.() || null, accountsExist: () => Boolean(client?.accountsExist()), has: (permission) => Boolean(client?.has(permission)), state, open, content, formContent, activate, key, cancel: () => { generation++; state.loading = false; if (state.form?.data) state.form.data.password = ""; state.form = null; }, canEdit };
+  return { native: !client || client.native, guestOnly: Boolean(client?.guestOnly), secureSite: () => client?.secureSite?.() || null, accountsExist: () => Boolean(client?.accountsExist()), has: (permission) => Boolean(client?.has(permission)), state, open, content, formContent, activate, key, cancel: () => { generation++; state.loading = false; if (state.form?.data) { state.form.data.password = ""; state.form.data.confirm = ""; } state.form = null; }, canEdit };
 }
 module.exports = { create };

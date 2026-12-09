@@ -985,6 +985,276 @@ class TekmarCliCommands(unittest.TestCase):
             self.assertEqual(z["fan_mode"], "On")
             self.assertEqual(z["last_write_state"], "confirmed")
 
+    def test_empty_writable_scenes_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            contract = tekmar_api.TekmarBuildingContract(
+                building_id="main_house",
+                building_uuid="00000000-0000-4000-8000-000000000101",
+                writes_enabled=True,
+                writable_scenes=(),
+                zones=(
+                    tekmar_api.TekmarZoneContract(
+                        device_id="great_room_stat",
+                        addr="1",
+                        writes_enabled=True,
+                        hard_min=50.0,
+                        hard_max=78.0,
+                        writable_modes=("Off", "Heat", "Cool", "Auto"),
+                    ),
+                ),
+            )
+            with oh_climate_sim.TekmarServer(secrets=secrets, contracts={"main_house": contract}) as server:
+                code, body = _http_json(
+                    f"{server.url}/tekmar/buildings/main_house/scene",
+                    method="POST",
+                    payload={"scene": "Away"},
+                )
+                self.assertEqual(code, 409)
+                self.assertEqual(body["error"], "scene_not_writable")
+
+    def test_silent_refresh_error_falls_back_to_self_asserted(self):
+        cred = "-".join(("fallback", "cred", "test"))
+        cloud = oh_climate_sim.FakeTekmarCloud(valid_email="demo@example.invalid", valid_credential=cred)
+        calls: list[str] = []
+
+        def flaky_transport(method: str, url_or_path: str, headers: dict[str, str], body: bytes | None):
+            calls.append(f"{method} {url_or_path}")
+            if url_or_path == "/refresh":
+                raise tekmar_api.TekmarError("cloud_unreachable")
+            return cloud(method, url_or_path, headers, body)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            auth_path = daemon.write_tekmar_auth(secrets, email="demo@example.invalid", password=cred)
+            auth = tekmar_api.TekmarAuthSession(auth_path, transport=flaky_transport)
+            tok = auth.refresh(force=True)
+            self.assertTrue(bool(tok))
+            self.assertFalse(auth.auth_circuit_open)
+            self.assertEqual(auth.consecutive_failures, 0)
+            self.assertIn("GET /refresh", calls)
+
+    def test_status_uses_http_devices_without_local_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            with oh_climate_sim.TekmarServer(secrets=secrets) as server:
+                code, dlist = _http_json(f"{server.url}/devices")
+                self.assertEqual(code, 200)
+                self.assertEqual(dlist, {"ok": True, "devices": []})
+
+                # Status succeeds even when pointing to no local secrets dir.
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    rc = climate_cli.main(["status", "--url", server.url, "--json"])
+                self.assertEqual(rc, 0)
+                parsed = json.loads(out.getvalue())
+                self.assertTrue(parsed["ok"])
+                self.assertIn("main_house", parsed["tekmar"]["buildings"])
+
+    def test_daemon_tekmar_auth_and_sync_endpoints(self):
+        cred = "-".join(("web", "auth", "cred", "321"))
+        with tempfile.TemporaryDirectory() as tmp:
+            secrets = Path(tmp) / "secrets"
+            with oh_climate_sim.TekmarServer(
+                secrets=secrets,
+                contracts={},
+                email="admin@example.invalid",
+                credential=cred,
+                write_auth_file=False,
+            ) as server:
+                base = server.url
+                # Initially unconfigured.
+                code0, st0 = _http_json(f"{base}/tekmar/auth")
+                self.assertEqual(code0, 200)
+                self.assertFalse(st0["configured"])
+
+                # Wrong password fails with 401 and does not persist credentials.
+                bad_cred = "-".join(("wrong", "cred"))
+                code_bad, bad = _http_json(
+                    f"{base}/tekmar/auth",
+                    method="POST",
+                    payload={"email": "admin@example.invalid", "password": bad_cred, "verify": True},
+                )
+                self.assertEqual(code_bad, 401)
+                self.assertFalse(bad["ok"])
+                self.assertFalse(daemon.tekmar_auth_path(secrets).exists())
+
+                # Valid credentials verify live, store 0600 file, mask email, and never leak secret.
+                code_ok, ok_body = _http_json(
+                    f"{base}/tekmar/auth",
+                    method="POST",
+                    payload={"email": "admin@example.invalid", "password": cred, "verify": True},
+                )
+                self.assertEqual(code_ok, 200)
+                self.assertTrue(ok_body["configured"])
+                self.assertTrue(ok_body["verified"])
+                self.assertEqual(ok_body["email_masked"], "ad***@example.invalid")
+                self.assertNotIn(cred, json.dumps(ok_body))
+                self.assertEqual(stat.S_IMODE(daemon.tekmar_auth_path(secrets).stat().st_mode), 0o600)
+
+                # POST /tekmar/sync auto-discovers and matches buildings by bus address without leaking UUIDs.
+                sync_payload = {
+                    "buildings": [
+                        {
+                            "building_id": "main_house",
+                            "gateway_name": "Main House",
+                            "writes_enabled": True,
+                            "writable_scenes": [],
+                            "zones": [
+                                {
+                                    "device_id": "great_room_stat",
+                                    "addr": "1",
+                                    "writes_enabled": True,
+                                    "hard_min": 50.0,
+                                    "hard_max": 78.0,
+                                    "hard_floor_max": 80.0,
+                                    "writable_modes": ["Off", "Heat", "Cool", "Auto", "Vent"],
+                                }
+                            ],
+                        }
+                    ]
+                }
+                code_s, sync_res = _http_json(f"{base}/tekmar/sync", method="POST", payload=sync_payload)
+                self.assertEqual(code_s, 200)
+                self.assertEqual(sync_res["changed"], ["main_house"])
+                self.assertEqual(sync_res["buildings"][0]["action"], "create")
+                self.assertEqual(sync_res["buildings"][0]["uuid_source"], "discovered")
+                self.assertNotIn("00000000-0000-4000-8000-000000000101", json.dumps(sync_res))
+
+                # Second identical sync is idempotent and preserves UUID without cloud discovery.
+                code_s2, sync_res2 = _http_json(f"{base}/tekmar/sync", method="POST", payload=sync_payload)
+                self.assertEqual(code_s2, 200)
+                self.assertEqual(sync_res2["changed"], [])
+                self.assertEqual(sync_res2["buildings"][0]["action"], "unchanged")
+                self.assertEqual(sync_res2["buildings"][0]["uuid_source"], "preserved")
+
+    def test_cli_sync_and_secrets_install_preserve_uuids_and_enforce_custody(self):
+        from oh_install import secrets as secrets_installer
+
+        cred = "-".join(("sync", "cli", "cred", "654"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            secrets_dir = root / "secrets"
+            daemon.write_tekmar_auth(secrets_dir, email="demo@example.invalid", password=cred)
+            house_yaml = root / "devices.yaml"
+            house_yaml.write_text(
+                "version: 2\n"
+                "rooms:\n"
+                "  great_room: {label: Great Room, tag: LivingRoom}\n"
+                "devices:\n"
+                "  - id: main_gw\n"
+                "    room: great_room\n"
+                "    kind: climate_gateway\n"
+                "    controls: {observe: [tekmar_cloud]}\n"
+                "    config:\n"
+                "      tekmar_cloud: {building: main_house, scale: F}\n"
+                "  - id: great_room_stat\n"
+                "    room: great_room\n"
+                "    kind: thermostat\n"
+                "    via: main_gw\n"
+                "    controls: {observe: [tekmar_cloud], control: [tekmar_cloud]}\n"
+                "    config:\n"
+                "      tekmar_cloud: {address: '1', scale: F, hard_min: 50, hard_max: 78, hard_floor_max: 80}\n",
+                encoding="utf-8",
+            )
+            # 1 & 2. Dry-run previews without writing; real sync creates contract & hot-refreshes live helper.
+            with oh_climate_sim.TekmarServer(
+                secrets=secrets_dir,
+                contracts={},
+                email="demo@example.invalid",
+                credential=cred,
+                write_auth_file=False,
+            ) as server:
+                out_dry = io.StringIO()
+                with mock.patch.object(climate_cli, "_tekmar_transport", return_value=server.cloud), \
+                        contextlib.redirect_stdout(out_dry):
+                    rc_dry = climate_cli.main([
+                        "sync", "--house", str(house_yaml), "--secrets", str(secrets_dir),
+                        "--dry-run", "--no-refresh", "--json",
+                    ])
+                self.assertEqual(rc_dry, 0)
+                dry_data = json.loads(out_dry.getvalue())
+                self.assertEqual(dry_data["buildings"][0]["action"], "create")
+                self.assertTrue(dry_data["buildings"][0]["writes_enabled"])
+                self.assertFalse(daemon.tekmar_building_path(secrets_dir, "main_house").exists())
+
+                out_sync = io.StringIO()
+                with mock.patch.object(climate_cli, "_tekmar_transport", return_value=server.cloud), \
+                        contextlib.redirect_stdout(out_sync):
+                    rc_sync = climate_cli.main([
+                        "sync", "--house", str(house_yaml), "--secrets", str(secrets_dir),
+                        "--url", server.url, "--json",
+                    ])
+                self.assertEqual(rc_sync, 0)
+                sync_data = json.loads(out_sync.getvalue())
+                self.assertEqual(sync_data["changed"], ["main_house"])
+                self.assertTrue(sync_data["buildings"][0]["refreshed"])
+                self.assertNotIn("00000000-0000-4000-8000-000000000101", out_sync.getvalue())
+
+                # 3. Re-sync with --read-only flips writes_enabled=False while preserving UUID.
+                out_ro = io.StringIO()
+                with contextlib.redirect_stdout(out_ro):
+                    rc_ro = climate_cli.main([
+                        "sync", "--house", str(house_yaml), "--secrets", str(secrets_dir),
+                        "--read-only", "--url", server.url, "--json",
+                    ])
+                self.assertEqual(rc_ro, 0)
+                ro_data = json.loads(out_ro.getvalue())
+                self.assertEqual(ro_data["buildings"][0]["action"], "update")
+                self.assertEqual(ro_data["buildings"][0]["uuid_source"], "preserved")
+                self.assertFalse(ro_data["buildings"][0]["writes_enabled"])
+                loaded = daemon.read_tekmar_building(secrets_dir, "main_house")
+                assert loaded is not None
+                self.assertEqual(loaded.building_uuid, "00000000-0000-4000-8000-000000000101")
+                self.assertFalse(loaded.writes_enabled)
+
+            # 4. oh_install.secrets.install_climate + climate_status preserve UUIDs and redact secrets.
+            runtime_root = root / "runtime"
+            runtime_root.mkdir()
+            uid, gid = os.geteuid(), os.getegid()
+            if uid > 0 and gid > 0:
+                stage1 = root / "stage1"
+                stage1.mkdir(mode=0o700)
+                os.chmod(stage1, 0o700)
+                daemon.write_tekmar_auth(stage1, email="demo@example.invalid", password=cred)
+                daemon.write_tekmar_building(
+                    stage1,
+                    tekmar_api.TekmarBuildingContract(
+                        building_id="main_house",
+                        building_uuid="00000000-0000-4000-8000-000000000101",
+                        writes_enabled=False,
+                        zones=(tekmar_api.TekmarZoneContract(device_id="z1", addr="1", writes_enabled=False),),
+                    ),
+                )
+                res1 = secrets_installer.install_climate(runtime_root, source=stage1, uid=uid, gid=gid)
+                self.assertTrue(res1["installed"])
+
+                # Status returns metadata only — never password or building_uuid!
+                st = secrets_installer.climate_status(runtime_root, uid=uid, gid=gid)
+                self.assertTrue(st["has_tekmar_auth"])
+                self.assertTrue(st["buildings"]["main_house"]["has_uuid"])
+                self.assertNotIn(cred, json.dumps(st))
+                self.assertNotIn("00000000-0000-4000-8000-000000000101", json.dumps(st))
+
+                # KEEP_EXISTING_UUID updates contract without exposing or losing the UUID.
+                stage2 = root / "stage2"
+                stage2.mkdir(mode=0o700)
+                os.chmod(stage2, 0o700)
+                staged_payload = tekmar_api.TekmarBuildingContract(
+                    building_id="main_house",
+                    building_uuid="00000000-0000-4000-8000-000000000000",
+                    writes_enabled=True,
+                    zones=(tekmar_api.TekmarZoneContract(device_id="z1", addr="1", writes_enabled=True),),
+                ).to_dict()
+                staged_payload["building_uuid"] = secrets_installer.KEEP_EXISTING_UUID
+                daemon._write_private_json(daemon.tekmar_building_path(stage2, "main_house"), staged_payload)
+                res2 = secrets_installer.install_climate(runtime_root, source=stage2, uid=uid, gid=gid)
+                self.assertIn("tekmar_buildings/main_house.json", res2["changed"])
+                installed_b = daemon.read_tekmar_building(runtime_root / "climate/secrets", "main_house")
+                assert installed_b is not None
+                self.assertEqual(installed_b.building_uuid, "00000000-0000-4000-8000-000000000101")
+                self.assertTrue(installed_b.writes_enabled)
+
 
 if __name__ == "__main__":
     unittest.main()

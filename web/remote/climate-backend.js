@@ -49,7 +49,10 @@
     connection_failed: "Could not reach thermite.",
     client_timeout: "thermite did not answer in time. Try again in a moment.",
     command_unconfirmed: "thermite did not answer in time. Check the thermostat before retrying.",
-    access_not_configured: "Climate control needs thermite's gateway."
+    access_not_configured: "Climate control needs thermite's gateway.",
+    tekmar_auth_failed: "Tekmar Cloud rejected that email or password. Check your credentials and try again.",
+    tekmar_auth_required: "Sign in to Tekmar Cloud before syncing buildings.",
+    tekmar_sync_conflict: "Could not match a building automatically. Check zone bus addresses or sync from CLI."
   };
 
   function problem(code, status, detail) {
@@ -300,6 +303,18 @@
 
   GatewayClimate.prototype.saveZonePolicy = function (zoneId, policy) {
     return this.request("/api/v1/climate/zones/" + encodeURIComponent(zoneId) + "/policy", "PUT", policy || {}, WRITE_TIMEOUT_MS);
+  };
+
+  GatewayClimate.prototype.tekmarAuth = function () {
+    return this.request("/api/v1/climate/providers/tekmar/auth", "GET", undefined, READ_TIMEOUT_MS);
+  };
+
+  GatewayClimate.prototype.tekmarSignIn = function (payload) {
+    return this.request("/api/v1/climate/providers/tekmar/auth", "POST", payload || {}, 30000);
+  };
+
+  GatewayClimate.prototype.tekmarSync = function (opts) {
+    return this.request("/api/v1/climate/providers/tekmar/sync", "POST", opts || {}, 30000);
   };
 
   GatewayClimate.prototype._handleFrame = function (eventName, rawData) {

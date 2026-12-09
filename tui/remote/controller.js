@@ -185,7 +185,7 @@ function create(options) {
     return {
       session: session, Session: Session, Remote: options.Remote, layouts: options.layouts, house: options.house,
       Pairing: Pairing, hints: hints, ui: ui, access, alerts, climateSession, climateState, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
-      now: now(), still: ui.still, animate: undefined
+      now: now(), still: ui.still, animate: undefined, onChange: changed
     };
   }
 
@@ -219,6 +219,15 @@ function create(options) {
         if (!event) return;
         if (event.type === "toast") return toast(event.title, event.body, event.tone);
         if (event.type === "announce") ui.announce = event.message;
+        changed();
+      });
+    }
+    if (options.access && typeof options.access.subscribe === "function") {
+      options.access.subscribe((event) => {
+        if (!event || stopped) return;
+        if (event.type === "change" && climateSession && climateRunning) {
+          climateSession.refresh().catch(() => {});
+        }
         changed();
       });
     }
@@ -491,7 +500,12 @@ function create(options) {
   function render(width, height) {
     size = { width: width, height: height };
     if (access.state.form && ui.overlay?.kind !== "access-form") {
-      ui.returnPane = ui.pane; ui.overlay = { kind: "access-form", title: access.state.form.kind === "policy" ? "Room schedule" : (access.state.form.id ? "Edit " : "Add ") + access.state.form.kind }; ui.pane = "sheet:access-form"; ui.focus = null;
+      const fk = access.state.form.kind;
+      const formTitle = fk === "login" ? "Sign in"
+        : fk === "setup" ? "Create first administrator"
+        : fk === "policy" ? "Room schedule"
+        : (access.state.form.id ? "Edit " : "Add ") + fk;
+      ui.returnPane = ui.pane; ui.overlay = { kind: "access-form", title: formTitle }; ui.pane = "sheet:access-form"; ui.focus = null;
     } else if (!access.state.form && ui.overlay?.kind === "access-form") { ui.overlay = null; ui.pane = ui.screen; ui.focus = null; }
     // A lock menu closes once it has nothing left to offer.
     if (ui.overlay?.kind === "lock-menu" && !(ui.screen === "remote" && session.current()?.id === ui.overlay.room
@@ -1406,10 +1420,15 @@ function create(options) {
     }
     if (["music-library", "music-group"].includes(ui.overlay.kind) || ui.overlay.kind === "info" && listening()) return listenSheetKey(ch, key);
     if (ui.overlay.kind.startsWith("climate-")) {
-      if (name === "escape") return closeSheet();
+      if (name === "escape") {
+        ClimateScreen.handleKey({ name: "escape" }, context());
+        return closeSheet();
+      }
       if (name === "pageup" || name === "pagedown") return pageScroll(name === "pageup" ? -1 : 1);
-      const token = ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name;
-      const res = ClimateScreen.handleKey(token, context());
+      const keyInput = ClimateScreen.isTextSheet && ClimateScreen.isTextSheet(ui.overlay.kind)
+        ? { name, ch }
+        : (ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name);
+      const res = ClimateScreen.handleKey(keyInput, context());
       if (res && res.handled) {
         if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
         else if (res.closeSheet) closeSheet();
@@ -1634,6 +1653,11 @@ function create(options) {
       if (name === "return") return;
       if (keyEvent.ctrl && name === "c") return quit();
       if (access.key(ch, keyEvent, focusedHit())) return;
+      return sheetKey(ch, keyEvent);
+    }
+    if (ClimateScreen.isTextSheet && ClimateScreen.isTextSheet(ui.overlay?.kind)) {
+      if (name === "return") return;
+      if (keyEvent.ctrl && name === "c") return quit();
       return sheetKey(ch, keyEvent);
     }
     // A letter typed into the library's search goes there, q and the remote's keys included.

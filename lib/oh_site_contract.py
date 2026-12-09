@@ -148,12 +148,19 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
             (name for phase in ("control", "observe") for name in ((device.get("controls") or {}).get(phase) or ())),
             "climate",
         )
-        buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
+        b_entry = buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
+        if device.get("kind") == "climate_gateway":
+            controls = device.get("controls") or {}
+            if provider in (controls.get("control") or ()):
+                b_entry["gateway_control"] = True
+            if device.get("name") and not b_entry.get("gateway_name"):
+                b_entry["gateway_name"] = str(device["name"])
         if not desc:
             continue
         scale = str(desc.get("scale") or "F").upper()
         if scale in ("F", "C"):
             units = scale
+        tekmar_addr = ((device.get("config") or {}).get("tekmar_cloud") or {}).get("address")
         zones[device["id"]] = {
             "id": device["id"],
             "building": b_id,
@@ -162,6 +169,7 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
             "label": str(device.get("name") or house.room_label(room_id) or device["id"]),
             "provider": provider,
             "model": str(device.get("model") or ""),
+            **({"address": str(tekmar_addr).strip()} if isinstance(tekmar_addr, str) and tekmar_addr.strip() else {}),
             "scale": scale,
             "step": desc.get("step") or (1 if scale == "F" else 0.5),
             "emitter": str(desc["emitter"]) if desc.get("emitter") else None,

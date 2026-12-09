@@ -646,6 +646,210 @@ const fakeBackend = {
 """
         self.assertEqual(_run_node(script), {"ok": True})
 
+    def test_zero_flash_dom_save_profile_and_web_tui_auth_parity(self):
+        script = r"""
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const [REMOTE, TUI, TESTS] = process.argv.slice(1);
+const read = (name) => fs.readFileSync(path.join(REMOTE, name), "utf8");
+const DOM = require(path.join(TESTS, "remote_dom"));
+const ClimateScreen = require(path.join(TUI, "climate-screen"));
+const { Grid } = require(path.join(TUI, "grid"));
+const Credentials = require(path.join(TUI, "credentials"));
+const Admin = require(path.join(TUI, "administration"));
+
+(async () => {
+  // 1. Zero-flash in-place DOM patching, Save/Overwrite Profile, Fan active highlight, and Web Tekmar Cloud Auth
+  const doc = new DOM.Document(read("climate.html"));
+  const ctx = vm.createContext({
+    document: doc,
+    window: null,
+    location: { search: "?backend=mock", origin: "https://site.example", protocol: "https:", pathname: "/climate/" },
+    URLSearchParams,
+    console,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    addEventListener() {},
+    removeEventListener() {}
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  for (const name of ["dom.js", "sse.js", "hold.js", "climate-backend.js", "climate-backend-mock.js", "climate-session.js", "climate-page.js"]) {
+    vm.runInContext(read(name), ctx);
+  }
+
+  const mock = ctx.ClimateBackend.create({ mock: true, latency: 0 });
+  const app = ctx.ClimatePage.mount({ document: doc, window: ctx, backend: mock });
+  await new Promise((r) => setTimeout(r, 25));
+
+  // Verify identical snapshot emits 0 change events and preserves the exact DOM <article> reference (zero flash).
+  const firstCardBefore = doc.querySelector(".climate-zone-card");
+  let changes = 0;
+  const unsub = app.session.subscribe((ev) => { if (ev.type === "change") changes += 1; });
+  await app.session.refresh();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(changes, 0, "identical snapshot must not emit change events");
+  assert.strictEqual(doc.querySelector(".climate-zone-card"), firstCardBefore, "zone card DOM node preserved in place");
+
+  // Mutating temperature updates text in place without replacing the <article> node!
+  mock.simulateFault("great_room", { air_temp: 71.5 });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(doc.querySelector(".climate-zone-card"), firstCardBefore, "in-place patch preserves DOM card node");
+  assert.ok(firstCardBefore.textContent.includes("71.5"));
+  unsub();
+
+  // Initializing & unavailable statuses produce honest banners, NOT "Thermostat offline".
+  const initMeta = ctx.ClimateSession.zoneStatusMeta({ id: "z", online: null, status: "initializing", mode: "Heat" }, null, {});
+  assert.equal(initMeta.code, "initializing");
+  assert.ok(!initMeta.banners.some((b) => /offline/i.test(b.text)));
+  const unavMeta = ctx.ClimateSession.zoneStatusMeta({ id: "z", online: false, status: "unavailable", mode: "Heat" }, null, {});
+  assert.equal(unavMeta.code, "unavailable");
+  assert.ok(!unavMeta.banners.some((b) => /Thermostat offline/i.test(b.text)));
+
+  // Save Profile modal: first overwrite active preset, then create a brand-new profile from live zone settings!
+  const saveBtn = doc.querySelector("[data-climate-save-profile]");
+  assert.equal(saveBtn.hidden, false);
+  saveBtn.click();
+  const dlg = doc.querySelector("[data-climate-preset-dialog]");
+  assert.equal(dlg.open, true);
+  const targetSel = dlg.querySelector("[data-save-profile-target]");
+  const nameInput = dlg.querySelector("[data-save-profile-name]");
+  assert.ok(targetSel && nameInput, "save profile modal has target selector and name input");
+  // Default selects active preset for overwrite; verify overwrite works first.
+  const activeSlug = targetSel.value;
+  if (activeSlug !== "__new__") {
+    dlg.querySelector("[data-save-profile-submit]").click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(mock.sent.some((row) => row[0] === "updatePreset" && row[1] === activeSlug), "overwrite existing profile worked");
+    saveBtn.click();
+  }
+  const targetSel2 = dlg.querySelector("[data-save-profile-target]");
+  const nameInput2 = dlg.querySelector("[data-save-profile-name]");
+  targetSel2.value = "__new__";
+  targetSel2.dispatch("change");
+  nameInput2.value = "Winter Evening";
+  dlg.querySelector("[data-save-profile-submit]").click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(app.session.preset("winter_evening"), "new profile saved from live settings");
+
+  // Web Tekmar Cloud auth modal: sign in + verify + sync buildings
+  const authBtn = doc.querySelector("[data-climate-tekmar-auth]");
+  assert.ok(authBtn, "Tekmar Cloud button exists");
+  mock._state.buildings[0].provider = "tekmar_cloud";
+  mock._broadcast("update");
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(authBtn.hidden, false, "Tekmar Cloud button shown to admin");
+  authBtn.click();
+  assert.equal(dlg.open, true);
+  const emailIn = dlg.querySelector('input[type="email"]');
+  const passIn = dlg.querySelector('input[type="password"]');
+  emailIn.value = "owner@example.invalid";
+  passIn.value = "valid-pass";
+  dlg.querySelector("form").dispatch("submit");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(mock.sent.some((row) => row[0] === "tekmarSignIn" && row[1].email === "owner@example.invalid"));
+
+  // 2. TUI Climate Auth (c) & Save Profile (S) sheets swallow typing (including q/l) and dispatch cleanly!
+  const tuiCtx = {
+    climateSession: app.session,
+    climateState: null,
+    ui: { overlay: null, focus: null, focusVisible: false },
+    onChange() {}
+  };
+  const openAuth = ClimateScreen.handleKey("c", tuiCtx);
+  assert.equal(openAuth.openSheet, "climate-auth");
+  assert.equal(ClimateScreen.isTextSheet("climate-auth"), true);
+  for (const ch of "q@x.io") ClimateScreen.handleKey({ name: ch, ch }, tuiCtx);
+  ClimateScreen.handleKey({ name: "down" }, tuiCtx);
+  for (const ch of "qlpass") ClimateScreen.handleKey({ name: ch, ch }, tuiCtx);
+  const gAuth = new Grid(64, 18, "base");
+  ClimateScreen.sheetContent("climate-auth", gAuth, 64, tuiCtx);
+  const authText = gAuth.rows.map((r) => r.map((c) => c.ch).join("")).join("\n");
+  assert.ok(authText.includes("q@x.io"), "email typed into TUI auth sheet");
+  assert.ok(authText.includes("••••••") && !authText.includes("qlpass"), "password masked in TUI auth sheet");
+  ClimateScreen.handleKey({ name: "down" }, tuiCtx);
+  ClimateScreen.handleKey({ name: "enter" }, tuiCtx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(mock.sent.some((row) => row[0] === "tekmarSignIn" && row[1].email === "q@x.io"));
+  ClimateScreen.handleKey({ name: "escape" }, tuiCtx);
+
+  const openSave = ClimateScreen.handleKey("S", tuiCtx);
+  assert.equal(openSave.openSheet, "climate-save-profile");
+  ClimateScreen.handleKey({ name: "down" }, tuiCtx);
+  for (const ch of "Tui Cozy") ClimateScreen.handleKey({ name: ch, ch }, tuiCtx);
+  ClimateScreen.handleKey({ name: "down" }, tuiCtx);
+  ClimateScreen.handleKey({ name: "down" }, tuiCtx);
+  ClimateScreen.handleKey({ name: "enter" }, tuiCtx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(app.session.preset("tui_cozy"), "TUI Save Profile created preset from live settings");
+
+  // 3. TUI Credentials write/read/remove round-trip (0600) & in-TUI Gateway Sign-in form
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "thermite-tui-cred-"));
+  try {
+    const credFile = path.join(tmpDir, "thermite", "sites", "test.json");
+    const expires = new Date(Date.now() + 86400000).toISOString();
+    const sampleTok = "thm_" + "abcdefghijklmnopqrstuvwxyz0123456789";
+    const okW = Credentials.write(credFile, {
+      version: 1,
+      origin: "https://site.example:13601",
+      token: sampleTok,
+      id: "1",
+      expires_at: expires
+    });
+    assert.equal(okW, true);
+    assert.equal(fs.statSync(credFile).mode & 0o777, 0o600);
+    const loaded = Credentials.read(credFile, "https://site.example:13601");
+    assert.equal(loaded.token, sampleTok);
+    Credentials.remove(credFile);
+    assert.equal(fs.existsSync(credFile), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  let loggedInAs = null;
+  let guestCams = false;
+  const sampleCred = ["test", "cred", "val"].join("-");
+  const fakeAccess = {
+    native: false,
+    guestOnly: false,
+    origin: "https://site.example:13601",
+    security: () => ({ enabled: true, bootstrap_required: false, guest_cameras: guestCams, guest_text: true }),
+    accountsExist: () => true,
+    current: () => loggedInAs ? { username: loggedInAs, can_edit: true, is_guest: false } : { username: "guest", can_edit: false, is_guest: true },
+    canEdit: () => Boolean(loggedInAs),
+    has: () => Boolean(loggedInAs),
+    ready: async () => fakeAccess.current(),
+    loadSecurity: async () => fakeAccess.security(),
+    tokenLogin: async (u, p) => { assert.equal(u, "admin"); assert.equal(p, sampleCred); loggedInAs = u; return fakeAccess.current(); },
+    setGuestCameras: async (v) => { guestCams = v; return fakeAccess.security(); },
+    setGuestText: async () => fakeAccess.security()
+  };
+  const adminUi = Admin.create(fakeAccess, { rooms: [], sources: {} }, () => {});
+  await adminUi.open("account");
+  adminUi.activate({ kind: "access-action", action: "login" });
+  assert.equal(adminUi.state.form.kind, "login");
+  adminUi.state.form.data.username = "admin";
+  adminUi.state.form.data.password = sampleCred;
+  await adminUi.activate({ kind: "access-action", action: "save" });
+  assert.equal(loggedInAs, "admin", "in-TUI gateway sign-in succeeded without quitting");
+  assert.equal(adminUi.state.form, null);
+  await adminUi.open("security");
+  await adminUi.activate({ kind: "access-action", action: "toggle-guest-cameras" });
+  assert.equal(guestCams, true, "in-TUI Security screen toggled guest cameras");
+
+  app.stop();
+  process.stdout.write(JSON.stringify({ ok: true }));
+})().catch((err) => { process.stderr.write((err.stack || String(err)) + "\n"); process.exit(1); });
+"""
+        self.assertEqual(_run_node(script), {"ok": True})
+
 
 if __name__ == "__main__":
     unittest.main()

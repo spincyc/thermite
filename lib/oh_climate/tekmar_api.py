@@ -21,7 +21,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -499,6 +499,30 @@ class TekmarAuthSession:
         with self._lock:
             self._consecutive_failures = 0
 
+    def reload_now(self) -> None:
+        with self._lock:
+            self._stamp = None
+            self._reload_if_changed_locked()
+            self._consecutive_failures = 0
+
+    def status_summary(self) -> dict[str, Any]:
+        """Non-secret snapshot of auth state (never returns password, cookies, or token)."""
+        with self._lock:
+            self._reload_if_changed_locked()
+            configured = bool(
+                (self._email and self._secret_val) or self._access_val or self._sso_cookies
+            )
+            return {
+                "configured": configured,
+                "email_masked": mask_email(self._email),
+                "has_credentials": bool(self._email and self._secret_val),
+                "has_token": bool(self._access_val),
+                "token_valid": self._token_fresh_locked(),
+                "expires_at": _iso(self._expires_at) if self._expires_at is not None else None,
+                "auth_circuit_open": self._consecutive_failures >= self.max_failures,
+                "consecutive_failures": self._consecutive_failures,
+            }
+
     def _reload_if_changed_locked(self) -> None:
         try:
             info = self.path.stat()
@@ -794,10 +818,12 @@ class TekmarAuthSession:
             self._trace(f"tekmar auth confirmed redirect missing token (error={err})")
         return None
 
-    def refresh(self, *, force: bool = False) -> str:
+    def refresh(self, *, force: bool = False, if_token: str | None = None) -> str:
         """Obtain a fresh Bearer token, enforcing the 2-strike lockout circuit breaker."""
         with self._lock:
             self._reload_if_changed_locked()
+            if force and if_token is not None and self._access_val and self._access_val != if_token and self._token_fresh_locked():
+                return self._access_val
             if not force and self._token_fresh_locked():
                 assert self._access_val is not None
                 return self._access_val
@@ -808,25 +834,34 @@ class TekmarAuthSession:
                 raise TekmarError("authorization_unavailable")
 
             obtained: tuple[str, int] | None = None
-            try:
-                if self._sso_cookies or self._gateway_cookies:
+            silent_err: Exception | None = None
+            if self._sso_cookies or self._gateway_cookies:
+                try:
                     obtained = self._try_silent_refresh_locked()
-                if obtained is None and self._email and self._secret_val:
-                    obtained = self._try_self_asserted_locked()
-            except TekmarError:
-                self._consecutive_failures += 1
-                if self._on_refresh is not None:
-                    self._on_refresh("error")
-                if self._consecutive_failures >= self.max_failures:
-                    raise TekmarError("auth_circuit_open") from None
-                raise
-            except Exception:
-                self._consecutive_failures += 1
-                if self._on_refresh is not None:
-                    self._on_refresh("error")
-                if self._consecutive_failures >= self.max_failures:
-                    raise TekmarError("auth_circuit_open") from None
-                raise TekmarError("authorization_failed") from None
+                except Exception as exc:
+                    # Stale SSO/gateway cookies must fall back to SelfAsserted when credentials exist.
+                    silent_err = exc
+                    obtained = None
+            if obtained is None:
+                try:
+                    if self._email and self._secret_val:
+                        obtained = self._try_self_asserted_locked()
+                    elif silent_err is not None:
+                        raise silent_err
+                except TekmarError:
+                    self._consecutive_failures += 1
+                    if self._on_refresh is not None:
+                        self._on_refresh("error")
+                    if self._consecutive_failures >= self.max_failures:
+                        raise TekmarError("auth_circuit_open") from None
+                    raise
+                except Exception:
+                    self._consecutive_failures += 1
+                    if self._on_refresh is not None:
+                        self._on_refresh("error")
+                    if self._consecutive_failures >= self.max_failures:
+                        raise TekmarError("auth_circuit_open") from None
+                    raise TekmarError("authorization_failed") from None
 
             if obtained is None:
                 self._consecutive_failures += 1
@@ -1575,9 +1610,25 @@ def _parse_zone(
     if fan_spec is not None:
         fan_modes = fan_spec.enum
         if isinstance(fan_spec.val, str):
-            fan_mode = _clean_text(fan_spec.val, limit=32)
+            cleaned_fan = _clean_text(fan_spec.val, limit=32)
+            if cleaned_fan in ("0%", "0"):
+                fan_mode = "Off" if "off" in fan_spec.enum_values else "Auto"
+            elif cleaned_fan in ("100%", "100"):
+                fan_mode = "On"
+            else:
+                fan_mode = cleaned_fan
         elif isinstance(fan_spec.val, (int, float)) and math.isfinite(float(fan_spec.val)):
-            fan_mode = "On" if float(fan_spec.val) >= 100.0 else "Auto" if float(fan_spec.val) == 0.0 else f"{int(fan_spec.val)}%"
+            fval = float(fan_spec.val)
+            if fan_spec.minimum is not None and fval < fan_spec.minimum:
+                fan_mode = "Off"
+            elif fval >= 100.0:
+                fan_mode = "On"
+            elif fval == 0.0:
+                fan_mode = "Off" if "off" in fan_spec.enum_values else "Auto"
+            else:
+                fan_mode = f"{int(round(fval))}%"
+    elif isinstance(eff_detail, Mapping) and isinstance(eff_detail.get("fan"), str):
+        fan_mode = _clean_text(eff_detail.get("fan"), limit=32)
     demands_val = eff_detail.get("demands") if isinstance(eff_detail, Mapping) else None
     fan_active = _parse_bool(demands_val.get("fan")) if isinstance(demands_val, Mapping) and "fan" in demands_val else None
 
@@ -1857,7 +1908,7 @@ class TekmarClient:
             raise TekmarError("not_found", status=404)
 
         status_text = _clean_text(summary.get("status"), limit=32)
-        online = status_text in ("Okay", "Ok", "Alert")
+        online = (status_text or "").lower() in ("okay", "ok", "alert", "online", "normal")
         gateway_updated_at = parse_timestamp(summary.get("updated"))
 
         # GET /buildings?field=errors reports currently active building errors, while
@@ -2129,7 +2180,7 @@ class TekmarClient:
         cleaned = _clean_text(scene, limit=32)
         if not cleaned:
             raise ValueError("scene must be a non-empty string")
-        if contract.writable_scenes and cleaned not in contract.writable_scenes:
+        if not contract.writable_scenes or cleaned not in contract.writable_scenes:
             raise TekmarError("scene_not_writable")
         path = f"/buildings/{contract.building_uuid}/system/settings/scene"
         self._request("PUT", path, text_body=cleaned)
@@ -2141,3 +2192,81 @@ class TekmarClient:
             fields={"scene": cleaned},
             acknowledged_at=_instant(self.now()),
         )
+
+
+def mask_email(email: str | None) -> str | None:
+    """Redact an account email for UI display (never leaks the full address)."""
+    if not isinstance(email, str):
+        return None
+    cleaned = email.strip()
+    if not cleaned:
+        return None
+    local, sep, domain = cleaned.partition("@")
+    if not sep or not domain:
+        return cleaned[0] + "***"
+    prefix = local[:2] if len(local) > 3 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
+def _building_name_tokens(text: str | None) -> set[str]:
+    return {
+        tok
+        for tok in re.split(r"[^a-z0-9]+", (text or "").lower())
+        if tok and tok not in ("house", "building", "tekmar", "gateway")
+    }
+
+
+def match_cloud_building(
+    building_id: str,
+    zone_addrs: Sequence[str],
+    gateway_name: str | None,
+    cloud_buildings: Sequence[Mapping[str, Any]],
+    taken_uuids: set[str],
+) -> tuple[Mapping[str, Any], list[str]]:
+    """Match a house building to a Tekmar cloud building by bus-address overlap (fail-closed on ties)."""
+    house_addrs = {str(a).strip().lower() for a in zone_addrs if str(a).strip()}
+    house_tokens = _building_name_tokens(building_id) | _building_name_tokens(gateway_name)
+
+    scored: list[tuple[tuple[int, int, int], Mapping[str, Any], set[str]]] = []
+    for cb in cloud_buildings:
+        uid = cb.get("uuid")
+        if not isinstance(uid, str) or not uid.strip() or uid in taken_uuids:
+            continue
+        cloud_addrs = {
+            str(z.get("addr") or "").strip().lower()
+            for z in (cb.get("zones") or ())
+            if isinstance(z, Mapping) and str(z.get("addr") or "").strip()
+        }
+        overlap = len(house_addrs & cloud_addrs)
+        exact = int(bool(house_addrs) and house_addrs == cloud_addrs)
+        cb_tokens = _building_name_tokens(str(cb.get("name") or "")) | _building_name_tokens(
+            str(cb.get("suggested_id") or "")
+        )
+        name_score = len(house_tokens & cb_tokens)
+        if overlap == 0 and name_score == 0:
+            continue
+        scored.append(((overlap, name_score, exact), cb, cloud_addrs))
+
+    if not scored:
+        raise ValueError(
+            f"could not match house building {building_id!r} to any Tekmar cloud building; "
+            f"pass --building-uuid {building_id}=<UUID>"
+        )
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    best_score, best_cb, best_addrs = scored[0]
+    tied = [item[1] for item in scored[1:] if item[0] == best_score]
+    if tied:
+        labels = ", ".join(
+            f"{c.get('name') or c.get('suggested_id')} (...{c.get('uuid_suffix', '?')})"
+            for c in [best_cb, *tied]
+        )
+        raise ValueError(
+            f"ambiguous Tekmar cloud match for house building {building_id!r} ({labels}); "
+            f"pass --building-uuid {building_id}=<UUID>"
+        )
+
+    missing_addrs = sorted(
+        str(a).strip() for a in zone_addrs if str(a).strip() and str(a).strip().lower() not in best_addrs
+    )
+    return best_cb, missing_addrs

@@ -45,7 +45,7 @@
 <h2 id="production">Production runtime on this host</h2>
 <table class="verbs"><tbody><tr><td><a href="#install"><code>thermite install</code></a></td><td>install thermite on this host, with one approval for the whole run</td></tr><tr><td><a href="#upgrade"><code>thermite upgrade</code></a></td><td>update the application, native services and HTTPS gateway together</td></tr><tr><td><a href="#uninstall"><code>thermite uninstall</code></a></td><td>stop thermite here and remove its units; --purge deletes its state</td></tr><tr><td><a href="#rollback"><code>thermite rollback</code></a></td><td>install the commit deployed before the current one, or another</td></tr><tr><td><a href="#status"><code>thermite status</code></a></td><td>what is deployed and running here, against this checkout</td></tr><tr><td><a href="#history"><code>thermite history</code></a></td><td>this host&#x27;s deploys, numbered, the latest last</td></tr><tr><td><a href="#logs"><code>thermite logs</code></a></td><td>every Thermite service&#x27;s log, merged by time; --since and --until pick a range</td></tr><tr><td><a href="#bugreport"><code>thermite bugreport</code></a></td><td>collect versions, status, history, logs and system facts into one archive</td></tr></tbody></table>
 <h2 id="devices">The house&#x27;s devices</h2>
-<table class="verbs"><tbody><tr><td><a href="#dhcp-reservations"><code>thermite dhcp-reservations</code></a></td><td>list the UniFi DHCP reservations the house file needs</td></tr><tr><td><a href="#matrix-settings"><code>thermite matrix-settings</code></a></td><td>show matrix settings that differ from the house file; --apply sets them</td></tr><tr><td><a href="#control4"><code>thermite control4</code></a></td><td>export the Control4 project read-only and compare it</td></tr><tr><td><a href="#discover"><code>thermite discover</code></a></td><td>scan the LAN read-only and compare it with the house file</td></tr><tr><td><a href="#pair"><code>thermite pair</code></a></td><td>pair a TV with runtime, or check the Sony TVs&#x27; pairing</td></tr><tr><td><a href="#device"><code>thermite device</code></a></td><td>everything about one device: what it is, what watches it, what holds now</td></tr><tr><td><a href="#reboot"><code>thermite reboot</code></a></td><td>restart a device now as the nightly reboots do, or list how each went</td></tr><tr><td><a href="#cameras"><code>thermite cameras</code></a></td><td>read camera status, or configure native Protect bridges privately</td></tr><tr><td><a href="#apple-tv"><code>thermite apple-tv</code></a></td><td>run the Apple TV helper runtime calls</td></tr><tr><td><a href="#climate"><code>thermite climate</code></a></td><td>run the NuHeat climate helper, commission thermostats or read status</td></tr><tr><td><a href="#ir-profile"><code>thermite ir-profile</code></a></td><td>validate verified IR keys or print an iTach packet without transmitting</td></tr></tbody></table>
+<table class="verbs"><tbody><tr><td><a href="#dhcp-reservations"><code>thermite dhcp-reservations</code></a></td><td>list the UniFi DHCP reservations the house file needs</td></tr><tr><td><a href="#matrix-settings"><code>thermite matrix-settings</code></a></td><td>show matrix settings that differ from the house file; --apply sets them</td></tr><tr><td><a href="#control4"><code>thermite control4</code></a></td><td>export the Control4 project read-only and compare it</td></tr><tr><td><a href="#discover"><code>thermite discover</code></a></td><td>scan the LAN read-only and compare it with the house file</td></tr><tr><td><a href="#pair"><code>thermite pair</code></a></td><td>pair a TV with runtime, or check the Sony TVs&#x27; pairing</td></tr><tr><td><a href="#device"><code>thermite device</code></a></td><td>everything about one device: what it is, what watches it, what holds now</td></tr><tr><td><a href="#reboot"><code>thermite reboot</code></a></td><td>restart a device now as the nightly reboots do, or list how each went</td></tr><tr><td><a href="#cameras"><code>thermite cameras</code></a></td><td>read camera status, or configure native Protect bridges privately</td></tr><tr><td><a href="#apple-tv"><code>thermite apple-tv</code></a></td><td>run the Apple TV helper runtime calls</td></tr><tr><td><a href="#climate"><code>thermite climate</code></a></td><td>manage the climate helper, credentials, house sync and status</td></tr><tr><td><a href="#ir-profile"><code>thermite ir-profile</code></a></td><td>validate verified IR keys or print an iTach packet without transmitting</td></tr></tbody></table>
 <h2 id="use">Front ends, themes and docs</h2>
 <table class="verbs"><tbody><tr><td><a href="#remote"><code>thermite remote</code></a></td><td>the house remote in a terminal</td></tr><tr><td><a href="#tui"><code>thermite tui</code></a></td><td>the house remote in a terminal on any computer, from its HTTPS gateway</td></tr><tr><td><a href="#handheld"><code>thermite handheld</code></a></td><td>handheld remotes: the bridge to the house, enrolling and forgetting them</td></tr><tr><td><a href="#access"><code>thermite access</code></a></td><td>site login, local identity bootstrap, HTTPS service and room policies</td></tr><tr><td><a href="#theme"><code>thermite theme</code></a></td><td>the flaming bowl mark and color themes: show, check, export</td></tr><tr><td><a href="#docs"><code>thermite docs</code></a></td><td>build the docs site, or export it to the thermite repository</td></tr></tbody></table>
 <h2 id="program">This program</h2>
@@ -86,7 +86,7 @@ the house&#x27;s devices:
   reboot               restart a device now as the nightly reboots do, or list how each went
   cameras              read camera status, or configure native Protect bridges privately
   apple-tv             run the Apple TV helper runtime calls
-  climate              run the NuHeat climate helper, commission thermostats or read status
+  climate              manage the climate helper, credentials, house sync and status
   ir-profile           validate verified IR keys or print an iTach packet without transmitting
 
 front ends, themes and docs:
@@ -1375,8 +1375,8 @@ that of a sandbox started with thermite sandbox start --userdata DIR.
 
 positional arguments:
   COMPONENT        read only these: runtime, events, gateway, worker, callbacks, atv,
-                   music, prometheus, grafana, blackbox, node-exporter, metrics-
-                   exporter, boundary, share-gate (default: all but events)
+                   climate, music, prometheus, grafana, blackbox, node-exporter,
+                   metrics-exporter, boundary, share-gate (default: all but events)
 
 options:
   -h, --help       show this help message and exit
@@ -2140,12 +2140,18 @@ examples:
                                     as the helper&#x27;s container runs it
 </pre></details>
 </section>
-<section class="verb" id="climate"><h3><code>thermite climate</code></h3><p>Run the NuHeat climate helper, commission thermostats or read status.</p><pre class="help">usage: thermite climate [-h] [--config DIR] ACTION ...
+<section class="verb" id="climate"><h3><code>thermite climate</code></h3><p>Manage the climate helper, credentials, house sync and status.</p><pre class="help">usage: thermite climate [-h] [--config DIR] ACTION ...
 
 Manage the localhost multi-provider climate helper (lib/oh_climate/daemon.py):
-serve its loopback HTTP API and Prometheus /metrics endpoint, commission private
-NuHeat and Tekmar 486 contracts into 0600 service state, store Tekmar 486 Cloud
-credentials, or query thermostat and plant status.
+sync Tekmar 486 building contracts directly from instance/devices.yaml, store
+Tekmar 486 Cloud credentials into 0600 service custody, serve the loopback HTTP
+API and Prometheus /metrics endpoint, commission NuHeat contracts, or inspect
+thermostat and plant status.
+
+`sync` reads every tekmar_cloud gateway and thermostat in instance/devices.yaml,
+preserves existing commissioned building UUIDs (auto-discovering and matching
+any uncommissioned building by bus address), writes updated 0600 contracts into
+service state in one step, and hot-refreshes the running helper with no restart.
 
 `serve` runs the localhost climate helper daemon on 127.0.0.1:13629 until
 SIGTERM or Ctrl-C, refusing non-loopback addresses without --allow-remote.
@@ -2157,9 +2163,11 @@ with mode 0600 inside --secrets DIR. Serial numbers stay private and are never
 stored in devices.yaml or printed back.
 
 `tekmar-auth` writes Tekmar 486 Cloud credentials into private 0600 state
-(`&lt;secrets&gt;/tekmar_486.json`). Supply credentials via `--from-env`
-(`TEKMAR_EMAIL` / `TEKMAR_PASSWORD`), `--email` + `--password-file`,
-`--password-stdin`, or an interactive prompt. Credentials are never printed.
+(`tekmar_486.json`). On a host with an installed climate helper, omitting
+`--secrets` installs atomically into service custody with zero manual `install`
+commands. Supply credentials via `--from-env` (`TEKMAR_EMAIL` /
+`TEKMAR_PASSWORD`), `--email` + `--password-file`, `--password-stdin`, or an
+interactive prompt. Credentials are never printed.
 
 `tekmar-discover` signs in read-only with the 0600 credentials saved by
 `tekmar-auth` and lists every Tekmar 486 building, 403 plant controller, and
@@ -2171,11 +2179,12 @@ building UUIDs for `tekmar-commission`.
 UUID, write enablement gate, optional writable scenes, and per-zone address and
 hard temperature limits) via tekmar_api.TekmarBuildingContract and writes it
 atomically with mode 0600 inside `&lt;secrets&gt;/tekmar_buildings/&lt;BUILDING&gt;.json`.
-Building UUIDs are never stored in devices.yaml or printed back.
+Omit `--uuid` to preserve an already-commissioned building&#x27;s UUID. Building
+UUIDs are never stored in devices.yaml or printed back.
 
-`status` queries the localhost climate helper daemon and reports NuHeat and
-Tekmar 486 readings, plant summaries, cloud-receipt freshness, commissioning
-state, and last write state.
+`status` queries the localhost climate helper daemon over loopback HTTP and
+reports NuHeat and Tekmar 486 readings, plant summaries, cloud-receipt
+freshness, commissioning state, and last write state.
 
 options:
   -h, --help           show this help message and exit
@@ -2183,6 +2192,8 @@ options:
 
 actions:
   ACTION
+    sync               sync Tekmar 486 building contracts from devices.yaml and hot-
+                       refresh the helper
     serve              run the localhost climate helper daemon
     commission         validate and store a private 0600 NuHeat device contract
     tekmar-auth        store Tekmar 486 Cloud credentials privately (0600)
@@ -2197,22 +2208,67 @@ switches every verb takes:
 
 private state:
   Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
-  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
-  and are never written to devices.yaml, Git, logs, or HTTP responses.
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
+  thermite climate tekmar-auth      prompt for Tekmar 486 Cloud credentials and install into 0600 service state
+  thermite climate sync             sync all tekmar_cloud buildings and zones from devices.yaml and hot-refresh
+  thermite climate sync --dry-run   preview what house sync would change without writing
+  thermite climate status           query health and every commissioned NuHeat and Tekmar thermostat
+  thermite climate tekmar-discover  list buildings, 403 plant summaries, and thermostat addresses read-only
   thermite climate serve            run the localhost helper on 127.0.0.1:13629
-  thermite climate commission bath_floor --serial SN1 --encoding celsius_x100 --min-raw 500 --max-raw 3500 --modes Auto,Hold,Manual --mode-code Auto=1 --mode-code Hold=2 --mode-code Manual=3
-                                    write a private 0600 NuHeat commissioning contract
-  thermite climate tekmar-auth --from-env
-                                    store Tekmar 486 Cloud credentials from env into 0600 state
-  thermite climate tekmar-discover --show-uuids
-                                    list buildings, 403 plant summaries, and thermostat addresses read-only
-  thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto
-                                    write a private 0600 Tekmar building contract
   thermite climate status bath_floor --json
                                     query one thermostat&#x27;s status as JSON
 </pre>
+<details id="climate-sync"><summary><code>thermite climate sync</code></summary><pre class="help">usage: thermite climate sync [-h] [--house FILE] [--building ID]
+                             [--building-uuid ID=UUID] [--read-only] [--discover] [-n]
+                             [--url URL] [--no-refresh] [--secrets DIR] [--json]
+
+Sync Tekmar 486 building contracts from devices.yaml and hot-refresh the helper.
+
+`sync` reads every tekmar_cloud gateway and thermostat in instance/devices.yaml,
+preserves existing commissioned building UUIDs (auto-discovering and matching
+any uncommissioned building by bus address), writes updated 0600 contracts into
+service state in one step, and hot-refreshes the running helper with no restart.
+
+options:
+  -h, --help               show this help message and exit
+  --house FILE             path to devices.yaml (default: &lt;site&gt;/instance/devices.yaml)
+  --building ID            sync only this building id (repeatable; default: all
+                           tekmar_cloud buildings)
+  --building-uuid ID=UUID  explicit private Tekmar building UUID override (repeatable)
+  --read-only              force all synced buildings and zones read-only regardless of
+                           devices.yaml
+  --discover               force read-only cloud discovery to verify zone addresses even
+                           when already commissioned
+  -n, --dry-run            preview create/update/unchanged buildings without writing or
+                           refreshing
+  --url URL                climate helper base URL for hot-refresh (default
+                           http://127.0.0.1:13629)
+  --no-refresh             do not call POST /tekmar/buildings/&lt;id&gt;/refresh after writing
+  --secrets DIR            direct local secrets directory (omit to install into
+                           production service state)
+  --json                   print the report as JSON
+
+switches every verb takes:
+  -q, --quiet              print only errors
+  -v, --verbose            also print, on stderr, the commands and HTTP requests it runs
+  --no-color               no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
+
+examples:
+  thermite climate sync             sync all tekmar_cloud buildings from the active site and hot-refresh
+  thermite climate sync --dry-run   show create/update/unchanged buildings without touching service state
+  thermite climate sync --read-only
+                                    force every synced building and zone read-only
+  thermite climate sync --house instance/devices.yaml --secrets var/secrets/climate
+                                    sync a local secrets directory without elevated privileges
+</pre></details>
 <details id="climate-serve"><summary><code>thermite climate serve</code></summary><pre class="help">usage: thermite climate serve [-h] [--listen HOST:PORT] [--secrets DIR] [--allow-remote]
 
 Run the localhost climate helper daemon.
@@ -2234,8 +2290,8 @@ switches every verb takes:
 
 private state:
   Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
-  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
-  and are never written to devices.yaml, Git, logs, or HTTP responses.
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate serve            serve on 127.0.0.1:13629 until Ctrl-C
@@ -2277,8 +2333,8 @@ switches every verb takes:
 
 private state:
   Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
-  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
-  and are never written to devices.yaml, Git, logs, or HTTP responses.
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate commission bath_floor --serial SN1 --encoding celsius_x100 --min-raw 500 --max-raw 3500
@@ -2286,14 +2342,16 @@ examples:
 </pre></details>
 <details id="climate-tekmar-auth"><summary><code>thermite climate tekmar-auth</code></summary><pre class="help">usage: thermite climate tekmar-auth [-h] [--email EMAIL] [--password-file PATH]
                                     [--password-stdin] [--access-token-file PATH]
-                                    [--from-env] [--secrets DIR] [--json]
+                                    [--from-env] [--verify] [--secrets DIR] [--json]
 
 Store Tekmar 486 Cloud credentials privately (0600).
 
 `tekmar-auth` writes Tekmar 486 Cloud credentials into private 0600 state
-(`&lt;secrets&gt;/tekmar_486.json`). Supply credentials via `--from-env`
-(`TEKMAR_EMAIL` / `TEKMAR_PASSWORD`), `--email` + `--password-file`,
-`--password-stdin`, or an interactive prompt. Credentials are never printed.
+(`tekmar_486.json`). On a host with an installed climate helper, omitting
+`--secrets` installs atomically into service custody with zero manual `install`
+commands. Supply credentials via `--from-env` (`TEKMAR_EMAIL` /
+`TEKMAR_PASSWORD`), `--email` + `--password-file`, `--password-stdin`, or an
+interactive prompt. Credentials are never printed.
 
 options:
   -h, --help                show this help message and exit
@@ -2304,7 +2362,9 @@ options:
   --access-token-file PATH  optional file containing a bootstrap Bearer access value
   --from-env                read TEKMAR_EMAIL and TEKMAR_PASSWORD (and optional
                             TEKMAR_ACCESS_TOKEN) from environment
-  --secrets DIR             private secrets directory (default var/secrets/climate)
+  --verify                  verify read-only Tekmar Cloud sign-in before finishing
+  --secrets DIR             direct local secrets directory (omit to install into
+                            production service state)
   --json                    print the report as JSON
 
 switches every verb takes:
@@ -2315,12 +2375,13 @@ switches every verb takes:
 
 private state:
   Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
-  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
-  and are never written to devices.yaml, Git, logs, or HTTP responses.
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
-  thermite climate tekmar-auth --from-env
-                                    store Tekmar credentials from TEKMAR_EMAIL and TEKMAR_PASSWORD
+  thermite climate tekmar-auth      prompt for Tekmar credentials and install directly into service state
+  thermite climate tekmar-auth --from-env --verify
+                                    store and verify Tekmar credentials from environment
   thermite climate tekmar-auth --email user@example.invalid --password-file /run/cred/tekmar
                                     store Tekmar credentials from a file without echoing secrets
 </pre></details>
@@ -2336,8 +2397,8 @@ building UUIDs for `tekmar-commission`.
 
 options:
   -h, --help     show this help message and exit
-  --secrets DIR  private secrets directory holding tekmar_486.json (default
-                 var/secrets/climate)
+  --secrets DIR  private secrets directory holding tekmar_486.json (omit to query the
+                 service container)
   --show-uuids   include full building UUIDs in output (redacted by default)
   --json         print the report as JSON
 
@@ -2348,18 +2409,18 @@ switches every verb takes:
 
 private state:
   Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
-  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
-  and are never written to devices.yaml, Git, logs, or HTTP responses.
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate tekmar-discover  list buildings and thermostats read-only (UUIDs redacted)
   thermite climate tekmar-discover --show-uuids
-                                    include full building UUIDs and ready-to-run tekmar-commission commands
+                                    include full building UUIDs
 </pre></details>
-<details id="climate-tekmar-commission"><summary><code>thermite climate tekmar-commission</code></summary><pre class="help">usage: thermite climate tekmar-commission [-h] --uuid UUID [--writes-enabled]
-                                          [--writable-scenes SCENES] [--zone SPEC]
-                                          [--zones-file PATH] [--from-house FILE]
-                                          [--secrets DIR] [--json]
+<details id="climate-tekmar-commission"><summary><code>thermite climate tekmar-commission</code></summary><pre class="help">usage: thermite climate tekmar-commission [-h] [--uuid UUID] [--writes-enabled]
+                                          [--read-only] [--writable-scenes SCENES]
+                                          [--zone SPEC] [--zones-file PATH]
+                                          [--from-house FILE] [--secrets DIR] [--json]
                                           BUILDING
 
 Validate and store a private 0600 Tekmar building contract.
@@ -2368,16 +2429,20 @@ Validate and store a private 0600 Tekmar building contract.
 UUID, write enablement gate, optional writable scenes, and per-zone address and
 hard temperature limits) via tekmar_api.TekmarBuildingContract and writes it
 atomically with mode 0600 inside `&lt;secrets&gt;/tekmar_buildings/&lt;BUILDING&gt;.json`.
-Building UUIDs are never stored in devices.yaml or printed back.
+Omit `--uuid` to preserve an already-commissioned building&#x27;s UUID. Building
+UUIDs are never stored in devices.yaml or printed back.
 
 positional arguments:
   BUILDING                  building id (snake_case, e.g. main_house)
 
 options:
   -h, --help                show this help message and exit
-  --uuid UUID               Tekmar building UUID (stored privately in 0600 state only)
+  --uuid UUID               Tekmar building UUID (stored privately in 0600 state; omit
+                            to keep existing)
   --writes-enabled          allow commands/scene writes for this building (default:
-                            read-only)
+                            derived from --from-house or read-only)
+  --read-only               force read-only even when --from-house lists controlled
+                            zones
   --writable-scenes SCENES  comma-separated allowed scene names (e.g. Home,Away)
   --zone SPEC               zone mapping spec (repeatable: id=...,addr=...,hard_min=...,
                             hard_max=...,hard_floor_max=...,modes=Off|Heat|Cool|Auto or
@@ -2396,14 +2461,14 @@ switches every verb takes:
 
 private state:
   Commissioning contracts, OAuth tokens, and Tekmar 486 credentials are stored
-  under --secrets DIR (default var/secrets/climate; directory 0700, files 0600)
-  and are never written to devices.yaml, Git, logs, or HTTP responses.
+  in private 0700/0600 service state (or --secrets DIR for local staging) and
+  are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
   thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --from-house instance/devices.yaml
-                                    commission a read-only Tekmar building from all tekmar_cloud thermostats in devices.yaml
-  thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto
-                                    commission a read-only Tekmar building with one zone
+                                    commission a Tekmar building from all tekmar_cloud thermostats in devices.yaml
+  thermite climate tekmar-commission main_house --from-house instance/devices.yaml
+                                    re-sync an existing building while preserving its private UUID
   thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --writes-enabled --writable-scenes Home,Away --zones-file zones.json
                                     commission a write-enabled Tekmar building from a JSON zone list
 </pre></details>
@@ -2411,9 +2476,9 @@ examples:
 
 Query thermostat status from the localhost climate helper.
 
-`status` queries the localhost climate helper daemon and reports NuHeat and
-Tekmar 486 readings, plant summaries, cloud-receipt freshness, commissioning
-state, and last write state.
+`status` queries the localhost climate helper daemon over loopback HTTP and
+reports NuHeat and Tekmar 486 readings, plant summaries, cloud-receipt
+freshness, commissioning state, and last write state.
 
 positional arguments:
   DEVICE         optional thermostat device id
@@ -2421,7 +2486,7 @@ positional arguments:
 options:
   -h, --help     show this help message and exit
   --url URL      climate helper base URL (default http://127.0.0.1:13629)
-  --secrets DIR  private secrets directory used when listing commissioned devices
+  --secrets DIR  deprecated no-op; status queries the helper over loopback HTTP only
   --json         print the report as JSON
 
 switches every verb takes:

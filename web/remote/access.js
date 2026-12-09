@@ -58,7 +58,10 @@
     unknown_zone: "thermite does not know that climate zone.",
     unknown_building: "thermite does not know that building.",
     unknown_preset: "thermite does not know that climate preset.",
-    unknown_event: "thermite does not know that climate event."
+    unknown_event: "thermite does not know that climate event.",
+    tekmar_auth_failed: "Tekmar Cloud rejected that email or password. Check your credentials and try again.",
+    tekmar_auth_required: "Sign in to Tekmar Cloud before syncing buildings.",
+    tekmar_sync_conflict: "Could not match a building automatically. Check zone bus addresses or sync from CLI."
   };
   // The gateway sends a stream frame at least this often: a heartbeat,
   // {"type":"heartbeat"}, while it has nothing else (oh_identity.streams.HEARTBEAT).
@@ -772,6 +775,35 @@
         const answer = await data("/api/v1/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }) });
         stale(revision); user = principal(answer.user); csrf = answer.csrf; notify("change"); return user;
       },
+      async tokenLogin(username, password, name) {
+        if (legacy) throw problem("access_not_configured", 404);
+        if (mock) { await loadSecurity(); user = fake().user; notify("change"); return user; }
+        const address = new URL(origin);
+        if (guestOnly || address.protocol !== "https:" && !["127.0.0.1", "localhost", "[::1]"].includes(address.hostname)) throw problem("secure_connection_required");
+        if (!(await loadSecurity()).enabled) throw problem("auth_disabled", 403);
+        ended = false; authRevision++; const revision = authRevision;
+        const payload = { username: String(username || "").trim(), password: String(password || ""), name: String(name || label || "TUI").slice(0, 80) };
+        const answer = await data("/api/v1/token-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, false, true);
+        stale(revision);
+        if (!answer || typeof answer.token !== "string" || !answer.user) throw problem("invalid_response");
+        token = answer.token;  // lint: allow — credential minted by authenticated HTTPS token-login
+        user = principal(answer.user);
+        if (typeof config.saveToken === "function") {
+          try {
+            config.saveToken({
+              version: 1,
+              origin,
+              token: answer.token,  // lint: allow — saved to owner-only 0600 credential file
+              id: String(answer.id || ""),
+              expires_at: String(answer.expires_at || "")
+            });
+          } catch (_) { /* keep live session even if disk store is unavailable */ }
+        }
+        notify("change");
+        if (client.accountsExist() && watchedRooms.size > 0) policyPoll.start();
+        if (locksWatched) lockPoll.start();
+        return user;
+      },
       async logout() {
         if (guestOnly) throw problem("secure_connection_required");
         try {
@@ -779,7 +811,13 @@
           if (mock) return await fake().request("/api/v1/logout");
           if (!token) { const session = await data("/api/v1/session"); csrf = session.csrf; }
           return await data("/api/v1/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, true);
-        } finally { token = null; lost("login_required"); }
+        } finally {
+          token = null;
+          if (typeof config.clearToken === "function") {
+            try { config.clearToken(); } catch (_) { /* ignore */ }
+          }
+          lost("login_required");
+        }
       },
       async setSecurity(value) {
         if (legacy || mock) throw problem("access_not_configured", 404);

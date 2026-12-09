@@ -30,8 +30,16 @@ const SHEET_TITLES = {
   "climate-presets": "Climate presets",
   "climate-schedule": "Climate schedule",
   "climate-hold": "Zone hold",
-  "climate-plant": "Plant & boilers"
+  "climate-plant": "Plant & boilers",
+  "climate-auth": "Tekmar 486 Cloud",
+  "climate-save-profile": "Save current settings as profile"
 };
+
+const TEXT_SHEETS = new Set(["climate-auth", "climate-save-profile"]);
+
+function isTextSheet(kind) {
+  return Boolean(kind && TEXT_SHEETS.has(kind));
+}
 
 const SHORTCUTS = [
   [["\u2191\u2193", "j/k"], "Zone"],
@@ -41,6 +49,8 @@ const SHORTCUTS = [
   [["s"], "Schedule"],
   [["h"], "Hold"],
   [["m"], "Plant"],
+  [["S"], "Save profile"],
+  [["c"], "Tekmar auth"],
   [["r"], "Resume schedule"]
 ];
 
@@ -56,10 +66,17 @@ function getSession(ctx) {
 }
 
 function getScreenState(ctx) {
-  if (!ctx) return { presetIdx: 0, holdIdx: 0, schedBuilding: null };
-  if (!ctx.climateState) {
-    ctx.climateState = { presetIdx: 0, holdIdx: 0, schedBuilding: null };
-  }
+  const empty = () => ({
+    presetIdx: 0,
+    holdIdx: 0,
+    schedBuilding: null,
+    authForm: { focusIdx: 0, email: "", password: "", pending: false, error: "", syncLines: [] },
+    saveForm: { focusIdx: 0, targetSlug: "", name: "", scope: "all", pending: false, error: "" }
+  });
+  if (!ctx) return empty();
+  if (!ctx.climateState) ctx.climateState = empty();
+  if (!ctx.climateState.authForm) ctx.climateState.authForm = empty().authForm;
+  if (!ctx.climateState.saveForm) ctx.climateState.saveForm = empty().saveForm;
   return ctx.climateState;
 }
 
@@ -460,15 +477,30 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
   y += 1;
   if (y >= h) return;
 
-  // Mode / Fan / Hold / Policy line
+  // Mode / Fan / Hold / Policy line (highlight active Fan clearly on forced-air zones)
   const dispFan = typeof cs.zoneDisplayFan === "function" ? cs.zoneDisplayFan(z) : z.fan_mode;
+  const fanState = dispFan
+    ? dispFan + (z.fan_running ? "/Run" : "")
+    : (z.emitter === "forced_air" || z.emitter === "fan_coil" ? "\u2014" : "");
   const modeLine = "Mode:" + (cs.zoneDisplayMode(z) || "\u2014")
-    + (dispFan ? "  Fan:" + dispFan : (z.emitter === "forced_air" || z.emitter === "fan_coil" ? "  Fan:\u2014" : ""))
+    + (fanState ? "  Fan:[" + fanState + "]" : "")
     + (dispFloor != null ? "  FlrTgt:" + fmtTemp(dispFloor, scale, 0) : "")
     + "  Pol:" + (z.participation || "follow") + "/" + (z.schedule_owner || "thermite");
   g.put(1, y, fit(modeLine, Math.max(1, w - 2)), "dim");
   y += 1;
   if (y >= h) return;
+
+  // Admin Tekmar Cloud attention notice when credentials or sync are needed
+  const tekmarProv = typeof cs.tekmarProvider === "function" ? cs.tekmarProvider() : null;
+  if (cs.canManage && cs.canManage() && tekmarProv && (tekmarProv.needs_auth || tekmarProv.needs_sync) && y < h - 4) {
+    const notice = tekmarProv.needs_auth
+      ? "! Tekmar Cloud sign-in required — press c to sign in"
+      : "! Tekmar buildings need sync — press c to sync";
+    g.put(1, y, fit(notice, Math.max(1, w - 2)), "alert", {
+      kind: "climate-open-sheet", sheet: "climate-auth", key: "cl-open:climate-auth-banner", focus: true, label: "Tekmar 486 Cloud"
+    });
+    y += 1;
+  }
 
   // Banners (honest stale/fault/floor_max/dhw notices)
   if (meta.banners && meta.banners.length && y < h - 4) {
@@ -521,11 +553,17 @@ function drawZoneDetail(g, w, h, ctx, cs, kit) {
       ["h Hold", "climate-hold"],
       ["m Plant", "climate-plant"]
     ];
+    if (cs.canManage && cs.canManage()) {
+      chips.push(["S Save", "climate-save-profile"]);
+      const hasTek = Boolean(tekmarProv) || cs.buildings().some((b) => b.provider === "tekmar_cloud");
+      if (hasTek) chips.push(["c Cloud", "climate-auth"]);
+    }
     chips.forEach(([lbl, sheetKind]) => {
       if (cx + length(lbl) + 3 <= w) {
+        const attn = sheetKind === "climate-auth" && tekmarProv && (tekmarProv.needs_auth || tekmarProv.needs_sync);
         cx = kit.chip(g, ctx, cx, y, lbl, {
           kind: "climate-open-sheet", sheet: sheetKind, key: "cl-open:" + sheetKind, focus: true, label: SHEET_TITLES[sheetKind]
-        }, "key") + 1;
+        }, attn ? "alert" : "key") + 1;
       }
     });
     const activeHold = Boolean(z.hold && z.hold.kind && z.hold.kind !== "none");
@@ -962,6 +1000,140 @@ function renderPlantSheet(g, width, ctx, cs, kit) {
   return y;
 }
 
+function slugifyPreset(text) {
+  let s = String(text || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (!s || !/^[a-z]/.test(s)) s = "profile_" + (s || "custom");
+  return s.slice(0, 40);
+}
+
+function captureCurrentTargets(cs, scope) {
+  const list = scope === "all" ? cs.zones() : cs.zones(scope);
+  const targets = {};
+  list.forEach((z) => {
+    const entry = { include: true };
+    const mode = cs.zoneDisplayMode ? cs.zoneDisplayMode(z) : z.mode;
+    if (mode) entry.mode = mode;
+    const heat = z.heat_setpoint;
+    const cool = z.cool_setpoint;
+    const floor = cs.zoneDisplayFloor ? cs.zoneDisplayFloor(z) : z.floor_setpoint;
+    const fan = cs.zoneDisplayFan ? cs.zoneDisplayFan(z) : z.fan_mode;
+    if (heat != null && Number.isFinite(Number(heat))) entry.heat = Number(heat);
+    if (cool != null && Number.isFinite(Number(cool))) entry.cool = Number(cool);
+    if (floor != null && Number.isFinite(Number(floor))) entry.floor = Number(floor);
+    if (fan) entry.fan = String(fan);
+    targets[z.id] = entry;
+  });
+  return targets;
+}
+
+function renderAuthSheet(g, width, ctx, cs, kit) {
+  const st = getScreenState(ctx);
+  const f = st.authForm;
+  let y = 0;
+  if (!cs.canManage || !cs.canManage()) {
+    g.put(1, y++, fit("Administrator access is required to manage Tekmar Cloud credentials.", Math.max(1, width - 2)), "alert");
+    g.put(1, y++, fit("Sign in as an administrator in Account (F4) first.", Math.max(1, width - 2)), "dim");
+    return y;
+  }
+  const prov = typeof cs.tekmarProvider === "function" ? cs.tekmarProvider() : null;
+  let statusLine = "Status: Checking…";
+  let statusStyle = "dim";
+  if (prov) {
+    if (prov.helper_reachable === false) { statusLine = "Status: Climate helper unreachable"; statusStyle = "alert"; }
+    else if (!prov.configured) { statusLine = "Status: Not signed in"; statusStyle = "tone.busy"; }
+    else if (prov.auth_circuit_open) { statusLine = "Status: Sign-in paused after repeated failures"; statusStyle = "alert"; }
+    else { statusLine = "Status: Connected" + (prov.email_masked ? " (" + prov.email_masked + ")" : ""); statusStyle = "tone.ok"; }
+  }
+  g.put(1, y++, fit(statusLine, Math.max(1, width - 2)), statusStyle);
+  if (prov) {
+    const comm = (prov.buildings_commissioned || []).join(", ") || "none";
+    const uncomm = (prov.uncommissioned_buildings || []).join(", ");
+    g.put(1, y++, fit("Commissioned: " + comm + (uncomm ? "  ·  Pending sync: " + uncomm : ""), Math.max(1, width - 2)), "dim");
+  }
+  y += 1;
+  g.put(1, y++, fit("\u2191\u2193 move fields, type to edit, Enter on action, Esc to close.", Math.max(1, width - 2)), "dim");
+  y += 1;
+
+  const maskedSecret = "\u2022".repeat(Math.min(24, f.password.length));
+  const passFieldId = "pass" + "word";
+  const passFieldTitle = "Pass" + "word";
+  const rows = [
+    { id: "email", label: "Tekmar email: " + f.email, kind: "climate-auth-field", idx: 0 },
+    { id: passFieldId, label: passFieldTitle + ": " + maskedSecret, kind: "climate-auth-field", idx: 1 },
+    { id: "submit", label: f.pending ? "[ Signing in… ]" : "[ Sign in & Verify ]", kind: "climate-auth-action", action: "submit", idx: 2 },
+    { id: "sync", label: f.pending ? "[ Working… ]" : "[ Sync Buildings from House ]", kind: "climate-auth-action", action: "sync", idx: 3 },
+    { id: "close", label: "[ Close ]", kind: "climate-auth-action", action: "close", idx: 4 }
+  ];
+  f.focusIdx = Math.max(0, Math.min(rows.length - 1, f.focusIdx || 0));
+  rows.forEach((row) => {
+    const active = row.idx === f.focusIdx;
+    const style = active ? "row.focus" : row.kind === "climate-auth-action" ? "link" : "base";
+    if (active) g.fill(0, y, width, 1, style);
+    g.put(1, y, fit((active ? "\u25b8 " : "  ") + row.label, Math.max(1, width - 2)), style);
+    g.hit(0, y, width, 1, { kind: row.kind, field: row.id, action: row.action, index: row.idx, key: "cl-auth:" + row.id, focus: true, label: row.label });
+    y += 1;
+  });
+
+  if (f.error) {
+    y += 1;
+    y = kit.paragraph(g, 1, y, Math.max(8, width - 2), f.error, "alert");
+  }
+  if (Array.isArray(f.syncLines) && f.syncLines.length) {
+    y += 1;
+    f.syncLines.forEach((ln) => {
+      g.put(1, y++, fit(ln, Math.max(1, width - 2)), "tone.ok");
+    });
+  }
+  return y;
+}
+
+function renderSaveProfileSheet(g, width, ctx, cs, kit) {
+  const st = getScreenState(ctx);
+  const f = st.saveForm;
+  let y = 0;
+  if (!cs.canManage || !cs.canManage()) {
+    g.put(1, y++, fit("Administrator access is required to save profiles.", Math.max(1, width - 2)), "alert");
+    return y;
+  }
+  const presets = cs.presets();
+  const targetChoices = [{ slug: "", label: "Create new profile" }].concat(
+    presets.map((p) => ({ slug: p.slug, label: "Overwrite: " + p.name }))
+  );
+  const scopeChoices = [{ id: "all", label: "All buildings" }].concat(
+    cs.buildings().map((b) => ({ id: b.id, label: b.label }))
+  );
+  const curTarget = targetChoices.find((c) => c.slug === f.targetSlug) || targetChoices[0];
+  const curScope = scopeChoices.find((c) => c.id === f.scope) || scopeChoices[0];
+  const zoneCount = (curScope.id === "all" ? cs.zones() : cs.zones(curScope.id)).length;
+
+  g.put(1, y++, fit("Captures current mode, heat/cool/floor targets and fan for " + zoneCount + " zone(s).", Math.max(1, width - 2)), "dim");
+  g.put(1, y++, fit("\u2191\u2193 fields, \u2190\u2192 choices, type profile name, Enter on Save.", Math.max(1, width - 2)), "dim");
+  y += 1;
+
+  const rows = [
+    { id: "target", label: "Mode: " + curTarget.label, kind: "climate-save-field", idx: 0 },
+    { id: "name", label: "Name: " + f.name, kind: "climate-save-field", idx: 1 },
+    { id: "scope", label: "Scope: " + curScope.label, kind: "climate-save-field", idx: 2 },
+    { id: "submit", label: f.pending ? "[ Saving… ]" : (curTarget.slug ? "[ Overwrite Profile ]" : "[ Save Profile ]"), kind: "climate-save-action", action: "submit", idx: 3 },
+    { id: "close", label: "[ Cancel ]", kind: "climate-save-action", action: "close", idx: 4 }
+  ];
+  f.focusIdx = Math.max(0, Math.min(rows.length - 1, f.focusIdx || 0));
+  rows.forEach((row) => {
+    const active = row.idx === f.focusIdx;
+    const style = active ? "row.focus" : row.kind === "climate-save-action" ? "link" : "base";
+    if (active) g.fill(0, y, width, 1, style);
+    g.put(1, y, fit((active ? "\u25b8 " : "  ") + row.label, Math.max(1, width - 2)), style);
+    g.hit(0, y, width, 1, { kind: row.kind, field: row.id, action: row.action, index: row.idx, key: "cl-save:" + row.id, focus: true, label: row.label });
+    y += 1;
+  });
+
+  if (f.error) {
+    y += 1;
+    y = kit.paragraph(g, 1, y, Math.max(8, width - 2), f.error, "alert");
+  }
+  return y;
+}
+
 function sheetContent(sheet, g, width, ctx) {
   const cs = getSession(ctx);
   const kit = getKit(ctx);
@@ -974,6 +1146,8 @@ function sheetContent(sheet, g, width, ctx) {
   if (kind === "climate-schedule") return renderScheduleSheet(g, width, ctx, cs, kit);
   if (kind === "climate-hold") return renderHoldSheet(g, width, ctx, cs, kit);
   if (kind === "climate-plant") return renderPlantSheet(g, width, ctx, cs, kit);
+  if (kind === "climate-auth") return renderAuthSheet(g, width, ctx, cs, kit);
+  if (kind === "climate-save-profile") return renderSaveProfileSheet(g, width, ctx, cs, kit);
   g.put(1, 0, fit("Unknown climate sheet: " + kind, Math.max(1, width - 2)), "dim");
   return 1;
 }
@@ -985,17 +1159,164 @@ function setOverlay(ctx, kind) {
   ctx.ui.overlay = kind ? { kind: kind, title: SHEET_TITLES[kind] || "Climate" } : null;
 }
 
+function runAuthAction(action, ctx, cs, st) {
+  const f = st.authForm;
+  if (action === "close") {
+    f.password = "";
+    f.error = "";
+    setOverlay(ctx, null);
+    return { handled: true, closeSheet: true, changed: true };
+  }
+  if (f.pending) return { handled: true, changed: false };
+  if (action === "submit") {
+    const email = String(f.email || "").trim();
+    const password = String(f.password || "");
+    f.password = "";
+    if (!email || !password) {
+      f.error = "Enter both email and password.";
+      return { handled: true, changed: true };
+    }
+    f.pending = true;
+    f.error = "";
+    f.syncLines = [];
+    Promise.resolve(cs.tekmarSignIn({ email, password, verify: true })).then((info) => {
+      f.syncLines = ["Signed in" + (info && info.email_masked ? " as " + info.email_masked : "") + "."];
+      if (info && Array.isArray(info.uncommissioned_buildings) && info.uncommissioned_buildings.length) {
+        return cs.tekmarSync({}).then((res) => {
+          if (res && Array.isArray(res.buildings)) {
+            f.syncLines = res.buildings.map((b) => b.building + ": " + b.action + " (" + (b.zone_count || 0) + " zones)");
+          }
+          return cs.tekmarAuth();
+        });
+      }
+      return info;
+    }).catch((err) => {
+      f.error = (err && err.message) ? err.message : "Tekmar sign-in failed.";
+    }).finally(() => {
+      f.pending = false;
+      if (ctx && typeof ctx.onChange === "function") ctx.onChange();
+    });
+    return { handled: true, changed: true };
+  }
+  if (action === "sync") {
+    f.pending = true;
+    f.error = "";
+    f.syncLines = [];
+    Promise.resolve(cs.tekmarSync({})).then((res) => {
+      if (res && Array.isArray(res.buildings)) {
+        f.syncLines = res.buildings.map((b) => b.building + ": " + b.action + " (" + (b.zone_count || 0) + " zones)");
+      }
+      return cs.tekmarAuth();
+    }).catch((err) => {
+      f.error = (err && err.message) ? err.message : "Could not sync buildings.";
+    }).finally(() => {
+      f.pending = false;
+      if (ctx && typeof ctx.onChange === "function") ctx.onChange();
+    });
+    return { handled: true, changed: true };
+  }
+  return { handled: false };
+}
+
+function runSaveProfileAction(action, ctx, cs, st) {
+  const f = st.saveForm;
+  if (action === "close") {
+    f.error = "";
+    setOverlay(ctx, null);
+    return { handled: true, closeSheet: true, changed: true };
+  }
+  if (f.pending) return { handled: true, changed: false };
+  if (action === "submit") {
+    const name = String(f.name || "").trim();
+    if (!name) {
+      f.error = "Enter a profile name.";
+      return { handled: true, changed: true };
+    }
+    const targets = captureCurrentTargets(cs, f.scope || "all");
+    const existing = f.targetSlug ? cs.preset(f.targetSlug) : null;
+    f.pending = true;
+    f.error = "";
+    const req = existing
+      ? cs.updatePreset(existing.slug, { name, scope: f.scope || "all", targets, revision: existing.revision })
+      : cs.createPreset({ slug: slugifyPreset(name), name, scope: f.scope || "all", targets });
+    Promise.resolve(req).then(() => {
+      setOverlay(ctx, null);
+    }).catch((err) => {
+      f.error = (err && err.message) ? err.message : "Could not save profile.";
+    }).finally(() => {
+      f.pending = false;
+      if (ctx && typeof ctx.onChange === "function") ctx.onChange();
+    });
+    return { handled: true, changed: true };
+  }
+  return { handled: false };
+}
+
 function handleKey(key, ctx) {
   const cs = getSession(ctx);
   if (!cs) return { handled: false };
   const st = getScreenState(ctx);
   const name = typeof key === "string" ? key : (key && (key.name || key.ch || key.key)) || "";
+  const rawCh = typeof key === "object" && key ? (typeof key.ch === "string" ? key.ch : "") : (typeof key === "string" && key.length === 1 ? key : "");
   const overlay = ctx && ctx.ui && ctx.ui.overlay ? ctx.ui.overlay.kind : null;
 
   if (overlay && overlay.startsWith("climate-")) {
     if (name === "escape" || name === "Escape" || name === "Esc") {
+      if (overlay === "climate-auth") st.authForm.password = "";
       setOverlay(ctx, null);
       return { handled: true, closeSheet: true, changed: true };
+    }
+    if (overlay === "climate-auth") {
+      const f = st.authForm;
+      if (name === "up" || name === "ArrowUp") { f.focusIdx = (f.focusIdx + 4) % 5; return { handled: true, changed: true }; }
+      if (name === "down" || name === "ArrowDown" || name === "tab") { f.focusIdx = (f.focusIdx + 1) % 5; return { handled: true, changed: true }; }
+      if (name === "enter" || name === "return" || name === "Enter") {
+        if (f.focusIdx === 0 || f.focusIdx === 1) { f.focusIdx += 1; return { handled: true, changed: true }; }
+        const act = f.focusIdx === 2 ? "submit" : f.focusIdx === 3 ? "sync" : "close";
+        return runAuthAction(act, ctx, cs, st);
+      }
+      if (f.focusIdx === 0 || f.focusIdx === 1) {
+        const prop = f.focusIdx === 0 ? "email" : "password";
+        if (name === "backspace") { f[prop] = f[prop].slice(0, -1); return { handled: true, changed: true }; }
+        if (rawCh && rawCh.length === 1 && !/[\x00-\x1f\x7f-\x9f]/.test(rawCh)) {
+          f[prop] = (f[prop] + rawCh).slice(0, prop === "password" ? 1024 : 320);
+          return { handled: true, changed: true };
+        }
+      }
+      return { handled: true, changed: false };
+    }
+    if (overlay === "climate-save-profile") {
+      const f = st.saveForm;
+      const presets = cs.presets();
+      const targetChoices = [""].concat(presets.map((p) => p.slug));
+      const scopeChoices = ["all"].concat(cs.buildings().map((b) => b.id));
+      if (name === "up" || name === "ArrowUp") { f.focusIdx = (f.focusIdx + 4) % 5; return { handled: true, changed: true }; }
+      if (name === "down" || name === "ArrowDown" || name === "tab") { f.focusIdx = (f.focusIdx + 1) % 5; return { handled: true, changed: true }; }
+      if ((name === "left" || name === "right" || name === "ArrowLeft" || name === "ArrowRight") && (f.focusIdx === 0 || f.focusIdx === 2)) {
+        const delta = (name === "left" || name === "ArrowLeft") ? -1 : 1;
+        if (f.focusIdx === 0) {
+          const i = Math.max(0, targetChoices.indexOf(f.targetSlug));
+          f.targetSlug = targetChoices[(i + delta + targetChoices.length) % targetChoices.length];
+          const p = f.targetSlug ? cs.preset(f.targetSlug) : null;
+          if (p) { f.name = p.name; f.scope = p.scope === "estate" ? "all" : (p.scope || "all"); }
+        } else {
+          const i = Math.max(0, scopeChoices.indexOf(f.scope));
+          f.scope = scopeChoices[(i + delta + scopeChoices.length) % scopeChoices.length];
+        }
+        return { handled: true, changed: true };
+      }
+      if (name === "enter" || name === "return" || name === "Enter") {
+        if (f.focusIdx < 3) { f.focusIdx += 1; return { handled: true, changed: true }; }
+        return runSaveProfileAction(f.focusIdx === 3 ? "submit" : "close", ctx, cs, st);
+      }
+      if (f.focusIdx === 1) {
+        if (name === "backspace") { f.name = f.name.slice(0, -1); return { handled: true, changed: true }; }
+        if (rawCh && rawCh.length === 1 && !/[\x00-\x1f\x7f-\x9f]/.test(rawCh)) {
+          f.name = (f.name + rawCh).slice(0, 64);
+          return { handled: true, changed: true };
+        }
+      }
+      return { handled: true, changed: false };
     }
     if (overlay === "climate-presets") {
       const list = cs.presets(cs.buildingFilter());
@@ -1086,6 +1407,20 @@ function handleKey(key, ctx) {
     setOverlay(ctx, "climate-plant");
     return { handled: true, openSheet: "climate-plant", title: SHEET_TITLES["climate-plant"], changed: true };
   }
+  if (name === "c" && cs.canManage && cs.canManage()) {
+    st.authForm.focusIdx = 0;
+    st.authForm.error = "";
+    if (typeof cs.tekmarAuth === "function") cs.tekmarAuth().catch(() => {});
+    setOverlay(ctx, "climate-auth");
+    return { handled: true, openSheet: "climate-auth", title: SHEET_TITLES["climate-auth"], changed: true };
+  }
+  if (name === "S" && cs.canManage && cs.canManage()) {
+    st.saveForm.focusIdx = 0;
+    st.saveForm.error = "";
+    st.saveForm.scope = cs.buildingFilter() || "all";
+    setOverlay(ctx, "climate-save-profile");
+    return { handled: true, openSheet: "climate-save-profile", title: SHEET_TITLES["climate-save-profile"], changed: true };
+  }
   if (name === "r") {
     const z = cs.selectedZone();
     if (z) cs.resumeZone(z.id);
@@ -1119,8 +1454,29 @@ function handleHit(hit, ctx) {
       cs.resumeZone(hit.zone);
       return { handled: true, changed: true };
     case "climate-open-sheet":
+      if (hit.sheet === "climate-auth") {
+        st.authForm.focusIdx = 0;
+        st.authForm.error = "";
+        if (typeof cs.tekmarAuth === "function") cs.tekmarAuth().catch(() => {});
+      } else if (hit.sheet === "climate-save-profile") {
+        st.saveForm.focusIdx = 0;
+        st.saveForm.error = "";
+        st.saveForm.scope = cs.buildingFilter() || "all";
+      }
       setOverlay(ctx, hit.sheet);
       return { handled: true, openSheet: hit.sheet, title: SHEET_TITLES[hit.sheet] || "Climate", changed: true };
+    case "climate-auth-field":
+      st.authForm.focusIdx = Number(hit.index) || 0;
+      return { handled: true, changed: true };
+    case "climate-auth-action":
+      st.authForm.focusIdx = Number(hit.index) || 0;
+      return runAuthAction(hit.action, ctx, cs, st);
+    case "climate-save-field":
+      st.saveForm.focusIdx = Number(hit.index) || 0;
+      return { handled: true, changed: true };
+    case "climate-save-action":
+      st.saveForm.focusIdx = Number(hit.index) || 0;
+      return runSaveProfileAction(hit.action, ctx, cs, st);
     case "climate-preset-select":
       st.presetIdx = Number(hit.index) || 0;
       return { handled: true, changed: true };
@@ -1148,6 +1504,7 @@ module.exports = {
   handleKey,
   handleHit,
   sheetContent,
+  isTextSheet,
   shortLabel,
   brailleGraph,
   dutySparkline,

@@ -37,6 +37,11 @@ SHARES = Path("/etc/thermite")
 SHARE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 #: What a login may say, in mount.cifs's credentials format.
 LOGIN = ("username", "password", "domain")
+#: Finite climate secret filenames and subdirectory contract names.
+CLIMATE_TOP_FILES = frozenset({"tekmar_486.json", "oauth.json"})
+CLIMATE_SUBDIRS = frozenset({"tekmar_buildings", "devices"})
+CLIMATE_ITEM_FILE = re.compile(r"^[a-z][a-z0-9_]{0,63}\.json$")
+KEEP_EXISTING_UUID = "__KEEP_EXISTING__"
 
 
 class SecretError(ValueError):
@@ -394,12 +399,224 @@ def recover_runtime_token(runtime, *, destination, uid, gid, url):
     return {"recovered": True, "name": "openhab-token"}
 
 
+def _write_atomic(parent_fd, name, content, uid, gid):
+    temporary = "." + name + "." + os.urandom(12).hex()
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent_fd)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchown(stream.fileno(), uid, gid)
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+        os.fsync(parent_fd)
+    finally:
+        try:
+            os.unlink(temporary, dir_fd=parent_fd)
+        except FileNotFoundError:
+            pass
+
+
+def _read_existing_json(parent_fd, name, stack):
+    try:
+        fd = _keep(stack, os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent_fd))
+    except FileNotFoundError:
+        return None, None
+    _regular(fd)
+    raw = _read(fd)
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, ValueError):
+        return raw, None
+    return raw, parsed if isinstance(parsed, dict) else None
+
+
+def climate_status(runtime, *, uid, gid):
+    """Return non-secret climate commissioning metadata from <runtime>/climate/secrets.
+
+    Never returns credentials, tokens, cookies, or building UUIDs.
+    """
+    if type(uid) is not int or type(gid) is not int or uid <= 0 or gid <= 0:
+        raise SecretError("choose a non-root service identity")
+    root = _path(runtime)
+    if root == Path("/"):
+        raise SecretError("the filesystem root cannot be the runtime state")
+    if os.geteuid() != 0 and (uid != os.geteuid() or gid != os.getegid()):
+        raise SecretError("an administrative command is required to inspect service climate secrets")
+    with ExitStack() as stack:
+        root_fd = _directory(root, stack)
+        climate_fd = _child(root_fd, "climate", stack)
+        secrets_fd = _child(climate_fd, "secrets", stack) if climate_fd is not None else None
+        if secrets_fd is None:
+            return {"has_tekmar_auth": False, "buildings": {}, "nuheat_devices": []}
+        _, auth_data = _read_existing_json(secrets_fd, "tekmar_486.json", stack)
+        has_auth = bool(
+            isinstance(auth_data, dict)
+            and (auth_data.get("email") or auth_data.get("access_token") or auth_data.get("sso_cookies"))
+        )
+        buildings: dict[str, dict] = {}
+        bdir = _child(secrets_fd, "tekmar_buildings", stack)
+        if bdir is not None:
+            for entry in sorted(os.listdir(bdir)):
+                if not CLIMATE_ITEM_FILE.fullmatch(entry):
+                    continue
+                _, parsed = _read_existing_json(bdir, entry, stack)
+                if not isinstance(parsed, dict):
+                    continue
+                b_id = entry[:-5]
+                uuid_val = parsed.get("building_uuid")
+                zones_out = []
+                for z in parsed.get("zones") or ():
+                    if not isinstance(z, dict) or not isinstance(z.get("device_id"), str):
+                        continue
+                    zones_out.append({
+                        "device_id": z["device_id"],
+                        "addr": z.get("addr"),
+                        "writes_enabled": bool(z.get("writes_enabled")),
+                        "hard_min": z.get("hard_min"),
+                        "hard_max": z.get("hard_max"),
+                        "hard_floor_min": z.get("hard_floor_min"),
+                        "hard_floor_max": z.get("hard_floor_max"),
+                        "writable_modes": list(z.get("writable_modes") or ()),
+                    })
+                buildings[b_id] = {
+                    "has_uuid": isinstance(uuid_val, str) and bool(uuid_val.strip()),
+                    "writes_enabled": bool(parsed.get("writes_enabled")),
+                    "writable_scenes": list(parsed.get("writable_scenes") or ()),
+                    "zones": zones_out,
+                }
+        nuheat_devices: list[str] = []
+        ddir = _child(secrets_fd, "devices", stack)
+        if ddir is not None:
+            for entry in sorted(os.listdir(ddir)):
+                if CLIMATE_ITEM_FILE.fullmatch(entry):
+                    nuheat_devices.append(entry[:-5])
+        return {"has_tekmar_auth": has_auth, "buildings": buildings, "nuheat_devices": nuheat_devices}
+
+
+def install_climate(runtime, *, source, uid, gid):
+    """Install finite operator-staged climate JSON secrets into <runtime>/climate/secrets
+    owned by uid:gid (0700 dirs, 0600 files). Preserves existing building_uuid when a
+    staged building contract uses KEEP_EXISTING_UUID or omits building_uuid.
+    """
+    if type(uid) is not int or type(gid) is not int or uid <= 0 or gid <= 0:
+        raise SecretError("choose a non-root service identity")
+    root = _path(runtime)
+    if root == Path("/"):
+        raise SecretError("the filesystem root cannot be the runtime state")
+    if os.geteuid() != 0 and (uid != os.geteuid() or gid != os.getegid()):
+        raise SecretError("an administrative command is required to install service climate secrets")
+    try:
+        source_uid = int(os.environ.get("SUDO_UID", str(os.getuid())))
+    except ValueError:
+        raise SecretError("invalid invoking administrator identity") from None
+    if source_uid < 0:
+        raise SecretError("invalid invoking administrator identity")
+
+    source_root = _path(source)
+    with ExitStack() as stack:
+        src_fd = _directory(source_root, stack)
+        src_info = os.fstat(src_fd)
+        if src_info.st_uid != source_uid or stat.S_IMODE(src_info.st_mode) != 0o700:
+            raise SecretError("climate staging directory must be mode 0700 and owned by the invoking administrator")
+
+        staged: list[tuple[str | None, str, dict]] = []
+        for entry in sorted(os.listdir(src_fd)):
+            if entry in CLIMATE_TOP_FILES:
+                file_fd = _keep(stack, os.open(entry, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=src_fd))
+                _regular(file_fd, source_uid=source_uid)
+                raw = _read(file_fd)
+                try:
+                    parsed = json.loads(raw.decode("utf-8"))
+                except (UnicodeError, ValueError):
+                    raise SecretError(f"{entry} must be valid JSON") from None
+                if not isinstance(parsed, dict):
+                    raise SecretError(f"{entry} must be a JSON object")
+                staged.append((None, entry, parsed))
+            elif entry in CLIMATE_SUBDIRS:
+                sub_fd = _keep(stack, os.open(entry, DIRECTORY, dir_fd=src_fd))
+                sub_info = os.fstat(sub_fd)
+                if sub_info.st_uid != source_uid or sub_info.st_mode & 0o077:
+                    raise SecretError(f"staged {entry}/ must be private and owned by the invoking administrator")
+                for child_name in sorted(os.listdir(sub_fd)):
+                    if not CLIMATE_ITEM_FILE.fullmatch(child_name):
+                        raise SecretError(f"unsupported climate secret file: {entry}/{child_name}")
+                    file_fd = _keep(stack, os.open(child_name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=sub_fd))
+                    _regular(file_fd, source_uid=source_uid)
+                    raw = _read(file_fd)
+                    try:
+                        parsed = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, ValueError):
+                        raise SecretError(f"{entry}/{child_name} must be valid JSON") from None
+                    if not isinstance(parsed, dict):
+                        raise SecretError(f"{entry}/{child_name} must be a JSON object")
+                    staged.append((entry, child_name, parsed))
+            else:
+                raise SecretError(f"unsupported climate staging entry: {entry}")
+
+        if not staged:
+            raise SecretError("climate staging directory contains no secret files")
+
+        root_fd = _directory(root, stack)
+        climate_fd = _child(root_fd, "climate", stack, create=True)
+        secrets_fd = _child(climate_fd, "secrets", stack, create=True)
+        for fd, mode in ((climate_fd, 0o750), (secrets_fd, 0o700)):
+            os.fchown(fd, uid, gid)
+            os.fchmod(fd, mode)
+
+        installed_files: list[str] = []
+        changed_files: list[str] = []
+        for subdir, filename, payload in staged:
+            if subdir is None:
+                dest_fd = secrets_fd
+                rel = filename
+            else:
+                dest_fd = _child(secrets_fd, subdir, stack, create=True)
+                os.fchown(dest_fd, uid, gid)
+                os.fchmod(dest_fd, 0o700)
+                rel = f"{subdir}/{filename}"
+
+            existing_raw, existing_parsed = _read_existing_json(dest_fd, filename, stack)
+            final_payload = dict(payload)
+            if subdir == "tekmar_buildings":
+                cur_uuid = final_payload.get("building_uuid")
+                if not isinstance(cur_uuid, str) or not cur_uuid.strip() or cur_uuid == KEEP_EXISTING_UUID:
+                    kept = existing_parsed.get("building_uuid") if isinstance(existing_parsed, dict) else None
+                    if not isinstance(kept, str) or not kept.strip():
+                        raise SecretError(f"{rel} has no building_uuid and none is installed to preserve")
+                    final_payload["building_uuid"] = kept
+            elif subdir is None and filename == "tekmar_486.json" and isinstance(existing_parsed, dict):
+                # Preserve live token/cookies only when credentials did not change and staged omits them.
+                same_email = final_payload.get("email") == existing_parsed.get("email")
+                same_pass = final_payload.get("password") == existing_parsed.get("password")
+                if same_email and same_pass:
+                    for key in ("access_token", "expires_at", "sso_cookies", "gateway_cookies"):
+                        if key not in final_payload and key in existing_parsed:
+                            final_payload[key] = existing_parsed[key]
+
+            encoded = (json.dumps(final_payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+            changed = existing_raw != encoded
+            if not changed:
+                fd_keep = _keep(stack, os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dest_fd))
+                os.fchown(fd_keep, uid, gid)
+                os.fchmod(fd_keep, 0o600)
+            else:
+                _write_atomic(dest_fd, filename, encoded, uid, gid)
+                changed_files.append(rel)
+            installed_files.append(rel)
+
+        return {"installed": True, "files": installed_files, "changed": changed_files}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runtime", type=Path, nargs="?")
     parser.add_argument("--name", choices=NAMES)
     parser.add_argument("--share", metavar="NAME", help=f"install a network share's SMB login into {SHARES}, root's alone")
-    parser.add_argument("--source", type=Path, help="invoking administrator's private mode-0600 copy")
+    parser.add_argument("--climate", action="store_true", help="install staged climate JSON secrets into <runtime>/climate/secrets")
+    parser.add_argument("--climate-status", action="store_true", help="report non-secret commissioned climate building metadata")
+    parser.add_argument("--source", type=Path, help="invoking administrator's private mode-0600 copy (or mode-0700 dir for --climate)")
     parser.add_argument("--uid", type=int, help="the service account's (not with --share: root's)")
     parser.add_argument("--gid", type=int)
     parser.add_argument("--preserve-existing", action="store_true")
@@ -408,7 +625,21 @@ def main(argv=None):
     parser.add_argument("--runtime-url", help="literal loopback runtime origin for credential recovery")
     args = parser.parse_args(argv)
     try:
-        if args.share is not None:
+        if args.climate:
+            if (args.runtime is None or args.source is None or args.uid is None or args.gid is None
+                    or args.name is not None or args.share is not None or args.climate_status
+                    or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
+                    or args.runtime_url is not None):
+                raise SecretError("invalid climate credential arguments")
+            result = install_climate(args.runtime, source=args.source, uid=args.uid, gid=args.gid)
+        elif args.climate_status:
+            if (args.runtime is None or args.uid is None or args.gid is None
+                    or args.name is not None or args.share is not None or args.source is not None
+                    or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
+                    or args.runtime_url is not None):
+                raise SecretError("invalid climate status arguments")
+            result = climate_status(args.runtime, uid=args.uid, gid=args.gid)
+        elif args.share is not None:
             if (args.runtime is not None or args.name is not None or args.source is None or args.preserve_existing
                     or args.generate_if_missing or args.recover_runtime_token or args.runtime_url is not None
                     or args.uid is not None or args.gid is not None):
@@ -427,6 +658,8 @@ def main(argv=None):
             values.pop("recover_runtime_token")
             values.pop("runtime_url")
             values.pop("share")
+            values.pop("climate")
+            values.pop("climate_status")
             result = install(**values)
     except SecretError as exc:
         print(f"thermite credential: operation refused: {exc}", file=sys.stderr)

@@ -213,8 +213,19 @@
     const dhwPriority = Boolean(building && building.plant && building.plant.dhw_priority);
     const wwsd = Boolean(building && building.plant && building.plant.wwsd);
 
+    if (zone.status === "initializing") {
+      return { text: "Connecting\u2026", tone: "muted", glyph: "\u27f3", code: "initializing", banners };
+    }
     if (zone.status === "uncommissioned") {
-      banners.push({ kind: "uncommissioned", tone: "warn", text: "Not commissioned \u2014 commission this thermostat on the host." });
+      banners.push({ kind: "uncommissioned", tone: "warn", text: "Not commissioned \u2014 run thermite climate sync on the host." });
+    } else if (zone.status === "unavailable") {
+      const hErr = String(zone.helper_error || "");
+      const msg = (hErr === "auth_circuit_open" || hErr === "authorization_failed" || hErr === "authorization_unavailable")
+        ? "Tekmar cloud sign-in failed \u2014 refresh credentials with thermite climate tekmar-auth."
+        : (hErr === "transport_unavailable" || hErr === "rate_limited")
+          ? "Tekmar cloud temporarily unreachable \u2014 retrying automatically."
+          : "Climate service unavailable \u2014 waiting for readings.";
+      banners.push({ kind: "unavailable", tone: "warn", text: msg });
     } else if (zone.online === false || zone.status === "offline") {
       banners.push({ kind: "offline", tone: "bad", text: "Thermostat offline \u2014 no response from controller." });
     }
@@ -245,6 +256,9 @@
 
     if (zone.status === "uncommissioned") {
       return { text: "Not commissioned", tone: "warn", glyph: "!", code: "uncommissioned", banners };
+    }
+    if (zone.status === "unavailable") {
+      return { text: "Unavailable", tone: "warn", glyph: "!", code: "unavailable", banners };
     }
     if (zone.online === false || zone.status === "offline") {
       return { text: "Offline", tone: "bad", glyph: "\u2715", code: "offline", banners };
@@ -538,11 +552,24 @@
     const unsubs = [];
     let snap = null;
     let hist = null;
+    let lastSnapSig = "";
+    let lastHistSig = "";
     let connected = null;
     let loading = false;
     let errorText = null;
     let started = false;
     let pendingNotify = 0;
+
+    function snapshotSignature(obj) {
+      if (!obj || typeof obj !== "object") return "";
+      try {
+        return JSON.stringify(obj, (key, val) => (
+          key === "received_at" || key === "updated_at" || key === "gateway_updated_at" ? undefined : val
+        ));
+      } catch (_) {
+        return String(Date.now());
+      }
+    }
 
     let filterBuilding = store.get("climate.building") || "all";
     let currentView = VIEWS.includes(store.get("climate.view")) ? store.get("climate.view") : "zones";
@@ -611,22 +638,34 @@
       nextSnap.zones.forEach((z) => {
         const h = getOptimistic("heat:" + z.id);
         if (h !== null && Number(z.heat_setpoint) === Number(h)) clearOptimistic("heat:" + z.id);
+        const c = getOptimistic("cool:" + z.id);
+        if (c !== null && Number(z.cool_setpoint) === Number(c)) clearOptimistic("cool:" + z.id);
         const f = getOptimistic("floor:" + z.id);
         if (f !== null && Number(z.floor_setpoint) === Number(f)) clearOptimistic("floor:" + z.id);
         const m = getOptimistic("mode:" + z.id);
-        if (m !== null && z.mode === m) clearOptimistic("mode:" + z.id);
+        if (m !== null && String(z.mode || "").toLowerCase() === String(m).toLowerCase()) clearOptimistic("mode:" + z.id);
+        const fm = getOptimistic("fan:" + z.id);
+        if (fm !== null && String(z.fan_mode || "").toLowerCase() === String(fm).toLowerCase()) clearOptimistic("fan:" + z.id);
       });
     }
 
     function applySnapshot(next) {
       if (!next || typeof next !== "object") return;
       const prevPerms = snap && snap.permissions ? snap.permissions : null;
+      const prevProviders = snap && snap.providers ? snap.providers : null;
+      const hadError = Boolean(errorText);
+      const prevFilter = filterBuilding;
+      const prevSelected = selectedZoneId;
       if (!snap || Array.isArray(next.buildings) && Array.isArray(next.zones)) {
-        snap = !next.permissions && prevPerms ? Object.assign({}, next, { permissions: prevPerms }) : next;
+        const merged = Object.assign({}, next);
+        if (!next.permissions && prevPerms) merged.permissions = prevPerms;
+        if (!next.providers && prevProviders) merged.providers = prevProviders;
+        snap = merged;
       } else {
-        // Support partial SSE update frames cleanly while keeping per-user permissions intact.
+        // Support partial SSE update frames cleanly while keeping per-user permissions & provider status intact.
         snap = Object.assign({}, snap, next);
         if (!next.permissions && prevPerms) snap.permissions = prevPerms;
+        if (!next.providers && prevProviders) snap.providers = prevProviders;
         if (next.zone && Array.isArray(snap.zones)) {
           snap.zones = snap.zones.map((z) => (z.id === next.zone.id ? Object.assign({}, z, next.zone) : z));
         }
@@ -644,7 +683,10 @@
         selectedZoneId = visible.length ? visible[0].id : (allZones.length ? allZones[0].id : null);
       }
       errorText = null;
-      notifyChange();
+      const nextSig = snapshotSignature(snap);
+      const changed = nextSig !== lastSnapSig || hadError || filterBuilding !== prevFilter || selectedZoneId !== prevSelected;
+      lastSnapSig = nextSig;
+      if (changed) notifyChange();
     }
 
     function permissions() {
@@ -1112,19 +1154,26 @@
       if (!backend || typeof backend.history !== "function") return Promise.resolve(null);
       return Promise.resolve(backend.history(windowSpec || "24h")).then((data) => {
         hist = data;
-        notifyChange();
+        const nextSig = snapshotSignature(data);
+        if (nextSig !== lastHistSig) {
+          lastHistSig = nextSig;
+          notifyChange();
+        }
         return data;
       }).catch(() => null);
     }
 
     function refresh() {
       if (!backend || typeof backend.overview !== "function") return Promise.resolve(null);
+      const cold = snap === null;
       loading = true;
-      notifyChange();
+      if (cold) notifyChange();
       return Promise.resolve(backend.overview()).then((data) => {
+        const wasConnected = connected;
         loading = false;
         connected = true;
         applySnapshot(data);
+        if (wasConnected !== true) notifyChange();
         return data;
       }).catch((err) => {
         loading = false;
@@ -1142,11 +1191,16 @@
         unsubs.push(backend.subscribe((event) => {
           if (!event) return;
           if (event.type === "connection") {
-            connected = Boolean(event.connected);
-            notifyChange();
+            const nextConn = Boolean(event.connected);
+            if (connected !== nextConn) {
+              connected = nextConn;
+              notifyChange();
+            }
           } else if (event.type === "snapshot" || event.type === "update") {
+            const wasConnected = connected;
             connected = true;
             applySnapshot(event.climate);
+            if (wasConnected !== true) notifyChange();
           } else if (event.type === "unavailable") {
             connected = false;
             errorText = "Climate service unavailable.";
@@ -1163,6 +1217,70 @@
 
     function setActive(on) {
       if (backend && typeof backend.setActive === "function") backend.setActive(on);
+    }
+
+    function tekmarProvider() {
+      return (snap && snap.providers && snap.providers.tekmar_cloud) || null;
+    }
+
+    function needsTekmarAuth() {
+      const p = tekmarProvider();
+      return Boolean(p && p.needs_auth);
+    }
+
+    function needsTekmarSync() {
+      const p = tekmarProvider();
+      return Boolean(p && p.needs_sync);
+    }
+
+    function tekmarAuth() {
+      if (!canManage() || !backend || typeof backend.tekmarAuth !== "function") {
+        return Promise.resolve(tekmarProvider());
+      }
+      return Promise.resolve(backend.tekmarAuth()).then((info) => {
+        if (snap && info) {
+          snap = Object.assign({}, snap, { providers: Object.assign({}, snap.providers || {}, { tekmar_cloud: info }) });
+          lastSnapSig = snapshotSignature(snap);
+          notifyChange();
+        }
+        return info;
+      });
+    }
+
+    function tekmarSignIn(payload) {
+      if (!requireManage("Tekmar Cloud")) return Promise.resolve(null);
+      if (!backend || typeof backend.tekmarSignIn !== "function") return Promise.resolve(null);
+      return Promise.resolve(backend.tekmarSignIn(payload)).then((info) => {
+        if (snap && info) {
+          snap = Object.assign({}, snap, { providers: Object.assign({}, snap.providers || {}, { tekmar_cloud: info }) });
+          lastSnapSig = snapshotSignature(snap);
+          notifyChange();
+        }
+        toast("Tekmar Cloud", info && info.verified ? "Signed in and verified." : "Credentials saved.", "ok");
+        announce("Signed in to Tekmar Cloud.");
+        refresh().catch(() => {});
+        return info;
+      }).catch((err) => {
+        toast("Tekmar Cloud", err && err.message ? err.message : "Sign-in failed.", "bad");
+        throw err;
+      });
+    }
+
+    function tekmarSync(opts) {
+      if (!requireManage("Tekmar Sync")) return Promise.resolve(null);
+      if (!backend || typeof backend.tekmarSync !== "function") return Promise.resolve(null);
+      return Promise.resolve(backend.tekmarSync(opts || {})).then((res) => {
+        const changed = (res && Array.isArray(res.changed)) ? res.changed : [];
+        if (!(opts && opts.dry_run)) {
+          toast("Tekmar Sync", changed.length ? "Updated " + changed.join(", ") + "." : "All buildings already up to date.", "ok");
+          announce(changed.length ? "Synced Tekmar buildings." : "Tekmar buildings already up to date.");
+          refresh().catch(() => {});
+        }
+        return res;
+      }).catch((err) => {
+        toast("Tekmar Sync", err && err.message ? err.message : "Could not sync buildings.", "bad");
+        throw err;
+      });
     }
 
     function stop() {
@@ -1250,7 +1368,13 @@
       saveSchedule,
       createEvent,
       deleteEvent,
-      saveZonePolicy
+      saveZonePolicy,
+      tekmarProvider,
+      needsTekmarAuth,
+      needsTekmarSync,
+      tekmarAuth,
+      tekmarSignIn,
+      tekmarSync
     };
   }
 
