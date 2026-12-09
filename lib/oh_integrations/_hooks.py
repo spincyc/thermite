@@ -514,6 +514,12 @@ _TABLE = (
         TCP ports that mark a host on the LAN as AV gear (bin/thermite
         discover)""", default=()),
     Hook("DISCOVER_MDNS", CONSTANT, "mDNS service names or labels that do (DISCOVER_PORTS)", default=()),
+    Hook("DISCOVER_OUIS", CONSTANT, """
+        MAC OUI prefixes (aa:bb:cc) that mark an unknown host on the LAN as
+        managed hardware (bin/thermite discover)""", default=()),
+    Hook("DISCOVER_HOSTNAMES", CONSTANT, """
+        reverse-DNS / DHCP hostname prefixes that mark an unknown host on the
+        LAN as managed hardware (DISCOVER_OUIS)""", default=()),
     Hook("HANDLER_POOL", CONSTANT, """
         the openHAB thingHandler threads its binding needs while it blocks
         them; oh_features.threadpools raises the pool when any device lists

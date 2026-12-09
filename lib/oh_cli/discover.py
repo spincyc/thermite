@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     oui = discover.load_oui()
     hosts = {ip: {"mac": mac, "vendor": discover.vendor(mac, oui)} for ip, mac in macs.items()
              if ipaddress_in(ip, network)}
+    for ip, name in discover.reverse_dns(sorted(hosts)).items():
+        hosts[ip]["rdns"] = name
     for ip, ports in discover.probe_ports(sorted(hosts)).items():
         hosts[ip]["ports"] = ports
     wait = 3.0 if arguments.quick else None
@@ -105,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
         for entry in report["address_reused"]:
             print(f"  reused   {entry['ip']}: house file {entry['inventory']}, now {entry['mac']}")
         for host in report["unknown"]:
-            print(f"  unknown  {host['ip']} {host['mac']} {host['vendor']}")
+            suffix = f" ({host['hostname']})" if host.get("hostname") else ""
+            print(f"  unknown  {host['ip']} {host['mac']} {host['vendor']}{suffix}")
         for device_id in report["no_mac"]:
             print(f"  no mac   {device_id} (the house file has no mac to match it by)")
     return 1 if report["moved"] or report["missing"] or report["address_reused"] else 0

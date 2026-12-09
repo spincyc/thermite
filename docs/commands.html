@@ -2508,10 +2508,19 @@ examples:
 <section class="verb" id="appliances"><h3><code>thermite appliances</code></h3><p>Manage the appliances helper, Liebherr HomeAPI key, sync and status.</p><pre class="help">usage: thermite appliances [-h] [--config DIR] ACTION ...
 
 Manage the localhost appliances helper (lib/oh_appliances/daemon.py):
-store Liebherr SmartDevice HomeAPI keys in private 0600 service custody,
-discover cloud appliances read-only, sync liebherr_cloud devices from
+run guided Liebherr LAN + Cloud setup into instance/devices.yaml, store
+Liebherr SmartDevice HomeAPI keys in private 0600 service custody, discover
+cloud appliances read-only, sync liebherr_cloud devices from
 instance/devices.yaml, serve the loopback HTTP API and Prometheus /metrics
 endpoint, or inspect appliance status.
+
+`setup` discovers Liebherr SmartDeviceBox modules on the local LAN (by OUI
+00:11:b8 and LH-CM* hostnames) and queries Liebherr SmartDevice HomeAPI
+read-only to determine each appliance&#x27;s exact model, nickname (such as left/right
+fridge or freezer), kind, temperature scale, zones, and capabilities. It updates
+instance/devices.yaml cleanly while preserving comments and formatting, validates
+the house file, and stores the HomeAPI key and per-device cloud ID contracts in
+private 0600 service custody so the appliances go live immediately on upgrade.
 
 `liebherr-auth` stores a Liebherr SmartDevice HomeAPI key in private 0600 state
 (`liebherr.json`). On a host with an installed appliances helper, omitting
@@ -2544,6 +2553,8 @@ options:
 
 actions:
   ACTION
+    setup              discover Liebherr appliances (LAN + Cloud), update devices.yaml,
+                       and install 0600 secrets
     serve              run the localhost appliances helper daemon
     liebherr-auth      store a Liebherr SmartDevice HomeAPI key privately (0600)
     liebherr-discover  discover Liebherr appliances, zones, modes, and capabilities
@@ -2563,6 +2574,9 @@ private state:
   never written to devices.yaml, Git, logs, or normal HTTP responses.
 
 examples:
+  thermite appliances setup         detect Liebherr appliances (LAN + Cloud), update devices.yaml, and store 0600 secrets
+  thermite appliances setup --lan-only
+                                    scan the local LAN read-only for Liebherr SmartDeviceBox modules
   thermite appliances liebherr-auth
                                     prompt for a Liebherr API key and install into 0600 service state
   thermite appliances liebherr-discover
@@ -2573,6 +2587,70 @@ examples:
   thermite appliances status        query health and every commissioned Liebherr appliance
   thermite appliances serve         run the localhost helper on 127.0.0.1:13630
 </pre>
+<details id="appliances-setup"><summary><code>thermite appliances setup</code></summary><pre class="help">usage: thermite appliances setup [-h] [--house FILE] [--room ROOM] [--read-only |
+                                 --writable] [--api-key-file PATH] [--api-key-stdin]
+                                 [--from-env] [--reauth] [--no-lan | --lan-only]
+                                 [--network CIDR] [-y] [-n] [--print-yaml] [--url URL]
+                                 [--secrets DIR] [--json]
+
+Discover Liebherr appliances (LAN + Cloud), update devices.yaml, and install 0600 secrets.
+
+`setup` discovers Liebherr SmartDeviceBox modules on the local LAN (by OUI
+00:11:b8 and LH-CM* hostnames) and queries Liebherr SmartDevice HomeAPI
+read-only to determine each appliance&#x27;s exact model, nickname (such as left/right
+fridge or freezer), kind, temperature scale, zones, and capabilities. It updates
+instance/devices.yaml cleanly while preserving comments and formatting, validates
+the house file, and stores the HomeAPI key and per-device cloud ID contracts in
+private 0600 service custody so the appliances go live immediately on upgrade.
+
+options:
+  -h, --help           show this help message and exit
+  --house FILE         path to devices.yaml (default: &lt;config&gt;/instance/devices.yaml)
+  --room ROOM          default room id for newly discovered appliances (default: matched
+                       from nickname or kitchen)
+  --read-only          configure appliances observe-only (no control writes)
+  --writable           enable appliance control writes on existing and new entries
+  --api-key-file PATH  file containing the Liebherr SmartDevice API key (whitespace
+                       stripped)
+  --api-key-stdin      read the Liebherr SmartDevice API key from one line of stdin
+  --from-env           read LIEBHERR_API_KEY from the environment
+  --reauth             prompt for a new Liebherr HomeAPI key even if one is already
+                       stored
+  --no-lan             skip the read-only local LAN scan
+  --lan-only           scan the local LAN for Liebherr SmartDeviceBox modules and exit
+                       without cloud auth
+  --network CIDR       network CIDR for LAN discovery (default: this host&#x27;s local
+                       subnet)
+  -y, --yes            accept inferred models, rooms, ids, and names without interactive
+                       confirmation
+  -n, --dry-run        preview discovered appliances and YAML output without modifying
+                       devices.yaml or secrets
+  --print-yaml         print only the proposed devices.yaml blocks and write nothing
+  --url URL            appliances helper base URL for discovery/hot-refresh (default
+                       http://127.0.0.1:13630)
+  --secrets DIR        direct local secrets directory (omit to install into production
+                       service custody)
+  --json               print the report as JSON
+
+switches every verb takes:
+  -q, --quiet          print only errors
+  -v, --verbose        also print, on stderr, the commands and HTTP requests it runs
+  --no-color           no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Liebherr SmartDevice API keys and per-device cloud ID contracts are stored in
+  private 0700/0600 service state (or --secrets DIR for local staging) and are
+  never written to devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite appliances setup         interactive LAN + Cloud discovery, devices.yaml update, and 0600 custody
+  thermite appliances setup --dry-run
+                                    preview discovered models, nicknames, and YAML changes without writing
+  thermite appliances setup --yes --room kitchen
+                                    non-interactive setup placing discovered appliances in kitchen
+  thermite appliances setup --lan-only
+                                    list Liebherr SmartDeviceBox modules visible on the local LAN
+</pre></details>
 <details id="appliances-serve"><summary><code>thermite appliances serve</code></summary><pre class="help">usage: thermite appliances serve [-h] [--listen HOST:PORT] [--secrets DIR]
                                  [--allow-remote]
 
@@ -2646,8 +2724,8 @@ examples:
   thermite appliances liebherr-auth --api-key-file /run/cred/liebherr
                                     store a Liebherr API key from a file without echoing it
 </pre></details>
-<details id="appliances-liebherr-discover"><summary><code>thermite appliances liebherr-discover</code></summary><pre class="help">usage: thermite appliances liebherr-discover [-h] [--secrets DIR] [--url URL]
-                                             [--show-ids] [--raw] [--json]
+<details id="appliances-liebherr-discover"><summary><code>thermite appliances liebherr-discover</code></summary><pre class="help">usage: thermite appliances liebherr-discover [-h] [--secrets DIR] [--url URL] [--lan]
+                                             [--yaml] [--show-ids] [--raw] [--json]
 
 Discover Liebherr appliances, zones, modes, and capabilities read-only.
 
@@ -2663,6 +2741,9 @@ options:
                  running helper)
   --url URL      appliances helper base URL when querying over HTTP (default
                  http://127.0.0.1:13630)
+  --lan          also scan the local LAN read-only for Liebherr SmartDeviceBox modules
+                 (OUI 00:11:b8 / LH-CM*)
+  --yaml         print ready-to-use devices.yaml blocks for each discovered appliance
   --show-ids     include full cloud device IDs in output (masked by default)
   --raw          include redacted raw JSON responses for live wire debugging
   --json         print the report as JSON

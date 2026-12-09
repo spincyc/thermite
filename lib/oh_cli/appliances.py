@@ -1,8 +1,10 @@
-"""Run the appliances helper daemon, configure Liebherr SmartDevice API keys,
-discover cloud appliances read-only, sync devices.yaml contracts, or inspect status.
+"""Run the appliances helper daemon, set up Liebherr appliances from LAN + Cloud,
+configure Liebherr SmartDevice API keys, discover cloud appliances read-only,
+sync devices.yaml contracts, or inspect status.
 
+    thermite appliances setup [--house FILE] [--room ROOM] [--read-only | --writable] [--api-key-file PATH | --api-key-stdin | --from-env] [--reauth] [--no-lan | --lan-only] [--network CIDR] [--yes] [--dry-run] [--print-yaml] [--url URL] [--secrets DIR] [--json]
     thermite appliances liebherr-auth [--api-key-file PATH | --api-key-stdin | --from-env] [--verify] [--secrets DIR] [--json]
-    thermite appliances liebherr-discover [--secrets DIR] [--url URL] [--show-ids] [--raw] [--json]
+    thermite appliances liebherr-discover [--secrets DIR] [--url URL] [--lan] [--yaml] [--show-ids] [--raw] [--json]
     thermite appliances sync [--house FILE] [--device ID ...] [--map DEVICE=CLOUD_ID ...] [--read-only] [--discover] [--dry-run] [--url URL] [--secrets DIR] [--json]
     thermite appliances status [DEVICE] [--url http://127.0.0.1:13630] [--json]
     thermite appliances serve [--listen 127.0.0.1:13630] [--secrets DIR] [--allow-remote]
@@ -11,22 +13,23 @@ discover cloud appliances read-only, sync devices.yaml contracts, or inspect sta
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import getpass
+import ipaddress
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from typing import Any
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
-from pathlib import Path
-from typing import Any
 
 import oh_cli
-from oh_appliances import daemon, liebherr_api
+from oh_appliances import daemon, liebherr_api, setup as appliances_setup
 
 _ENV_API_KEY = "LIEBHERR_" + "API_" + "KEY"
 _KEY_API = "api_" + "key"
@@ -34,10 +37,21 @@ _REDACTED_FIELD_RE = re.compile(r"(?i)(api[_-]?key|token|secret|password|authori
 
 DESCRIPTION = """\
 Manage the localhost appliances helper (lib/oh_appliances/daemon.py):
-store Liebherr SmartDevice HomeAPI keys in private 0600 service custody,
-discover cloud appliances read-only, sync liebherr_cloud devices from
+run guided Liebherr LAN + Cloud setup into instance/devices.yaml, store
+Liebherr SmartDevice HomeAPI keys in private 0600 service custody, discover
+cloud appliances read-only, sync liebherr_cloud devices from
 instance/devices.yaml, serve the loopback HTTP API and Prometheus /metrics
 endpoint, or inspect appliance status.
+"""
+
+SETUP = """\
+`setup` discovers Liebherr SmartDeviceBox modules on the local LAN (by OUI
+00:11:b8 and LH-CM* hostnames) and queries Liebherr SmartDevice HomeAPI
+read-only to determine each appliance's exact model, nickname (such as left/right
+fridge or freezer), kind, temperature scale, zones, and capabilities. It updates
+instance/devices.yaml cleanly while preserving comments and formatting, validates
+the house file, and stores the HomeAPI key and per-device cloud ID contracts in
+private 0600 service custody so the appliances go live immediately on upgrade.
 """
 
 SERVE = """\
@@ -83,12 +97,21 @@ private state:
 """
 
 EXAMPLES = (
+    ("thermite appliances setup", "detect Liebherr appliances (LAN + Cloud), update devices.yaml, and store 0600 secrets"),
+    ("thermite appliances setup --lan-only", "scan the local LAN read-only for Liebherr SmartDeviceBox modules"),
     ("thermite appliances liebherr-auth", "prompt for a Liebherr API key and install into 0600 service state"),
     ("thermite appliances liebherr-discover", "list Liebherr appliances, zones, modes, and capabilities read-only"),
     ("thermite appliances sync", "sync all liebherr_cloud appliances from devices.yaml and hot-refresh"),
     ("thermite appliances sync --dry-run", "preview what appliance sync would change without writing"),
     ("thermite appliances status", "query health and every commissioned Liebherr appliance"),
     ("thermite appliances serve", f"run the localhost helper on {daemon.LISTEN}"),
+)
+
+SETUP_EXAMPLES = (
+    ("thermite appliances setup", "interactive LAN + Cloud discovery, devices.yaml update, and 0600 custody"),
+    ("thermite appliances setup --dry-run", "preview discovered models, nicknames, and YAML changes without writing"),
+    ("thermite appliances setup --yes --room kitchen", "non-interactive setup placing discovered appliances in kitchen"),
+    ("thermite appliances setup --lan-only", "list Liebherr SmartDeviceBox modules visible on the local LAN"),
 )
 
 SERVE_EXAMPLES = (
@@ -493,6 +516,481 @@ def cmd_liebherr_auth(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _scan_liebherr_lan(
+    *,
+    network: ipaddress.IPv4Network | None = None,
+    ping: bool = True,
+) -> dict[str, Any]:
+    """Read-only LAN scan for Liebherr SmartDeviceBox modules (OUI 00:11:b8 / LH-CM*)."""
+    import oh_discover
+
+    return oh_discover.discover_by_ouis(
+        liebherr_api.LIEBHERR_OUIS,
+        liebherr_api.LIEBHERR_HOSTNAMES,
+        network=network,
+        ping=ping,
+        max_ping_prefix=21,
+        ping_count=3,
+    )
+
+
+def _discover_with_key(
+    api_key: str,
+    *,
+    show_ids: bool = True,
+    raw: bool = False,
+    transport: liebherr_api.LiebherrTransport | None = None,
+) -> list[dict[str, Any]]:
+    """Run read-only Liebherr Cloud discovery in-memory using a validated API key."""
+    cleaned = liebherr_api._validate_api_key(api_key)
+    active_transport = transport or _liebherr_transport()
+    tmp_dir = Path(tempfile.mkdtemp(prefix="thermite-liebherr-disc-"))
+    try:
+        os.chmod(tmp_dir, 0o700)
+        daemon.write_liebherr_auth(tmp_dir, cleaned)
+        service = daemon.AppliancesService(tmp_dir, transport=active_transport, auto_poll=False)
+        devices = service._discover_cloud_sync(include_ids=show_ids, include_raw=raw)
+        if raw:
+            for dev in devices:
+                if "raw_device" in dev:
+                    dev["raw_device"] = _redact_raw(dev["raw_device"])
+                if "raw_controls" in dev:
+                    dev["raw_controls"] = _redact_raw(dev["raw_controls"])
+        return devices
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _print_lan_summary(lan_info: Mapping[str, Any] | None, *, lan_error: str | None = None) -> None:
+    if lan_error:
+        print(f"LAN scan skipped ({lan_error})")
+        return
+    if not lan_info:
+        return
+    hosts = lan_info.get("hosts") or []
+    net = lan_info.get("network") or "local network"
+    if not hosts:
+        print(f"LAN ({net}): no Liebherr SmartDeviceBox modules answered (OUI 00:11:b8 / LH-CM*).")
+        return
+    print(f"LAN ({net}): found {len(hosts)} Liebherr SmartDeviceBox module(s):")
+    for host in hosts:
+        hname = f"  hostname={host['hostname']}" if host.get("hostname") else ""
+        vend = f"  ({host['vendor']})" if host.get("vendor") else ""
+        print(f"  {host.get('ip', '?'):15s}  {host.get('mac', '?')}{hname}{vend}")
+
+
+def _print_proposals(proposals: list[appliances_setup.ApplianceProposal]) -> None:
+    print(f"\nLiebherr appliances discovered ({len(proposals)}):")
+    for idx, prop in enumerate(proposals, start=1):
+        mode = "control" if prop.writes_enabled else "read-only"
+        model_s = f"  model={prop.model}" if prop.model else ""
+        print(
+            f"  {idx}. [{prop.action}] {prop.device_id}  room={prop.room}  kind={prop.kind}"
+            f"{model_s}  name={prop.name!r}  scale={prop.scale}  {mode}  cloud={prop.cloud_id_hint}"
+        )
+        if prop.zones:
+            print("     zones: " + ", ".join(_format_zones_inline(list(prop.zones))))
+        if prop.ip or prop.mac:
+            print(f"     lan:   ip={prop.ip or '?'}  mac={prop.mac or '?'}")
+
+
+def _interactive_review_proposals(
+    proposals: list[appliances_setup.ApplianceProposal],
+    rooms: Mapping[str, Any],
+    existing_all_ids: set[str],
+) -> list[appliances_setup.ApplianceProposal] | None:
+    """Prompt an interactive user to accept, edit, or cancel proposed appliance entries."""
+    _print_proposals(proposals)
+    try:
+        choice = input("\nApply these appliances? [Y/e(dit)/n]: ").strip().lower()
+    except EOFError:
+        return proposals
+    if choice in ("n", "no"):
+        return None
+    if choice not in ("e", "edit"):
+        return proposals
+
+    room_names = ", ".join(sorted(rooms))
+    edited: list[appliances_setup.ApplianceProposal] = []
+    used_ids: set[str] = set(existing_all_ids) - {p.device_id for p in proposals}
+    for idx, prop in enumerate(proposals, start=1):
+        print(f"\nAppliance {idx} (cloud {prop.cloud_id_hint}, model {prop.model or 'unknown'}):")
+        # Room
+        while True:
+            raw_room = input(f"  room [{prop.room}] (available: {room_names}): ").strip()
+            chosen_room = raw_room or prop.room
+            if chosen_room in rooms:
+                break
+            print(f"  unknown room {chosen_room!r}; pick one of: {room_names}")
+        # Name
+        raw_name = input(f"  name [{prop.name}]: ").strip()
+        chosen_name = raw_name or prop.name
+        # Device ID (only editable for new entries)
+        if prop.action == "create":
+            while True:
+                raw_id = input(f"  id [{prop.device_id}]: ").strip()
+                chosen_id = raw_id or prop.device_id
+                try:
+                    liebherr_api._validate_ident(chosen_id, "device_id")
+                except ValueError as err:
+                    print(f"  invalid id: {err}")
+                    continue
+                if chosen_id in used_ids:
+                    print(f"  id {chosen_id!r} is already used; choose another")
+                    continue
+                break
+        else:
+            chosen_id = prop.device_id
+        used_ids.add(chosen_id)
+        # Control enabled?
+        default_ctl = "Y/n" if prop.writes_enabled else "y/N"
+        raw_ctl = input(f"  allow control [{default_ctl}]: ").strip().lower()
+        if raw_ctl in ("y", "yes"):
+            writes_enabled = True
+        elif raw_ctl in ("n", "no"):
+            writes_enabled = False
+        else:
+            writes_enabled = prop.writes_enabled
+
+        action = prop.action
+        if action == "unchanged" and (
+            chosen_room != prop.room or chosen_name != prop.name or writes_enabled != prop.writes_enabled
+        ):
+            action = "update"
+        edited.append(
+            appliances_setup.ApplianceProposal(
+                action=action,
+                device_id=chosen_id,
+                room=chosen_room,
+                kind=prop.kind,
+                name=chosen_name,
+                model=prop.model,
+                scale=prop.scale,
+                nickname=prop.nickname,
+                writes_enabled=writes_enabled,
+                cloud_device_id=prop.cloud_device_id,
+                cloud_id_hint=prop.cloud_id_hint,
+                device_type=prop.device_type,
+                zones=prop.zones,
+                capabilities=prop.capabilities,
+                ip=prop.ip,
+                mac=prop.mac,
+                poll_interval_s=prop.poll_interval_s,
+            )
+        )
+    return edited
+
+
+def _install_setup_secrets(
+    proposals: list[appliances_setup.ApplianceProposal],
+    *,
+    api_key: str | None,
+    house_path: Path,
+    secrets_dir: Path | None,
+    helper_url: str,
+) -> dict[str, Any]:
+    """Persist Liebherr API key (if supplied) and all per-device 0600 contracts."""
+    contracts = [
+        liebherr_api.LiebherrDeviceContract(
+            device_id=p.device_id,
+            cloud_device_id=p.cloud_device_id,
+            writes_enabled=p.writes_enabled,
+            nickname=p.nickname or p.name,
+            scale=p.scale,
+        )
+        for p in proposals
+    ]
+    installed_service = False
+    hot_refreshed = False
+    target_path: Path
+
+    if secrets_dir is not None:
+        if api_key:
+            daemon.write_liebherr_auth(secrets_dir, api_key)
+        for contract in contracts:
+            daemon.write_device_contract(secrets_dir, contract)
+        target_path = secrets_dir
+    else:
+        target = _production_target(house_path)
+        if target is not None:
+            runtime, uid, gid = target
+            tmp_dir = Path(tempfile.mkdtemp(prefix="thermite-liebherr-setup-"))
+            try:
+                os.chmod(tmp_dir, 0o700)
+                if api_key:
+                    daemon.write_liebherr_auth(tmp_dir, api_key)
+                for contract in contracts:
+                    daemon.write_device_contract(tmp_dir, contract)
+                if api_key or contracts:
+                    _run_secrets_helper(runtime, uid, gid, source=tmp_dir)
+            finally:
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+            installed_service = True
+            target_path = runtime / "appliances/secrets"
+        else:
+            if api_key:
+                daemon.write_liebherr_auth(daemon.SECRETS, api_key)
+            for contract in contracts:
+                daemon.write_device_contract(daemon.SECRETS, contract)
+            target_path = daemon.SECRETS
+
+    # Best-effort hot-refresh if the localhost helper is already running.
+    if secrets_dir is None and contracts:
+        base = helper_url.rstrip("/")
+        specs = [
+            {
+                "device_id": c.device_id,
+                "cloud_device_id": c.cloud_device_id,
+                "nickname": c.nickname,
+                "scale": c.scale,
+                "writes_enabled": c.writes_enabled,
+            }
+            for c in contracts
+        ]
+        try:
+            code, data = _post_json(
+                f"{base}/liebherr/sync",
+                {"devices": specs, "discover": False, "dry_run": False},
+                timeout=10.0,
+            )
+            if code == 200 and isinstance(data, dict) and data.get("ok") is True:
+                hot_refreshed = True
+        except OSError:
+            pass
+
+    return {
+        "secrets_path": str(target_path),
+        "installed_service": installed_service,
+        "hot_refreshed": hot_refreshed,
+        "contracts_written": [c.device_id for c in contracts],
+    }
+
+
+def cmd_setup(arguments: argparse.Namespace) -> int:
+    lan_info: dict[str, Any] | None = None
+    lan_error: str | None = None
+    if not arguments.no_lan:
+        try:
+            lan_info = _scan_liebherr_lan(network=arguments.network)
+        except Exception as exc:  # noqa: BLE001 -- LAN scan is advisory
+            lan_error = str(exc)
+
+    if arguments.lan_only:
+        hosts = list(lan_info.get("hosts") or ()) if isinstance(lan_info, dict) else []
+        payload: dict[str, Any] = {
+            "ok": lan_error is None,
+            "mode": "lan_only",
+            "network": lan_info.get("network") if isinstance(lan_info, dict) else None,
+            "hosts": hosts,
+        }
+        if lan_error:
+            payload["error"] = lan_error
+        if arguments.json:
+            oh_cli.emit(payload)
+        else:
+            _print_lan_summary(lan_info, lan_error=lan_error)
+            if hosts:
+                print(
+                    "\nNote: consumer Liebherr SmartDeviceBox modules (LH-CM*) do not expose model names "
+                    "or left/right nicknames over the LAN. Run `thermite appliances setup` with your "
+                    "Liebherr SmartDevice HomeAPI key to auto-populate devices.yaml."
+                )
+        return 0 if lan_error is None else 2
+
+    if not arguments.json and not arguments.print_yaml:
+        _print_lan_summary(lan_info, lan_error=lan_error)
+
+    try:
+        import oh_inventory
+
+        house_path = _resolve_house_path(arguments.house)
+        raw_house = oh_inventory.load(house_path)
+        if not isinstance(raw_house, Mapping):
+            raise ValueError(f"{house_path}: expected a YAML mapping at top level")
+        house_data: Mapping[str, Any] = raw_house
+
+        # Resolve Liebherr HomeAPI key (flag, existing local secrets, running helper, or prompt)
+        key_value: str | None = None
+        if arguments.from_env:
+            env_val = os.environ.get(_ENV_API_KEY, "").strip()
+            if env_val:
+                key_value = env_val
+        if arguments.api_key_file is not None:
+            key_value = Path(arguments.api_key_file).read_text(encoding="utf-8").strip()
+        elif arguments.api_key_stdin:
+            key_value = sys.stdin.readline().strip()
+
+        existing_contracts: dict[str, liebherr_api.LiebherrDeviceContract] = {}
+        if arguments.secrets is not None and arguments.secrets.is_dir():
+            existing_contracts = daemon.load_device_contracts(arguments.secrets)
+        elif daemon.SECRETS.is_dir():
+            existing_contracts = daemon.load_device_contracts(daemon.SECRETS)
+
+        discovered_cloud: list[dict[str, Any]] | None = None
+        cleaned_key: str | None = None
+
+        if key_value is None and not arguments.reauth:
+            # Reuse stored key from --secrets or local var/secrets/appliances if readable
+            for candidate_dir in ([arguments.secrets] if arguments.secrets is not None else [daemon.SECRETS]):
+                if candidate_dir is not None and daemon.liebherr_auth_path(candidate_dir).is_file():
+                    rep = _discover_local(candidate_dir, show_ids=True, raw=False)
+                    discovered_cloud = list(rep.get("devices") or ())
+                    break
+            # Or reuse running helper if already authenticated
+            if discovered_cloud is None and arguments.secrets is None:
+                base = arguments.url.rstrip("/")
+                try:
+                    code, auth_info = _get_json(f"{base}/liebherr/auth", timeout=5.0)
+                    if code == 200 and isinstance(auth_info, dict) and auth_info.get("configured"):
+                        dcode, ddata = _post_json(
+                            f"{base}/liebherr/discover",
+                            {"include_ids": True, "include_raw": False},
+                            timeout=30.0,
+                        )
+                        if dcode == 200 and isinstance(ddata, dict) and ddata.get("ok") is True:
+                            discovered_cloud = list(ddata.get("devices") or ())
+                except OSError:
+                    pass
+
+        if discovered_cloud is None:
+            if key_value is None:
+                if not sys.stdin.isatty() or arguments.json:
+                    raise ValueError(
+                        "Liebherr HomeAPI key required; provide --api-key-file PATH, --api-key-stdin, "
+                        "or --from-env (LIEBHERR_API_KEY), or run interactively on a TTY"
+                    )
+                print(
+                    "\nLiebherr SmartDevice app: Settings -> Become a beta tester -> HomeAPI -> Generate new key"
+                )
+                key_value = getpass.getpass("Liebherr SmartDevice API key: ").strip()
+            cleaned_key = liebherr_api._validate_api_key(key_value)
+            discovered_cloud = _discover_with_key(cleaned_key, show_ids=True, raw=False)
+
+        lan_hosts = list(lan_info.get("hosts") or ()) if isinstance(lan_info, dict) else []
+        read_only_override: bool | None = (
+            True if arguments.read_only else (False if arguments.writable else None)
+        )
+        proposals = appliances_setup.build_proposals(
+            house_data,
+            discovered_cloud,
+            existing_contracts=existing_contracts,
+            lan_hosts=lan_hosts,
+            explicit_room=arguments.room,
+            read_only=read_only_override,
+        )
+
+        if not proposals:
+            empty_out: dict[str, Any] = {
+                "ok": True,
+                "house": str(house_path),
+                "lan_hosts": lan_hosts,
+                "proposals": [],
+                "devices_yaml_changed": False,
+            }
+            if cleaned_key and not arguments.dry_run and not arguments.print_yaml:
+                empty_out["secrets"] = _install_setup_secrets(
+                    [],
+                    api_key=cleaned_key,
+                    house_path=house_path,
+                    secrets_dir=arguments.secrets,
+                    helper_url=arguments.url,
+                )
+            if arguments.json:
+                oh_cli.emit(empty_out)
+            else:
+                print("No Liebherr appliances returned for this SmartDevice account.")
+            return 0
+
+        if (
+            not arguments.json
+            and not arguments.print_yaml
+            and lan_hosts
+            and len(lan_hosts) != len(proposals)
+        ):
+            print(
+                f"\nNote: found {len(lan_hosts)} Liebherr module(s) on LAN and "
+                f"{len(proposals)} appliance(s) in Liebherr Cloud; check that every unit is linked in the SmartDevice app."
+            )
+
+        if arguments.print_yaml:
+            print("\n\n".join(appliances_setup.format_device_yaml(p) for p in proposals))
+            return 0
+
+        interactive = (
+            sys.stdin.isatty()
+            and not arguments.yes
+            and not arguments.dry_run
+            and not arguments.json
+        )
+        if interactive:
+            existing_all_ids = {str(d["id"]) for d in (house_data.get("devices") or ()) if d.get("id")}
+            reviewed = _interactive_review_proposals(proposals, house_data.get("rooms") or {}, existing_all_ids)
+            if reviewed is None:
+                print("Setup cancelled; no files modified.")
+                return 0
+            proposals = reviewed
+        elif not arguments.json:
+            _print_proposals(proposals)
+
+        changed_yaml, _updated_text = appliances_setup.apply_devices_yaml(
+            house_path,
+            proposals,
+            dry_run=bool(arguments.dry_run),
+        )
+
+        secrets_summary: dict[str, Any] | None = None
+        if not arguments.dry_run:
+            secrets_summary = _install_setup_secrets(
+                proposals,
+                api_key=cleaned_key,
+                house_path=house_path,
+                secrets_dir=arguments.secrets,
+                helper_url=arguments.url,
+            )
+    except (FileNotFoundError, ValueError, OSError, RuntimeError, liebherr_api.LiebherrError) as exc:
+        if arguments.json:
+            oh_cli.emit({"ok": False, "error": str(exc)})
+        else:
+            print(f"thermite appliances setup: {exc}", file=sys.stderr)
+        return 2
+
+    report: dict[str, Any] = {
+        "ok": True,
+        "dry_run": bool(arguments.dry_run),
+        "house": str(house_path),
+        "devices_yaml_changed": changed_yaml,
+        "lan_hosts": lan_hosts,
+        "proposals": [p.to_public_dict() for p in proposals],
+    }
+    if secrets_summary is not None:
+        report["secrets"] = secrets_summary
+
+    if arguments.json:
+        oh_cli.emit(report)
+        return 0
+
+    if arguments.dry_run:
+        print("\nDry run: no files were modified. Proposed YAML entries:\n")
+        print("\n\n".join(appliances_setup.format_device_yaml(p) for p in proposals))
+        return 0
+
+    yaml_state = "updated" if changed_yaml else "already up to date"
+    print(f"\nInventory {house_path}: {yaml_state}.")
+    if secrets_summary is not None:
+        custody = "service custody (0600)" if secrets_summary.get("installed_service") else secrets_summary.get("secrets_path")
+        hot = " and hot-refreshed" if secrets_summary.get("hot_refreshed") else ""
+        print(f"Private secrets & cloud contracts: saved to {custody}{hot}.")
+    if changed_yaml:
+        site_dir = house_path.parent.parent if house_path.parent.name == "instance" else house_path.parent
+        rel_house = house_path.relative_to(site_dir)
+        print("\nNext steps to deploy:")
+        print(f"  git -C {site_dir} add {rel_house} && git -C {site_dir} commit -m \"Configure Liebherr appliances\"")
+        print(f"  thermite upgrade --config {site_dir}")
+    else:
+        print("\nAll set — Liebherr appliances are configured and commissioned.")
+    return 0
+
+
 def _discover_local(
     secrets: Path,
     *,
@@ -522,8 +1020,16 @@ def _discover_local(
 
 
 def cmd_liebherr_discover(arguments: argparse.Namespace) -> int:
+    lan_info: dict[str, Any] | None = None
+    lan_error: str | None = None
+    if arguments.lan:
+        try:
+            lan_info = _scan_liebherr_lan()
+        except Exception as exc:  # noqa: BLE001 -- advisory LAN scan
+            lan_error = str(exc)
+
     try:
-        show_ids = bool(arguments.show_ids)
+        show_ids = bool(arguments.show_ids) or bool(arguments.yaml)
         include_raw = bool(arguments.raw)
         if arguments.secrets is not None:
             report = _discover_local(arguments.secrets, show_ids=show_ids, raw=include_raw)
@@ -547,6 +1053,8 @@ def cmd_liebherr_discover(arguments: argparse.Namespace) -> int:
                         if "raw_controls" in dev:
                             dev["raw_controls"] = _redact_raw(dev["raw_controls"])
             report = data
+        if arguments.lan:
+            report["lan"] = lan_info if lan_info is not None else {"error": lan_error, "hosts": []}
     except (FileNotFoundError, ValueError, OSError, RuntimeError, liebherr_api.LiebherrError) as exc:
         if arguments.json:
             oh_cli.emit({"ok": False, "error": str(exc)})
@@ -559,6 +1067,16 @@ def cmd_liebherr_discover(arguments: argparse.Namespace) -> int:
         return 0
 
     devices = report.get("devices") or []
+    if arguments.yaml:
+        stub_house = {"rooms": {"kitchen": {"label": "Kitchen", "tag": "Kitchen"}}, "devices": []}
+        props = appliances_setup.build_proposals(stub_house, devices)
+        if props:
+            print("\n\n".join(appliances_setup.format_device_yaml(p) for p in props))
+        return 0
+
+    if arguments.lan:
+        _print_lan_summary(lan_info, lan_error=lan_error)
+        print()
     print(f"Liebherr SmartDevice discovery (read-only): devices={len(devices)}")
     if not devices:
         print("  No appliances returned for this account.")
@@ -861,7 +1379,111 @@ def cmd_status(arguments: argparse.Namespace) -> int:
 
 
 def build(commands: argparse._SubParsersAction) -> None:
-    """Register appliances subcommands (`serve`, `liebherr-auth`, `liebherr-discover`, `sync`, `status`)."""
+    """Register appliances subcommands (`setup`, `serve`, `liebherr-auth`, `liebherr-discover`, `sync`, `status`)."""
+    setup_parser = oh_cli.action(
+        commands,
+        "setup",
+        "discover Liebherr appliances (LAN + Cloud), update devices.yaml, and install 0600 secrets",
+        description=SETUP,
+        examples=SETUP_EXAMPLES,
+        notes=NOTES,
+    )
+    setup_parser.add_argument(
+        "--house",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="path to devices.yaml (default: <config>/instance/devices.yaml)",
+    )
+    setup_parser.add_argument(
+        "--room",
+        default=None,
+        metavar="ROOM",
+        help="default room id for newly discovered appliances (default: matched from nickname or kitchen)",
+    )
+    mode_group = setup_parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--read-only",
+        action="store_true",
+        help="configure appliances observe-only (no control writes)",
+    )
+    mode_group.add_argument(
+        "--writable",
+        action="store_true",
+        help="enable appliance control writes on existing and new entries",
+    )
+    setup_parser.add_argument(
+        "--api-key-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="file containing the Liebherr SmartDevice API key (whitespace stripped)",
+    )
+    setup_parser.add_argument(
+        "--api-key-stdin",
+        action="store_true",
+        help="read the Liebherr SmartDevice API key from one line of stdin",
+    )
+    setup_parser.add_argument(
+        "--from-env",
+        action="store_true",
+        help="read LIEBHERR_API_KEY from the environment",
+    )
+    setup_parser.add_argument(
+        "--reauth",
+        action="store_true",
+        help="prompt for a new Liebherr HomeAPI key even if one is already stored",
+    )
+    lan_group = setup_parser.add_mutually_exclusive_group()
+    lan_group.add_argument(
+        "--no-lan",
+        action="store_true",
+        help="skip the read-only local LAN scan",
+    )
+    lan_group.add_argument(
+        "--lan-only",
+        action="store_true",
+        help="scan the local LAN for Liebherr SmartDeviceBox modules and exit without cloud auth",
+    )
+    setup_parser.add_argument(
+        "--network",
+        type=ipaddress.IPv4Network,
+        default=None,
+        metavar="CIDR",
+        help="network CIDR for LAN discovery (default: this host's local subnet)",
+    )
+    setup_parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="accept inferred models, rooms, ids, and names without interactive confirmation",
+    )
+    setup_parser.add_argument(
+        "-n",
+        "--dry-run",
+        action="store_true",
+        help="preview discovered appliances and YAML output without modifying devices.yaml or secrets",
+    )
+    setup_parser.add_argument(
+        "--print-yaml",
+        action="store_true",
+        help="print only the proposed devices.yaml blocks and write nothing",
+    )
+    setup_parser.add_argument(
+        "--url",
+        default=f"http://{daemon.LISTEN}",
+        metavar="URL",
+        help=f"appliances helper base URL for discovery/hot-refresh (default http://{daemon.LISTEN})",
+    )
+    setup_parser.add_argument(
+        "--secrets",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="direct local secrets directory (omit to install into production service custody)",
+    )
+    oh_cli.add_json(setup_parser)
+
     serve_parser = oh_cli.action(
         commands,
         "serve",
@@ -948,6 +1570,16 @@ def build(commands: argparse._SubParsersAction) -> None:
         default=None,
         metavar="URL",
         help=f"appliances helper base URL when querying over HTTP (default http://{daemon.LISTEN})",
+    )
+    disc_parser.add_argument(
+        "--lan",
+        action="store_true",
+        help="also scan the local LAN read-only for Liebherr SmartDeviceBox modules (OUI 00:11:b8 / LH-CM*)",
+    )
+    disc_parser.add_argument(
+        "--yaml",
+        action="store_true",
+        help="print ready-to-use devices.yaml blocks for each discovered appliance",
     )
     disc_parser.add_argument(
         "--show-ids",
@@ -1040,6 +1672,8 @@ def build(commands: argparse._SubParsersAction) -> None:
 
 def run(arguments: argparse.Namespace) -> int:
     """Dispatch parsed appliances subcommand arguments."""
+    if arguments.command == "setup":
+        return cmd_setup(arguments)
     if arguments.command == "serve":
         return cmd_serve(arguments)
     if arguments.command == "liebherr-auth":
@@ -1052,7 +1686,7 @@ def run(arguments: argparse.Namespace) -> int:
 
 
 def _verb_parser() -> argparse.ArgumentParser:
-    description = "\n".join((DESCRIPTION, LIEBHERR_AUTH, LIEBHERR_DISCOVER, SYNC, STATUS, SERVE))
+    description = "\n".join((DESCRIPTION, SETUP, LIEBHERR_AUTH, LIEBHERR_DISCOVER, SYNC, STATUS, SERVE))
     if "appliances" in oh_cli.VERBS or "appliances" in oh_cli.RETIRED:
         return oh_cli.command("appliances", description, EXAMPLES, NOTES)
     parser = oh_cli.Parser(

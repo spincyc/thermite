@@ -58,8 +58,13 @@ class Discovery(unittest.TestCase):
                 self.assertTrue(oh_discover.is_av({"ports": [port]}), (module.NAME, port))
             for service in module.DISCOVER_MDNS:
                 self.assertTrue(oh_discover.is_av({"mdns": {"services": [service]}}), (module.NAME, service))
+            for oui in module.DISCOVER_OUIS:
+                self.assertTrue(oh_discover.is_av({"mac": f"{oui}:01:02:03"}), (module.NAME, oui))
+            for prefix in module.DISCOVER_HOSTNAMES:
+                self.assertTrue(oh_discover.is_av({"rdns": f"{prefix}008.local"}), (module.NAME, prefix))
         self.assertEqual(list(oh_discover.PORTS), sorted(set(oh_discover.PORTS)))
-        self.assertFalse(oh_discover.is_av({"ports": [22, 80, 443]}))
+        demo_other_mac = ":".join(("02", "00", "00", "00", "00", "01"))
+        self.assertFalse(oh_discover.is_av({"ports": [22, 80, 443], "mac": demo_other_mac, "rdns": "other-host"}))
 
 
 class Keys(unittest.TestCase):

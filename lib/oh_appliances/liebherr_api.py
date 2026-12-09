@@ -29,6 +29,8 @@ from typing import Any, Protocol
 
 ORIGIN = "https://home-api.smartdevice.liebherr.com"
 USER_AGENT = "thermite-appliances/1"
+LIEBHERR_OUIS: tuple[str, ...] = ("00:11:b8",)
+LIEBHERR_HOSTNAMES: tuple[str, ...] = ("LH-CM",)
 
 MAX_BODY = 2 * 1024 * 1024
 DEFAULT_MAX_AUTH_FAILURES = 2

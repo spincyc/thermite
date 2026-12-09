@@ -280,7 +280,7 @@ function drawCompartmentTable(g, w, h, ctx, s, kit) {
   const entries = s.flatZones();
   const sel = s.selectedEntry();
   if (!entries.length) {
-    g.put(1, 0, fit("No appliances configured", Math.max(1, w - 2)), "dim");
+    g.put(1, 0, fit("No appliances configured (run: thermite appliances setup)", Math.max(1, w - 2)), "dim");
     return;
   }
   let y = 0;

@@ -70,6 +70,7 @@ files = [
     "lib/oh_appliances/__init__.py",
     "lib/oh_appliances/daemon.py",
     "lib/oh_appliances/liebherr_api.py",
+    "lib/oh_appliances/setup.py",
     "lib/oh_appliances_sim.py",
     "lib/oh_cec_sim.py",
     "lib/oh_cli/access.py",

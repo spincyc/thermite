@@ -939,7 +939,7 @@
           cardRefs.clear();
           const msg = !snap
             ? (session.loading() ? "Reading appliances\u2026" : "No appliances available.")
-            : "No appliances configured on this thermite host.";
+            : "No appliances configured on this thermite host. Run thermite appliances setup to discover Liebherr appliances automatically.";
           replaceContent(listEl, el("div", { class: "ui-card appliances-empty" }, msg));
         }
       } else {

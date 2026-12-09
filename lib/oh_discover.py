@@ -49,6 +49,10 @@ PORTS = tuple(sorted(COMMON_PORTS | AV_PORTS))
 #: integrations declare (DISCOVER_MDNS), and these of products and services
 #: Thermite has no integration for.
 MDNS_AV = (*integrations.declared("DISCOVER_MDNS"), "_nv_shield_remote", "Amazon Fire TV", "_spotify-connect")
+#: MAC OUI prefixes (aa:bb:cc) and reverse-DNS hostname prefixes declared by
+#: integrations for hardware that answers no AV port, SSDP, or mDNS query.
+DISCOVER_OUIS = frozenset(prefix.lower() for prefix in integrations.declared("DISCOVER_OUIS"))
+DISCOVER_HOSTNAMES = tuple(integrations.declared("DISCOVER_HOSTNAMES"))
 
 
 def parse_headers(payload: str) -> tuple[str, dict[str, str]]:
@@ -136,13 +140,106 @@ def sweep_refusal(network: ipaddress.IPv4Network, explicit: bool) -> str | None:
             "--network to ping it all, or use --no-ping")
 
 
-def ping_sweep(network: ipaddress.IPv4Network, workers: int = 256) -> set[str]:
+def ping_sweep(
+    network: ipaddress.IPv4Network,
+    workers: int = 256,
+    count: int = 3,
+    interval: float = 0.3,
+) -> set[str]:
+    """Ping every host in `network` read-only to populate the kernel neighbour
+    table. Three spaced packets wake Wi-Fi DTIM-sleeping appliances that drop a
+    single probe."""
+    packets = max(1, int(count))
+    args = ["ping", f"-c{packets}", "-W1"]
+    if packets > 1:
+        args.insert(2, f"-i{interval:g}")
+
     def ping(address: str) -> tuple[str, bool]:
-        result = subprocess.run(["ping", "-c1", "-W1", address],
+        result = subprocess.run([*args, address],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return address, result.returncode == 0
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:
         return {a for a, ok in pool.map(ping, map(str, network.hosts())) if ok}
+
+
+def reverse_dns(ips: list[str], workers: int = 64) -> dict[str, str]:
+    """Best-effort reverse DNS PTR lookup for a list of IPv4 addresses."""
+    if not ips:
+        return {}
+
+    def lookup(address: str) -> tuple[str, str]:
+        try:
+            name, _, _ = socket.gethostbyaddr(address)
+            return address, name.rstrip(".")
+        except OSError:
+            return address, ""
+
+    with concurrent.futures.ThreadPoolExecutor(min(workers, len(ips))) as pool:
+        return {ip: name for ip, name in pool.map(lookup, ips) if name}
+
+
+def _mac_matches_ouis(mac: str, ouis: frozenset[str]) -> bool:
+    if not mac or not ouis:
+        return False
+    norm = mac.lower().replace("-", ":")
+    return norm[:8] in ouis
+
+
+def _hostname_matches_prefixes(hostname: str, prefixes: tuple[str, ...]) -> bool:
+    if not hostname or not prefixes:
+        return False
+    label = hostname.split(".", 1)[0].lower()
+    return any(label.startswith(prefix.lower()) for prefix in prefixes if prefix)
+
+
+def discover_by_ouis(
+    ouis: tuple[str, ...] | frozenset[str],
+    hostnames: tuple[str, ...] = (),
+    *,
+    network: ipaddress.IPv4Network | None = None,
+    ping: bool = True,
+    max_ping_prefix: int = 21,
+    ping_count: int = 3,
+    ping_interval: float = 0.3,
+) -> dict[str, object]:
+    """Read-only LAN scan for hardware identified by MAC OUI and/or reverse-DNS
+    hostname prefix. Wakes Wi-Fi DTIM-sleeping modules with a multi-packet ping
+    sweep on networks up to /max_ping_prefix (default /21)."""
+    local, detected = local_interface()
+    net = network or detected
+    swept = False
+    if ping and net.prefixlen >= max_ping_prefix:
+        ping_sweep(net, count=ping_count, interval=ping_interval)
+        swept = True
+    macs = neighbours()
+    oui_db = load_oui()
+    in_net: dict[str, str] = {}
+    for ip, mac in macs.items():
+        try:
+            if ipaddress.IPv4Address(ip) in net:
+                in_net[ip] = mac
+        except ValueError:
+            continue
+    rdns_map = reverse_dns(sorted(in_net)) if in_net else {}
+    target_ouis = frozenset(p.lower().replace("-", ":") for p in ouis if p)
+    target_prefixes = tuple(p for p in hostnames if p)
+    matched: list[dict[str, str]] = []
+    for ip in sorted(in_net, key=lambda addr: tuple(int(part) for part in addr.split("."))):
+        mac = in_net[ip]
+        host_name = rdns_map.get(ip, "")
+        if _mac_matches_ouis(mac, target_ouis) or _hostname_matches_prefixes(host_name, target_prefixes):
+            matched.append({
+                "ip": ip,
+                "mac": mac,
+                "vendor": vendor(mac, oui_db),
+                "hostname": host_name,
+            })
+    return {
+        "local": local,
+        "network": str(net),
+        "swept": swept,
+        "hosts": matched,
+    }
 
 
 def neighbours() -> dict[str, str]:
@@ -298,6 +395,10 @@ def avahi_browse(timeout: int = 25) -> list[str]:
 def is_av(host: dict) -> bool:
     if set(host.get("ports") or []) & AV_PORTS or host.get("sddp") or host.get("ssdp") or host.get("ddp"):
         return True
+    if _mac_matches_ouis(str(host.get("mac") or ""), DISCOVER_OUIS):
+        return True
+    if _hostname_matches_prefixes(str(host.get("rdns") or ""), DISCOVER_HOSTNAMES):
+        return True
     services = " ".join((host.get("mdns") or {}).get("services", []))
     return any(marker in services for marker in MDNS_AV)
 
@@ -322,5 +423,8 @@ def compare(house: House, hosts: dict[str, dict]) -> dict[str, list]:
         if ip in by_ip and mac and by_ip[ip].get("mac") and by_ip[ip]["mac"] != mac:
             report["address_reused"].append({"ip": ip, "inventory": by_ip[ip]["id"], "mac": mac})
         if mac and mac not in by_mac and is_av(host):
-            report["unknown"].append({"ip": ip, "mac": mac, "vendor": host.get("vendor", "")})
+            entry = {"ip": ip, "mac": mac, "vendor": host.get("vendor", "")}
+            if host.get("rdns"):
+                entry["hostname"] = host["rdns"]
+            report["unknown"].append(entry)
     return report

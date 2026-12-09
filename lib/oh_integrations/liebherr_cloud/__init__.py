@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
+from oh_appliances import liebherr_api
 from oh_conf import Addon, House, YamlFile, uses
 from oh_ports import APPLIANCES_PORT
 from oh_shape import NUMBER, TEXT, Key, unknown
@@ -44,6 +45,8 @@ PROBED = False
 READS = True
 ROUTE_OPTIONAL = True
 MONITORED = True
+DISCOVER_OUIS = liebherr_api.LIEBHERR_OUIS
+DISCOVER_HOSTNAMES = liebherr_api.LIEBHERR_HOSTNAMES
 POLL_S = 60
 READ_BACK = 0
 HELPER = f"http://127.0.0.1:{APPLIANCES_PORT}"
