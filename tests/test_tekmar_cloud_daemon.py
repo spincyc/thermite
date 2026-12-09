@@ -909,6 +909,33 @@ class TekmarCliCommands(unittest.TestCase):
 
             asyncio.run(_exercise())
 
+    def test_error_history_not_treated_as_active_fault_when_building_ok(self):
+        buildings = {"main_house": oh_climate_sim.default_tekmar_buildings()["main_house"]}
+        cloud = oh_climate_sim.FakeTekmarCloud(buildings, expected_bearer="test-token")
+        contracts = oh_climate_sim.default_tekmar_contracts(buildings, writes_enabled=False)
+
+        # Simulate Tekmar 486: building summary has status="Okay" and errors=[], while
+        # /buildings/{uuid}/errors holds an old historical "Internet Unavailable" log entry.
+        hist_entry = {
+            "name": "Internet Unavailable",
+            "type": "Warning",
+            "desc": "The tekmarNet Gateway is unable to connect to the Watts Cloud.",
+            "time": "2026-10-01T04:12:00Z",
+        }
+
+        def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tekmar_api.TekmarResponse:
+            if method == "GET" and url.endswith("/errors"):
+                return tekmar_api.TekmarResponse(200, json.dumps([hist_entry]).encode("utf-8"), {"Content-Type": "application/json"})
+            return cloud(method, url, headers, body)
+
+        client = tekmar_api.TekmarClient(transport, lambda: "test-token", contracts=tuple(contracts.values()))
+        snap = client.poll_building(contracts["main_house"])
+        self.assertTrue(snap.online)
+        self.assertEqual(snap.errors, ())
+        self.assertEqual(len(snap.error_history), 1)
+        self.assertEqual(snap.error_history[0].name, "Internet Unavailable")
+        self.assertIsNotNone(snap.error_history[0].time)
+
 
 if __name__ == "__main__":
     unittest.main()

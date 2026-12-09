@@ -1303,6 +1303,15 @@ class ClimateService:
                 }
                 for e in (snap.errors if snap is not None else ())
             ],
+            "error_history": [
+                {
+                    "name": e.name,
+                    "type": e.error_type,
+                    "desc": e.desc,
+                    "time": _iso(e.time),
+                }
+                for e in (snap.error_history if snap is not None else ())
+            ],
             "alerts": list(snap.alerts) if (snap is not None and snap.alerts is not None) else None,
             "ok": ok,
             "error": error if error is not None else state.error,

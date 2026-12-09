@@ -541,6 +541,10 @@ def _discover_tekmar(
             "plant": plant_info,
             "zones": zones_out,
             "errors": [{"name": e.name, "type": e.error_type, "desc": e.desc} for e in snap.errors],
+            "error_history": [
+                {"name": e.name, "type": e.error_type, "desc": e.desc, "time": daemon._iso(e.time)}
+                for e in snap.error_history
+            ],
         }
         if show_uuids:
             entry["uuid"] = uid
@@ -620,6 +624,8 @@ def cmd_tekmar_discover(arguments: argparse.Namespace) -> int:
                 print("    " + "  ".join(zparts))
         if b.get("errors"):
             print(f"  Active errors: {len(b['errors'])}")
+        if b.get("error_history"):
+            print(f"  Error history: {len(b['error_history'])} logged")
     return 0
 
 

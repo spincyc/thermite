@@ -56,7 +56,7 @@ SCENES = ("Normal", "Away", "Perm UnOcc", "Temp Occ")
 
 _SUPPORTED_KINDS = frozenset({"climate_gateway", "thermostat"})
 _SCALES = ("F", "C")
-_EMITTERS = ("heavy_slab", "light_radiant", "baseboard", "fan_coil")
+_EMITTERS = ("heavy_slab", "light_radiant", "baseboard", "fan_coil", "forced_air")
 _FLOORINGS = ("hardwood", "tile", "carpet", "none")
 _SCHEDULE_OWNERS = ("observe_only", "native", "thermite")
 _DEFAULT_STEP = 1

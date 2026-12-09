@@ -103,7 +103,7 @@
   }
 
   function flooringLabel(flooring) {
-    if (!flooring) return "";
+    if (!flooring || flooring === "none") return "";
     return FLOORING_LABELS[flooring] || String(flooring).replace(/_/g, " ");
   }
 

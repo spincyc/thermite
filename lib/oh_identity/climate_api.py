@@ -282,12 +282,12 @@ def _contract_meta(adapter: Any) -> tuple[dict[str, dict[str, Any]], dict[str, d
                 "address": cfg.get("address"),
                 "scale": scale,
                 "step": float(cfg.get("step") or (1.0 if scale == "F" else 0.5)),
-                "emitter": str(cfg.get("emitter") or "radiant_floor"),
-                "flooring": str(cfg.get("flooring") or "wood"),
+                "emitter": str(cfg["emitter"]) if cfg.get("emitter") else None,
+                "flooring": str(cfg["flooring"]) if cfg.get("flooring") else None,
                 "modes": ["off", "heat", "cool", "auto"],
                 "hard_min": float(cfg.get("hard_min") or (45.0 if scale == "F" else 7.0)),
                 "hard_max": float(cfg.get("hard_max") or (85.0 if scale == "F" else 29.5)),
-                "hard_floor_max": float(cfg.get("hard_floor_max") or (85.0 if scale == "F" else 29.5)),
+                "hard_floor_max": float(cfg["hard_floor_max"]) if cfg.get("hard_floor_max") is not None else None,
                 "items": {
                     "air_temp": f"{dev_id}_air_temp",
                     "floor_temp": f"{dev_id}_floor_temp",
@@ -461,6 +461,7 @@ def _normalize_plant(raw_b: dict[str, Any]) -> dict[str, Any] | None:
         "tanks": tanks,
         "reset_curve": reset_curve or None,
         "errors": list(raw_b.get("errors") or ()),
+        "error_history": list(raw_b.get("error_history") or ()),
         "alerts": list(raw_b.get("alerts") or (0, 0, 0)),
     }
 

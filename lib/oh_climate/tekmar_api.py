@@ -1147,6 +1147,7 @@ class TekmarBuildingSnapshot:
     zones: tuple[TekmarZoneSnapshot, ...]
     errors: tuple[TekmarErrorEntry, ...]
     alerts: tuple[int, ...] | None
+    error_history: tuple[TekmarErrorEntry, ...] = ()
     time_basis: str = field(default="cloud_receipt", init=False)
 
     def stale(self, now: datetime, max_age_seconds: float = 180.0) -> bool:
@@ -1812,15 +1813,36 @@ class TekmarClient:
         online = status_text in ("Okay", "Ok", "Alert")
         gateway_updated_at = parse_timestamp(summary.get("updated"))
 
-        raw_errors = list(summary.get("errors") or ()) if isinstance(summary.get("errors"), list) else []
+        # GET /buildings?field=errors reports currently active building errors, while
+        # GET /buildings/{uuid}/errors is Tekmar's persistent Error History log (past
+        # events such as prior ISP/router disconnects until manually cleared).
+        summary_errors = list(summary.get("errors") or ()) if isinstance(summary.get("errors"), list) else []
+        fetched_history_raw: list[dict[str, Any]] = []
         try:
-            fetched_errors = self.errors(contract.building_uuid)
-            if fetched_errors:
-                raw_errors = fetched_errors
+            fetched_history_raw = self.errors(contract.building_uuid)
         except TekmarError as err:
             if err.code not in ("unauthorized", "forbidden", "not_found") or online:
                 raise
-        parsed_errors = _parse_errors(raw_errors)
+        parsed_history = _parse_errors(fetched_history_raw)
+        if summary_errors:
+            history_by_name = {
+                (entry.name or "").strip().lower(): entry
+                for entry in parsed_history
+                if entry.name
+            }
+            active_entries: list[TekmarErrorEntry] = []
+            for item in summary_errors[:128]:
+                if isinstance(item, Mapping):
+                    active_entries.extend(_parse_errors([item]))
+                elif isinstance(item, str) and (cleaned := _clean_text(item, limit=160)):
+                    matched = history_by_name.get(cleaned.lower())
+                    if matched is not None:
+                        active_entries.append(matched)
+                    else:
+                        active_entries.append(TekmarErrorEntry(name=cleaned, error_type=None, desc=cleaned, time=None))
+            parsed_errors = tuple(active_entries)
+        else:
+            parsed_errors = ()
         outdoor_error = _has_outdoor_sensor_error(parsed_errors)
 
         system_snapshot: TekmarSystemSnapshot | None = None
@@ -1913,6 +1935,7 @@ class TekmarClient:
             zones=tuple(zones_out),
             errors=parsed_errors,
             alerts=alerts_val,
+            error_history=parsed_history,
         )
 
     # ---- write endpoints ----

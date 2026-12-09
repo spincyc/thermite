@@ -164,12 +164,12 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
             "model": str(device.get("model") or ""),
             "scale": scale,
             "step": desc.get("step") or (1 if scale == "F" else 0.5),
-            "emitter": str(desc.get("emitter") or "radiant_floor"),
-            "flooring": str(desc.get("flooring") or "wood"),
+            "emitter": str(desc["emitter"]) if desc.get("emitter") else None,
+            "flooring": str(desc["flooring"]) if desc.get("flooring") else None,
             "modes": list(desc.get("modes") or ()),
             "hard_min": desc.get("hard_min", 45.0 if scale == "F" else 7.0),
             "hard_max": desc.get("hard_max", 85.0 if scale == "F" else 29.5),
-            "hard_floor_max": desc.get("hard_floor_max", 85.0 if scale == "F" else 29.5),
+            "hard_floor_max": desc.get("hard_floor_max"),
             "items": dict(desc.get("items") or {}),
         }
     if not zones and not buildings:
