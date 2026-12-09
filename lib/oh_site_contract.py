@@ -130,13 +130,20 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
     buildings: dict[str, dict] = {}
     zones: dict[str, dict] = {}
     units = "F"
+    by_id = {d["id"]: d for d in house.devices}
     for device in house.devices:
         desc = remote_model.climate_device(device)
         if not desc and device.get("kind") not in ("climate_gateway", "boiler", "climate_plant"):
             continue
         room_id = device["room"]
-        b_id = house.building_of(room_id) or "house"
-        b_label = house.room_label(b_id) if b_id in house.rooms else "House"
+        via_dev = by_id.get(device.get("via")) if isinstance(device.get("via"), str) else None
+        explicit_bldg = (
+            (desc or {}).get("building")
+            or ((device.get("config") or {}).get("tekmar_cloud") or {}).get("building")
+            or (((via_dev.get("config") or {}).get("tekmar_cloud") or {}).get("building") if via_dev else None)
+        )
+        b_id = explicit_bldg or house.building_of(room_id) or "house"
+        b_label = house.room_label(b_id) if b_id in house.rooms else b_id.replace("_", " ").title()
         provider = (desc or {}).get("provider") or next(
             (name for phase in ("control", "observe") for name in ((device.get("controls") or {}).get(phase) or ())),
             "climate",

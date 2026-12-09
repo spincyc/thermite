@@ -816,6 +816,45 @@ class TekmarCliCommands(unittest.TestCase):
             self.assertNotIn(cred, out_json.getvalue())
             self.assertFalse(any(m in ("PUT", "POST") and "/buildings/" in p for m, p, _b in cloud.requests))
 
+            # --from-house commissions all tekmar_cloud thermostats for a building from devices.yaml.
+            house_yaml = Path(tmp) / "devices.yaml"
+            house_yaml.write_text(
+                "version: 2\n"
+                "rooms:\n"
+                "  den: {label: Den, tag: LivingRoom}\n"
+                "devices:\n"
+                "  - id: main_gw\n"
+                "    room: den\n"
+                "    kind: climate_gateway\n"
+                "    controls: {observe: [tekmar_cloud]}\n"
+                "    config:\n"
+                "      tekmar_cloud: {building: main_house, scale: F}\n"
+                "  - id: den_stat\n"
+                "    room: den\n"
+                "    kind: thermostat\n"
+                "    via: main_gw\n"
+                "    controls: {observe: [tekmar_cloud]}\n"
+                "    config:\n"
+                "      tekmar_cloud: {address: b04, scale: F, hard_min: 50, hard_max: 78, hard_floor_max: 80}\n",
+                encoding="utf-8",
+            )
+            out_fh = io.StringIO()
+            with contextlib.redirect_stdout(out_fh):
+                rc_fh = climate_cli.main([
+                    "tekmar-commission", "main_house",
+                    "--uuid", uuid,
+                    "--from-house", str(house_yaml),
+                    "--secrets", str(secrets),
+                    "--json",
+                ])
+            self.assertEqual(rc_fh, 0)
+            fh_data = json.loads(out_fh.getvalue())
+            self.assertFalse(fh_data["writes_enabled"])
+            self.assertEqual([z["device_id"] for z in fh_data["zones"]], ["den_stat"])
+            self.assertEqual(fh_data["zones"][0]["addr"], "b04")
+            self.assertFalse(fh_data["zones"][0]["writes_enabled"])
+            self.assertNotIn(uuid, out_fh.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

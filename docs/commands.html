@@ -2358,7 +2358,8 @@ examples:
 </pre></details>
 <details id="climate-tekmar-commission"><summary><code>thermite climate tekmar-commission</code></summary><pre class="help">usage: thermite climate tekmar-commission [-h] --uuid UUID [--writes-enabled]
                                           [--writable-scenes SCENES] [--zone SPEC]
-                                          [--zones-file PATH] [--secrets DIR] [--json]
+                                          [--zones-file PATH] [--from-house FILE]
+                                          [--secrets DIR] [--json]
                                           BUILDING
 
 Validate and store a private 0600 Tekmar building contract.
@@ -2382,6 +2383,8 @@ options:
                             hard_max=...,hard_floor_max=...,modes=Off|Heat|Cool|Auto or
                             JSON)
   --zones-file PATH         JSON file containing a list of zone contract objects
+  --from-house FILE         load all tekmar_cloud thermostats for BUILDING from a
+                            devices.yaml house file
   --secrets DIR             private secrets directory (default var/secrets/climate)
   --json                    print the report as JSON
 
@@ -2397,6 +2400,8 @@ private state:
   and are never written to devices.yaml, Git, logs, or HTTP responses.
 
 examples:
+  thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --from-house instance/devices.yaml
+                                    commission a read-only Tekmar building from all tekmar_cloud thermostats in devices.yaml
   thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto
                                     commission a read-only Tekmar building with one zone
   thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --writes-enabled --writable-scenes Home,Away --zones-file zones.json

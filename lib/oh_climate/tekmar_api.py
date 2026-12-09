@@ -1262,16 +1262,29 @@ def _parse_setting_spec(raw: object) -> TekmarSettingSpec | None:
         return None
     enum_raw = raw.get("enum")
     enum_vals: tuple[str, ...] = ()
+    enum_by_val: dict[str, str] = {}
     if isinstance(enum_raw, list):
-        enum_vals = tuple(
-            cleaned for item in enum_raw if (cleaned := _clean_text(str(item), limit=32)) is not None
-        )
+        extracted: list[str] = []
+        for item in enum_raw:
+            if isinstance(item, Mapping):
+                text = _clean_text(str(item.get("text") or ""), limit=32)
+                if text is not None:
+                    extracted.append(text)
+                    if item.get("val") is not None:
+                        enum_by_val[str(item.get("val"))] = text
+            else:
+                cleaned = _clean_text(str(item), limit=32)
+                if cleaned is not None:
+                    extracted.append(cleaned)
+        enum_vals = tuple(extracted)
     raw_val = raw.get("val")
     val: Any
     if isinstance(raw_val, str):
         val = _clean_text(raw_val, limit=64)
     elif isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)):
-        val = float(raw_val)
+        # Decode enum index values (e.g. mode val=1 -> "Heat") while keeping numeric temps numeric.
+        mapped = enum_by_val.get(str(int(raw_val))) if float(raw_val).is_integer() and not raw.get("units") else None
+        val = mapped if mapped is not None else float(raw_val)
     elif type(raw_val) is bool:
         val = raw_val
     else:
@@ -1464,15 +1477,20 @@ def _parse_zone(
     received_at: datetime,
     gateway_updated_at: datetime | None,
 ) -> TekmarZoneSnapshot | None:
-    raw_addr = (detail or summary).get("addr")
+    eff_detail: Mapping[str, Any] | None = (
+        detail
+        if isinstance(detail, Mapping) and (detail.get("id") or detail.get("sensors") or detail.get("settings"))
+        else None
+    )
+    raw_addr = (eff_detail or summary).get("addr")
     try:
         addr = _validate_addr(raw_addr)
     except ValueError:
         return None
     zone_contract = contract.zone_by_addr(addr)
-    sensors_val = detail.get("sensors") if isinstance(detail, Mapping) else None
+    sensors_val = eff_detail.get("sensors") if isinstance(eff_detail, Mapping) else None
     sensors: Mapping[str, Any] = sensors_val if isinstance(sensors_val, Mapping) else {}
-    settings_val = detail.get("settings") if isinstance(detail, Mapping) else None
+    settings_val = eff_detail.get("settings") if isinstance(eff_detail, Mapping) else None
     raw_settings: Mapping[str, Any] = settings_val if isinstance(settings_val, Mapping) else {}
     parsed_settings: dict[str, TekmarSettingSpec] = {}
     for key, raw_spec in raw_settings.items():
@@ -1480,7 +1498,7 @@ def _parse_zone(
             parsed_settings[key] = spec
 
     room_temp = normalize_sensor_temp(
-        sensors.get("room") if "room" in sensors else (detail or summary).get("temp"),
+        sensors.get("room") if "room" in sensors else (eff_detail or summary).get("temp"),
         allow_zero=False,
     )
     floor_raw = sensors.get("floor") if "floor" in sensors else sensors.get("slab")
@@ -1490,15 +1508,20 @@ def _parse_zone(
         sensors.get("setp") if "setp" in sensors else summary.get("target"),
         allow_zero=False,
     )
+    mode = (
+        _clean_text(parsed_settings["mode"].val, limit=32)
+        if "mode" in parsed_settings and isinstance(parsed_settings["mode"].val, str)
+        else _clean_text((eff_detail or summary).get("mode"), limit=32)
+    )
     heat_sp = (
         normalize_sensor_temp(parsed_settings["heat"].val, allow_zero=False)
         if "heat" in parsed_settings
-        else None
+        else (target if target is not None and mode in ("Heat", "Auto") else None)
     )
     cool_sp = (
         normalize_sensor_temp(parsed_settings["cool"].val, allow_zero=False)
         if "cool" in parsed_settings
-        else None
+        else (target if target is not None and mode == "Cool" else None)
     )
     floor_sp = (
         normalize_sensor_temp(parsed_settings["floor"].val, allow_zero=False)
@@ -1506,12 +1529,7 @@ def _parse_zone(
         else None
     )
 
-    mode = (
-        _clean_text(parsed_settings["mode"].val, limit=32)
-        if "mode" in parsed_settings and isinstance(parsed_settings["mode"].val, str)
-        else _clean_text((detail or summary).get("mode"), limit=32)
-    )
-    demand = _clean_text((detail or summary).get("demand"), limit=32)
+    demand = _clean_text((eff_detail or summary).get("demand"), limit=32)
     h1 = _parse_bool(summary.get("h1"))
     c1 = _parse_bool(summary.get("c1"))
     heating_call = (demand is not None and demand.lower() == "heating") or (h1 is True)
@@ -1525,12 +1543,12 @@ def _parse_zone(
         building_id=building_id,
         addr=addr,
         device_id=zone_contract.device_id if zone_contract is not None else None,
-        name=_clean_text((detail or summary).get("name"), limit=64),
+        name=_clean_text((eff_detail or summary).get("name"), limit=64),
         product=_clean_text(
-            str((detail or {}).get("product") or (detail or {}).get("type") or summary.get("id") or ""),
+            str((eff_detail or {}).get("product") or (eff_detail or {}).get("type") or summary.get("id") or ""),
             limit=64,
         ),
-        version=_clean_text(str((detail or summary).get("version") or ""), limit=32),
+        version=_clean_text(str((eff_detail or summary).get("version") or ""), limit=32),
         online=building_online,
         temp=room_temp,
         floor_temp=floor_temp,
@@ -1543,8 +1561,8 @@ def _parse_zone(
         demand=demand,
         heating_call=heating_call,
         cooling_call=cooling_call,
-        schedule=_clean_text(str((detail or summary).get("sched") or ""), limit=64),
-        event=_clean_text(str((detail or summary).get("event") or ""), limit=64),
+        schedule=_clean_text(str((eff_detail or summary).get("sched") or ""), limit=64),
+        event=_clean_text(str((eff_detail or summary).get("event") or ""), limit=64),
         has_error=has_error,
         error_text=err_text,
         unit=unit,

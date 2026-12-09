@@ -5,7 +5,7 @@ privately, configure Tekmar 486 Cloud credentials, or inspect status.
     thermite climate commission <DEVICE> --serial <SERIAL> --encoding <ENC> --min-raw <N> --max-raw <N> [--modes Auto,Hold,Manual] [--mode-code Auto=1 ...] [--secrets DIR]
     thermite climate tekmar-auth [--email EMAIL] [--password-file PATH | --password-stdin | --from-env] [--secrets DIR] [--json]
     thermite climate tekmar-discover [--secrets DIR] [--show-uuids] [--json]
-    thermite climate tekmar-commission <BUILDING> --uuid <UUID> [--writes-enabled] [--writable-scenes Home,Away] [--zone SPEC ...] [--zones-file PATH] [--secrets DIR] [--json]
+    thermite climate tekmar-commission <BUILDING> --uuid <UUID> [--from-house FILE] [--writes-enabled] [--writable-scenes Home,Away] [--zone SPEC ...] [--zones-file PATH] [--secrets DIR] [--json]
     thermite climate status [DEVICE] [--url http://127.0.0.1:13629] [--secrets DIR] [--json]
 """
 
@@ -114,6 +114,8 @@ TEKMAR_DISCOVER_EXAMPLES = (
 )
 
 TEKMAR_COMMISSION_EXAMPLES = (
+    ("thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --from-house instance/devices.yaml",
+     "commission a read-only Tekmar building from all tekmar_cloud thermostats in devices.yaml"),
     ("thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --zone id=great_room_stat,addr=1,hard_min=50,hard_max=78,hard_floor_max=82,modes=Off|Heat|Cool|Auto",
      "commission a read-only Tekmar building with one zone"),
     ("thermite climate tekmar-commission main_house --uuid 00000000-0000-4000-8000-000000000101 --writes-enabled --writable-scenes Home,Away --zones-file zones.json",
@@ -609,6 +611,10 @@ def cmd_tekmar_discover(arguments: argparse.Namespace) -> int:
                     zparts.append(f"rh={z['humidity']}%")
                 if z.get("heat_setpoint") is not None:
                     zparts.append(f"heat_sp={z['heat_setpoint']}{units}")
+                if z.get("cool_setpoint") is not None:
+                    zparts.append(f"cool_sp={z['cool_setpoint']}{units}")
+                if z.get("floor_setpoint") is not None:
+                    zparts.append(f"floor_sp={z['floor_setpoint']}{units}")
                 if z.get("mode"):
                     zparts.append(f"mode={z['mode']}")
                 print("    " + "  ".join(zparts))
@@ -617,9 +623,61 @@ def cmd_tekmar_discover(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _zones_from_house(house_path: Path, building_id: str) -> list[tekmar_api.TekmarZoneContract]:
+    import oh_conf
+    import oh_inventory
+
+    data = oh_inventory.load(house_path)
+    house = oh_conf.House(data)
+    by_id = {d["id"]: d for d in house.devices}
+    zones: list[tekmar_api.TekmarZoneContract] = []
+    for device in house.devices:
+        if device.get("kind") != "thermostat":
+            continue
+        controls = device.get("controls") or {}
+        uses_tekmar = (
+            "tekmar_cloud" in (controls.get("observe") or ())
+            or "tekmar_cloud" in (controls.get("control") or ())
+        )
+        if not uses_tekmar:
+            continue
+        cfg = (device.get("config") or {}).get("tekmar_cloud") or {}
+        via = device.get("via")
+        via_dev = by_id.get(via) if isinstance(via, str) else None
+        via_cfg = (via_dev.get("config") or {}).get("tekmar_cloud") or {} if via_dev else {}
+        dev_bldg = (
+            cfg.get("building")
+            or via_cfg.get("building")
+            or house.building_of(device["room"])
+            or "house"
+        )
+        if dev_bldg != building_id:
+            continue
+        addr = cfg.get("address")
+        if not isinstance(addr, str) or not addr.strip():
+            raise ValueError(f"thermostat {device['id']} in {house_path} is missing config.tekmar_cloud.address")
+        zones.append(
+            tekmar_api.TekmarZoneContract(
+                device_id=device["id"],
+                addr=addr.strip(),
+                writes_enabled="tekmar_cloud" in (controls.get("control") or ()),
+                hard_min=float(cfg["hard_min"]) if cfg.get("hard_min") is not None else None,
+                hard_max=float(cfg["hard_max"]) if cfg.get("hard_max") is not None else None,
+                hard_floor_min=None,
+                hard_floor_max=float(cfg["hard_floor_max"]) if cfg.get("hard_floor_max") is not None else None,
+                writable_modes=("Off", "Heat", "Cool", "Auto"),
+            )
+        )
+    if not zones:
+        raise ValueError(f"no tekmar_cloud thermostats found for building {building_id!r} in {house_path}")
+    return zones
+
+
 def cmd_tekmar_commission(arguments: argparse.Namespace) -> int:
     try:
         zones: list[tekmar_api.TekmarZoneContract] = []
+        if arguments.from_house is not None:
+            zones.extend(_zones_from_house(arguments.from_house, arguments.building))
         if arguments.zones_file is not None:
             raw = json.loads(Path(arguments.zones_file).read_text(encoding="utf-8"))
             if not isinstance(raw, list):
@@ -801,6 +859,8 @@ def main(argv: list[str] | None = None) -> int:
                                help="zone mapping spec (repeatable: id=...,addr=...,hard_min=...,hard_max=...,hard_floor_max=...,modes=Off|Heat|Cool|Auto or JSON)")
     t_comm_parser.add_argument("--zones-file", type=Path, default=None, metavar="PATH",
                                help="JSON file containing a list of zone contract objects")
+    t_comm_parser.add_argument("--from-house", type=Path, default=None, metavar="FILE",
+                               help="load all tekmar_cloud thermostats for BUILDING from a devices.yaml house file")
     t_comm_parser.add_argument("--secrets", type=Path, default=daemon.SECRETS, metavar="DIR",
                                help="private secrets directory (default var/secrets/climate)")
     oh_cli.add_json(t_comm_parser)
