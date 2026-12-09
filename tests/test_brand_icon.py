@@ -11,7 +11,7 @@ import oh_brand as brand  # noqa: E402
 
 def reference(palette, mode: str, size: int, samples: int) -> list[bytes]:
     """The icon's RGB rows, every sample tested against every outline."""
-    colors = palette.modes[mode]
+    colors = brand.mark_colors(palette, mode)
     left, top, side = (float(value) for value in brand.TILE)
     count, total = size * samples, samples * samples
     step = side / count

@@ -252,55 +252,36 @@ def contrast_problems(palette: Palette) -> list[str]:
 # --------------------------------------------------------------------------
 # the bowl
 
-#: A forged metalworking crucible holding a layered thermite flame.
+#: A streamlined metalworking bowl with an open-hearted tapered flame.
 #: SVG, app icons and terminal exports share these exact closed paths.
 TORCH = (
-    # Recessed 3D crucible mouth behind the fire.
-    ("metal-shade",
-     "M7.4 43.2 C16.5 40.5 47.5 40.5 56.6 43.2 C47.5 45.4 16.5 45.4 7.4 43.2 Z"),
-    # Outer sculptural S-curve flame envelope (deep heat halo & crisp silhouette).
-    ("ember",
-     "M15.2 43.6 C10.4 37.2 11.0 29.2 15.4 24.0 C15.8 28.8 19.2 31.6 23.0 31.2 "
-     "C20.8 24.2 25.4 16.8 34.2 11.8 C34.0 17.8 38.8 21.8 41.8 30.2 "
-     "C43.2 26.2 45.6 23.6 48.2 21.8 C52.6 29.0 52.8 37.8 48.8 43.6 "
-     "C40.5 46.0 23.5 46.0 15.2 43.6 Z"),
-    # Primary blazing copper flame sweeping inside the outer envelope.
+    # Tapered S-curve outer flame ribbon enclosing airy negative space.
     ("flame",
-     "M17.2 43.8 C13.2 38.0 13.6 31.6 16.3 26.8 C17.4 30.8 20.6 33.4 24.0 33.2 "
-     "C22.4 26.2 26.8 19.2 33.6 14.8 C33.6 20.0 37.2 24.0 40.4 32.0 "
-     "C42.5 28.6 44.8 26.6 47.0 24.8 C50.0 30.8 50.0 38.2 46.8 43.8 "
-     "C39.8 45.6 24.2 45.6 17.2 43.8 Z"),
-    # Luminous molten amber inner S-curve plume.
-    ("glow",
-     "M22.4 43.8 C23.2 35.8 26.8 26.8 33.2 20.8 C33.6 26.6 41.2 34.0 41.4 43.8 "
-     "C35.8 45.2 28.2 45.2 22.4 43.8 Z"),
-    # Incandescent thermite core enclosed inside the flame (high contrast on light too).
+     "M16.2 43.2 C11.2 38.2 12.8 30.8 19.2 26.8 C18.6 31.2 21.4 33.4 24.4 32.4 "
+     "C22.4 25.0 27.2 18.6 33.8 12.6 C38.2 19.2 36.4 26.2 41.8 30.2 "
+     "C48.4 34.4 50.4 39.6 46.2 43.4 C43.8 44.6 41.4 43.8 42.4 41.8 "
+     "C45.0 39.0 44.2 35.4 39.2 32.4 C34.2 29.4 34.6 23.6 33.2 18.4 "
+     "C29.4 23.4 26.4 28.4 27.6 34.8 C25.4 36.8 20.6 36.6 18.4 32.2 "
+     "C16.2 35.4 16.8 39.2 19.8 41.6 C21.2 42.8 18.6 44.4 16.2 43.2 Z"),
+    # Poised incandescent inner flame tongue floating inside the open heart.
     ("core",
-     "M28.2 40.4 C27.2 36.6 29.2 32.4 32.8 29.2 C34.0 32.6 36.9 36.0 36.1 40.4 "
-     "C35.2 42.8 29.2 42.8 28.2 40.4 Z"),
-    # Crisp rising molten sparks above the flame shoulders.
+     "M28.6 42.6 C26.0 38.6 28.2 33.0 32.6 28.2 C34.2 32.6 37.2 36.6 35.4 42.6 "
+     "C33.8 44.0 30.2 44.0 28.6 42.6 Z"),
+    # Single restrained rising thermite spark.
     ("spark",
-     "M49.0 13.6 C48.9 15.2 48.6 16.1 48.0 16.8 C47.3 17.5 46.5 17.8 45.6 18.0 "
-     "C45.8 16.5 46.2 15.6 46.8 14.9 C47.5 14.2 48.2 13.8 49.0 13.6 Z"),
-    ("spark",
-     "M18.6 15.0 C19.6 15.2 20.3 15.6 20.7 16.2 C21.1 16.8 21.3 17.5 21.2 18.2 "
-     "C20.2 18.0 19.5 17.6 19.1 17.0 C18.7 16.4 18.5 15.7 18.6 15.0 Z"),
-    # Grounded forged crucible body sweeping continuously into a stable flat base.
+     "M46.6 15.8 C46.4 17.3 45.4 18.3 43.9 18.5 C44.1 17.0 45.1 16.0 46.6 15.8 Z"),
+    # Shallow machined crescent crucible body.
     ("metal-shade",
-     "M7.8 44.2 L56.2 44.2 C55.0 52.2 49.2 57.6 42.0 57.6 L22.0 57.6 "
-     "C14.8 57.6 9.0 52.2 7.8 44.2 Z"),
-    # Warm heat-blush crescent reflected along the right crucible belly.
-    ("rust",
-     "M52.4 47.8 C50.6 52.8 46.2 55.9 40.2 56.3 C36.0 56.5 31.8 56.5 28.6 56.1 "
-     "C36.8 55.4 44.0 52.5 48.0 48.1 C49.4 46.8 52.8 46.6 52.4 47.8 Z"),
-    # Turned-steel specular highlight arc on the left flank under the rim shadow.
+     "M7.8 47.2 C19.6 48.6 44.4 48.6 56.2 47.2 C53.0 54.4 44.4 57.4 32.0 57.4 "
+     "C19.6 57.4 11.0 54.4 7.8 47.2 Z"),
+    # Turned-steel specular sheen along the left crucible flank.
     ("metal",
-     "M11.8 47.6 C13.2 51.6 17.4 54.5 23.4 55.3 C19.2 53.5 16.6 51.0 15.4 48.0 "
-     "C14.7 46.6 11.6 46.8 11.8 47.6 Z"),
-    # Forged overhanging crucible rim lip cradling the base of the fire.
+     "M12.0 49.6 C13.6 52.8 17.8 54.9 23.8 55.6 C19.8 54.0 17.0 52.0 15.6 49.8 "
+     "C14.8 48.8 11.8 48.9 12.0 49.6 Z"),
+    # Crisp gently curved overhanging metallic rim lip.
     ("metal",
-     "M6.6 42.7 C19 44.3 45 44.3 57.4 42.7 C58.6 42.6 58.8 44.7 57.5 45.0 "
-     "C45 47.0 19 47.0 6.5 45.0 C5.2 44.7 5.4 42.6 6.6 42.7 Z"),
+     "M5.6 46.2 C18.5 47.8 45.5 47.8 58.4 46.2 C59.3 46.1 59.4 48.0 58.2 48.3 "
+     "C45.5 50.1 18.5 50.1 5.8 48.3 C4.6 48.0 4.7 46.1 5.6 46.2 Z"),
 )
 STROKE_WIDTHS = {"flame": 1.8, "core": 1.6, "metal": 2.8}
 WIDTH, HEIGHT = 64, 64
@@ -310,7 +291,7 @@ TILE = (-4, -4, 72)
 MARK = (2, 11, 60, 48)
 #: The primary spark's center. A drop a few dots across can sample to nothing,
 #: so the terminal drawing always lights the dot here.
-SPARK = (47.3, 15.8)
+SPARK = (45.2, 17.2)
 FLAMES = ("ember", "flame", "glow", "core")
 BODY = ("rust", "metal", "metal-shade")
 #: The terminal drawing's frame starts this far above the bowl, room for
@@ -380,10 +361,10 @@ def stroke_shapes(path: str, width: float, steps: int = 16) -> tuple[tuple[tuple
 
 
 def mark_colors(palette: Palette, mode: str) -> dict:
-    """Keep the hot inner stroke legible on paper as well as dark ground."""
+    """Keep the hot inner core legible on paper as well as dark ground."""
     colors = dict(palette.modes[mode])
     if contrast(colors["core"], colors["bg"]) < 3:
-        colors["core"] = colors["flame"]
+        colors["core"] = colors["glow"] if contrast(colors["glow"], colors["bg"]) >= 3 else colors["flame"]
     return colors
 
 
@@ -394,7 +375,9 @@ def svg(palette: Palette | None = None, mode: str = "dark", *, tile: bool = Fals
     var(--th-<role>) (css()), so the page's palette and theme color it.
     `crop` tightly frames the transparent interface mark without stretching."""
     palette = palette or load()
-    colors = ({role: f"var(--th-{role})" for role in ROLES} if css_vars else palette.modes[mode])
+    colors = ({role: f"var(--th-{role})" for role in ROLES} if css_vars else mark_colors(palette, mode))
+    if css_vars:
+        colors["core"] = "var(--th-mark-core)"
     if tile:
         left, top, side = TILE
         box = f"{left} {top} {side} {side}"
@@ -494,7 +477,7 @@ def _cell(block: list[str | None], order: list[str], glow: int) -> tuple[str, st
         return QUADRANTS[mask], fg, bg, QUADRANTS[shape]
     fg = _most(lit, order)
     glyph = chr(0x2800 + sum(bit for bit, role in zip(DOTS, block, strict=True) if role))
-    bg = ("flame" if fg == "core" else f"{fg}%{glow}") if glow and len(lit) == 8 and fg in FLAMES else None
+    bg = f"{fg}%{glow}" if glow and len(lit) == 8 and fg in FLAMES else None
     return glyph, fg, bg, glyph
 
 
@@ -572,7 +555,7 @@ def terminal(palette: Palette | None = None, mode: str = "dark", rows: int = 12,
     cells tall (cells()); empty cells keep the terminal's own background.
     depth 0 draws the shape without color."""
     palette = palette or load()
-    colors = palette.modes[mode]
+    colors = mark_colors(palette, mode)
     order = list(dict.fromkeys(role for role, _ in TORCH))
     lines = []
     for line in _cells(dots(rows), order):
@@ -614,7 +597,7 @@ def png(palette: Palette | None = None, mode: str = "dark", size: int = 180, sam
     pixel averages samples x samples points, and the bytes are the same on
     every machine (deflate()), so a copy of them can be checked."""
     palette = palette or load()
-    colors = palette.modes[mode]
+    colors = mark_colors(palette, mode)
     return _painted(colors["surface"], tuple((colors[role], path) for role, path in TORCH), size, samples)
 
 

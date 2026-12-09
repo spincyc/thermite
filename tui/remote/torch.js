@@ -78,9 +78,11 @@ function hex(color) { return "#" + color.map((v) => Math.max(0, Math.min(255, Ma
 function mix(a, b, t) { return a.map((v, k) => v + (b[k] - v) * t); }
 function hot(colors) {
   const color = hex(mix(rgb(colors.glow || colors.flame), rgb(colors.core), 0.7));
-  // Incandescent cream is visible against a dark ground. On paper, use
-  // the palette's flame ink so exposed core edges and sparks stay crisp.
-  return rgb(contrast(color, colors.bg) >= 3 ? color : colors.flame);
+  // Incandescent cream is visible against a dark ground. On paper, prefer
+  // warm amber glow when legible, else flame ink so core and sparks stay crisp.
+  if (contrast(color, colors.bg) >= 3) return rgb(color);
+  if (colors.glow && contrast(colors.glow, colors.bg) >= 3) return rgb(colors.glow);
+  return rgb(colors.flame);
 }
 
 function sway(points, phase, inner, spec, base) {
@@ -233,13 +235,11 @@ function frame(spec, rows, time, colors) {
   const bg = rgb(colors.bg);
   const cutoff = spec.fill && rows <= 4 ? 0.32 : 0.22;
   const cells = Array.from({ length: rows }, (_, y) => Array.from({ length: layout.columns }, (_, x) => {
-    let bits = 0, lit = 0, coreDots = 0, weight = 0, color = [0, 0, 0], coverage = 0;
+    let bits = 0, weight = 0, color = [0, 0, 0], coverage = 0;
     for (let j = 0; j < 4; j += 1) for (let i = 0; i < 2; i += 1) {
       const dot = dots[y * 4 + j][x * 2 + i];
       if (dot.coverage < cutoff) continue;
       bits |= DOTS[j * 2 + i];
-      lit += 1;
-      if (dot.role === "core") coreDots += 1;
       coverage = Math.max(coverage, dot.coverage);
       weight += dot.coverage;
       const tone = ink[dot.role] || ink.flame;
@@ -247,9 +247,6 @@ function frame(spec, rows, time, colors) {
     }
     if (!bits) return null;
     const glyph = String.fromCharCode(0x2800 + bits);
-    if (!coreVisible && lit === 8 && coreDots >= 4) {
-      return [glyph, colors.core, colors.flame, glyph];
-    }
     // Keep AA edge ink quiet, but the main body luminous and legible.
     color = mix(bg, color.map((v) => v / weight), Math.min(1, coverage * 1.35));
     return [glyph, hex(color), colors.bg, glyph];
