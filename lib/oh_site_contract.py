@@ -137,17 +137,17 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
             continue
         room_id = device["room"]
         via_dev = by_id.get(device.get("via")) if isinstance(device.get("via"), str) else None
-        explicit_bldg = (
-            (desc or {}).get("building")
-            or ((device.get("config") or {}).get("tekmar_cloud") or {}).get("building")
-            or (((via_dev.get("config") or {}).get("tekmar_cloud") or {}).get("building") if via_dev else None)
-        )
-        b_id = explicit_bldg or house.building_of(room_id) or "house"
-        b_label = house.room_label(b_id) if b_id in house.rooms else b_id.replace("_", " ").title()
         provider = (desc or {}).get("provider") or next(
             (name for phase in ("control", "observe") for name in ((device.get("controls") or {}).get(phase) or ())),
             "climate",
         )
+        explicit_bldg = (
+            (desc or {}).get("building")
+            or ((device.get("config") or {}).get(provider) or {}).get("building")
+            or (((via_dev.get("config") or {}).get(provider) or {}).get("building") if via_dev else None)
+        )
+        b_id = explicit_bldg or house.building_of(room_id) or "house"
+        b_label = house.room_label(b_id) if b_id in house.rooms else b_id.replace("_", " ").title()
         b_entry = buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
         if device.get("kind") == "climate_gateway":
             controls = device.get("controls") or {}
@@ -160,7 +160,7 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
         scale = str(desc.get("scale") or "F").upper()
         if scale in ("F", "C"):
             units = scale
-        tekmar_addr = ((device.get("config") or {}).get("tekmar_cloud") or {}).get("address")
+        zone_addr = desc.get("address") or ((device.get("config") or {}).get(provider) or {}).get("address")
         zones[device["id"]] = {
             "id": device["id"],
             "building": b_id,
@@ -169,7 +169,7 @@ def climate(house: House, conf: Conf, metrics_port: int | None = None) -> dict |
             "label": str(device.get("name") or house.room_label(room_id) or device["id"]),
             "provider": provider,
             "model": str(device.get("model") or ""),
-            **({"address": str(tekmar_addr).strip()} if isinstance(tekmar_addr, str) and tekmar_addr.strip() else {}),
+            **({"address": str(zone_addr).strip()} if isinstance(zone_addr, str) and zone_addr.strip() else {}),
             "scale": scale,
             "step": desc.get("step") or (1 if scale == "F" else 0.5),
             "emitter": str(desc["emitter"]) if desc.get("emitter") else None,

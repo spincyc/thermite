@@ -19,8 +19,8 @@ import oh_cli
 import oh_music
 import oh_ports
 from oh_access import AccessError, environment, guest, staging
-from oh_access.files import atomic_private, json_private, private_directory, read_private
-from oh_install import manifest
+from oh_access.files import atomic_private, json_private, private_directory, read_private, sync_directory
+from oh_install import manifest, progress
 from oh_install.model import Check, Command, Step, Task
 
 
@@ -508,7 +508,8 @@ class Gateway(Step):
             value = content["html/remote/" + name]
             if name.endswith(".html"):
                 value = re.sub(r"/static/remote/([A-Za-z0-9._-]+)(?:\?v=[0-9a-f]+)?", version, value.decode()).encode()
-            atomic_private(destination / name, value)
+            atomic_private(destination / name, value, sync=False)
+        sync_directory(destination)
         return destination
 
     def _boundary(self, system, record, metadata):
@@ -716,22 +717,27 @@ class Gateway(Step):
             # release/state inventory passes to the service account.
             self._run(system, "sudo", "install", "-d", "-o", os.geteuid(), "-g", os.getegid(), "-m", "0755",
                       self.root, self.root / "releases")
+            progress.update("reading inputs and TLS")
             self._credentials(record)
             metadata = self._certificate(system, self._metadata(system))
             self._save(record, metadata=metadata, phase="inputs")
             self._boundary(system, record, metadata)
             self._verify_boundary(system)
+            progress.update("staging gateway release")
             receipt = self._stage(system, record, metadata)
             public_cert = self.root / "tls-cert.pem"
             # Clients trust the private authority, never an individual leaf.
             self._run(system, "sudo", "install", "-o", "root", "-g", "root", "-m", "0644", metadata["tls_ca"], public_cert)
+            progress.update("applying custody and verifying release")
             for command in receipt["ownership_commands"]:
                 self._run(system, *command)
             self._run(system, *receipt["verification_command"])
             self._upstream(system, record, receipt)
+            progress.update("migrating identity state")
             self._stop(system)
             self._run(system, *receipt["migration_command"])
             self._save(record, phase="migrated")
+            progress.update("activating gateway services")
             for command in receipt["unit_install_commands"]:
                 self._run(system, *command)
             self._run(system, "sudo", "systemctl", "daemon-reload")
@@ -739,6 +745,7 @@ class Gateway(Step):
             # wanted by the target: systemctl enable refuses a generated unit.
             self._run(system, "sudo", "systemctl", "start", *receipt["units"])
             self._save(record, phase="activated")
+            progress.update("verifying HTTPS")
             last = None
             for attempt in range(30):
                 try:
@@ -757,6 +764,7 @@ class Gateway(Step):
             self._upstream(system, record, receipt)
             # Seen once is not running: every service must still be the
             # process that verified, or the transaction rolls back.
+            progress.update(f"confirming steady state ({STEADY}s)")
             system.sleep(STEADY)
             if self._live(system, receipt) != pids:
                 raise AccessError("a gateway service restarted while it was verified; its journal says why "

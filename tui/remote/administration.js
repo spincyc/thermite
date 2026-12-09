@@ -90,6 +90,7 @@ function create(client, house, changed) {
       if (user?.is_guest || !user) {
         line("Use the remotes in unlocked rooms. Climate is read-only for guests.");
         line("Sign in here to control climate, view cameras, lock rooms or manage the site:");
+        line("Or from a shell: thermite access login", "dim");
         y++;
         item("Sign in", "login");
         return y;

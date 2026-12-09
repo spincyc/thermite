@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 PROGRAM = Path(__file__).resolve().parents[1]
@@ -90,6 +91,71 @@ def private(root: Path) -> bool:
     return (Path(root) / SITE_FILE).is_file()
 
 
+def default_site_file(home: Path | None = None) -> Path | None:
+    """Where an installed release remembers this user's last deployed private site."""
+    if home is not None:
+        return Path(home) / ".config/thermite/site"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg and os.path.isabs(xdg):
+        return Path(xdg) / "thermite/site"
+    try:
+        return Path.home() / ".config/thermite/site"
+    except RuntimeError:
+        return None
+
+
+def saved_site(home: Path | None = None) -> Path | None:
+    """The remembered private site for an installed release, or None."""
+    if home is None and os.geteuid() == 0:
+        return None
+    path = default_site_file(home)
+    if path is None:
+        return None
+    try:
+        if path.is_symlink() or path.parent.is_symlink():
+            return None
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_size > 4096:
+            return None
+        text = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not text or "\n" in text or not os.path.isabs(text):
+        return None
+    candidate = Path(text)
+    return candidate if private(candidate) else None
+
+
+def remember_site(site: Path, home: Path | None = None) -> Path | None:
+    """Record `site` as this user's default private site for installed releases."""
+    if home is None and os.geteuid() == 0:
+        return None
+    target = Path(site).expanduser().absolute()
+    if not private(target):
+        return None
+    path = default_site_file(home)
+    if path is None:
+        return None
+    try:
+        for parent in (path.parent, path.parent.parent):
+            if parent.is_symlink():
+                return None
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if path.is_symlink():
+            return None
+        temporary = path.with_name(".site.tmp")
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, (str(target) + "\n").encode("utf-8"))
+        finally:
+            os.close(fd)
+        os.replace(temporary, path)
+    except OSError:
+        return None
+    return path
+
+
 def site_root() -> Path:
     explicit = os.environ.get("THERMITE_SITE")
     if explicit: return Path(explicit).expanduser().absolute()
@@ -97,6 +163,8 @@ def site_root() -> Path:
     current = Path.cwd().absolute()
     for candidate in (current, *current.parents):
         if private(candidate): return candidate
+    remembered = saved_site()
+    if remembered is not None: return remembered
     return PROGRAM
 
 

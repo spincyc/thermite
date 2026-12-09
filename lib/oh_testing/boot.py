@@ -394,14 +394,18 @@ def run(args) -> int:
             if lib.running_pgid(inst):
                 raise lib.SandboxError(f"a kept test instance is still running (pid file {inst.pid_file}); "
                                        f"stop it with kill -TERM -- -$(cat {inst.pid_file})")
-            digest = deploy.tree_digest(deploy.read_tree(args.conf))
+            tree = deploy.read_tree(args.conf)
+            digest = deploy.tree_digest(tree)
+            boot_key = deploy.boot_digest(tree)
             lib.mirror_conf(args.conf, conf, lambda files: render.unaddressed(render.read_only(files)))
             rt = lib.fetch(versions, log=log)
             report = run_check(args, rt, inst, log)
     except (lib.SandboxError, deploy.DeployError) as exc:
         lib.die(str(exc))
     if not report["failures"]:
-        deploy.record_boot_check(lib.VAR, digest)
+        deploy.record_boot_check(lib.VAR, boot_key)
+        if boot_key != digest:
+            deploy.record_boot_check(lib.VAR, digest)
         report["conf_digest"] = digest
 
     if args.json:

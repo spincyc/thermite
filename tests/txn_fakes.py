@@ -529,6 +529,8 @@ class FakeHost(engine.Host):
             return (0, "active\n") if engine.TARGET in self.active else (3, "inactive\n")
         if argv == ("systemctl", "show", "-P", "ActiveState", engine.SLICE):
             return 0, "active\n" if self.members() else "inactive\n"
+        if argv[:4] == ("systemctl", "show", "-P", "ActiveState") and len(argv) == 5:
+            return 0, "active\n" if argv[4] in self.active else "inactive\n"
         if argv == ("nft", "list", "table", *engine.TABLE):
             return (0, self.table) if self.table is not None else (1, "")
         raise AssertionError(f"FakeHost does not know {argv}")

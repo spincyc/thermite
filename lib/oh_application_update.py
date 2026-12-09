@@ -35,6 +35,7 @@ REQUIREMENTS = "lib/requirements-app.txt"
 #: cannot import what was installed for it.
 PYTHON = "%d.%d" % sys.version_info[:2]
 PROBE = "import sys, thermite_app; print('%d.%d' % sys.version_info[:2])"
+DEPS_PROBE = "import sys, yaml; print('%d.%d' % sys.version_info[:2])"
 
 # Exact pip/distlib console entry points, following an absolute Python shebang.
 # An existing custom owner command must never be silently replaced.
@@ -317,6 +318,97 @@ def stale(environment: Path, saved: dict) -> str | None:
     return None
 
 
+def _copy_tree(source: Path, destination: Path) -> None:
+    """Clone a directory tree using reflinks where supported, else copytree."""
+    cp = shutil.which("cp")
+    if cp is not None:
+        result = subprocess.run([cp, "-a", "--reflink=auto", "--no-target-directory", "--",
+                                 str(source), str(destination)],
+                                stdin=subprocess.DEVNULL, capture_output=True, check=False)
+        if result.returncode == 0:
+            return
+    shutil.copytree(source, destination, symlinks=True)
+
+
+def _rewrite_bin_shebangs(env_dir: Path, old_root: Path, new_root: Path) -> None:
+    """Update text console-script shebangs after cloning a cached base venv."""
+    old_prefix = f"#!{old_root}/".encode("utf-8")
+    new_prefix = f"#!{new_root}/".encode("utf-8")
+    bin_dir = env_dir / "bin"
+    if not bin_dir.is_dir():
+        return
+    for entry in bin_dir.iterdir():
+        if entry.is_symlink() or not entry.is_file():
+            continue
+        try:
+            data = entry.read_bytes()
+        except OSError:
+            continue
+        if data.startswith(old_prefix):
+            mode = stat.S_IMODE(entry.stat().st_mode)
+            entry.write_bytes(new_prefix + data[len(old_prefix):])
+            entry.chmod(mode)
+
+
+def _deps_base(store: Path, req_path: Path) -> tuple[Path, str]:
+    """Location and hash of the reusable dependency-only base venv outside `store`."""
+    req_hash = hashlib.sha256(req_path.read_bytes()).hexdigest()
+    key = hashlib.sha256(f"{PYTHON}\0{sys.base_prefix}\0{req_hash}".encode("utf-8")).hexdigest()[:16]
+    return store.parent / "deps" / f"py{PYTHON}-{key}", req_hash
+
+
+def _usable_deps_base(base: Path, req_hash: str) -> bool:
+    """Whether `base` is an intact, verified dependency-only base venv for `req_hash`."""
+    stamp = base.with_name(base.name + ".json")
+    try:
+        if base.is_symlink() or not base.is_dir() or stamp.is_symlink() or not stamp.is_file():
+            return False
+        info = base.stat()
+        if info.st_uid != os.getuid() or not (base / "bin/python").is_file():
+            return False
+        saved = json.loads(stamp.read_text(encoding="utf-8"))
+        if (not isinstance(saved, dict) or saved.get("python") != PYTHON
+                or saved.get("requirements_sha256") != req_hash
+                or saved.get("pyvenv") != pyvenv(base)
+                or saved.get("base_prefix") != sys.base_prefix):
+            return False
+        running = run(base / "bin/python", "-I", "-B", "-c", DEPS_PROBE, capture=True).strip()
+        return running == PYTHON
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return False
+
+
+def _save_deps_base(environment: Path, base: Path, req_hash: str) -> None:
+    """Snapshot a clean pre-package dependency venv for reuse on later commits."""
+    if not (environment / "bin/python").is_file():
+        return
+    try:
+        base.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        safe_directory(base.parent)
+        if base.exists() or base.is_symlink():
+            return
+        tmp = Path(tempfile.mkdtemp(prefix=".deps-", dir=base.parent))
+        try:
+            staged = tmp / "env"
+            _copy_tree(environment, staged)
+            _rewrite_bin_shebangs(staged, environment, base)
+            os.replace(staged, base)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        stamp = base.with_name(base.name + ".json")
+        descriptor, temp_stamp = tempfile.mkstemp(prefix=".deps-stamp-", dir=base.parent)
+        try:
+            with os.fdopen(descriptor, "w") as output:
+                json.dump({"python": PYTHON, "pyvenv": pyvenv(base), "base_prefix": sys.base_prefix,
+                           "requirements_sha256": req_hash}, output)
+                output.write("\n")
+            os.replace(temp_stamp, stamp)
+        finally:
+            Path(temp_stamp).unlink(missing_ok=True)
+    except (OSError, ValueError):
+        pass
+
+
 def candidate(store: Path, package: Path, key: str, say: Callable[[str], None]) -> tuple[Path, dict]:
     record = store / (key + ".json")
     if record.is_symlink():
@@ -335,10 +427,18 @@ def candidate(store: Path, package: Path, key: str, say: Callable[[str], None]) 
             say(f"Using verified Thermite {release['digest'][:12]} from {environment}")
             return environment, release
         say(f"Rebuilding the application environment: {reason}. {environment} is retained unchanged.")
+    req_path = requirements(package)
+    base, req_hash = _deps_base(store, req_path)
     environment = Path(tempfile.mkdtemp(prefix="environment-", dir=store))
-    run(sys.executable, "-m", "venv", environment)
     pip = (environment / "bin/python", "-I", "-m", "pip", "--isolated", "install", "--disable-pip-version-check")
-    run(*pip, "--require-hashes", "-r", requirements(package))
+    if _usable_deps_base(base, req_hash):
+        shutil.rmtree(environment)
+        _copy_tree(base, environment)
+        _rewrite_bin_shebangs(environment, base, environment)
+    else:
+        run(sys.executable, "-m", "venv", environment)
+        run(*pip, "--require-hashes", "-r", req_path)
+        _save_deps_base(environment, base, req_hash)
     run(*pip, "--no-deps", "--no-build-isolation", package)
     release = verify(environment)
     if key.startswith("git-") and transaction.clean(package) != key.removeprefix("git-"):
@@ -656,6 +756,7 @@ def apply(operation: str, site: Path, *, source: Path | None = None, revision: s
             resume.extend(forwarded)
             say("Resume: " + shlex.join(resume))
             raise
+    oh_paths.remember_site(site, home=home)
     say(f"{operation.capitalize()} complete. {launcher} selects the verified application; "
         "the previous environment is retained.")
     found = shutil.which("thermite")

@@ -262,6 +262,29 @@ class PlainStatus(Fixture):
         self.assertEqual(old, new)
         self.assertIn("thermite status: --state is now --state-dir; --state goes in the next release", err)
 
+    def test_many_null_items_are_grouped_unless_verbose_and_summary_verdict_is_printed(self):
+        self.responses[ITEMS] = 200, [
+            {"name": f"zone_alpha_item{i}", "type": "Number", "state": "NULL"} for i in range(4)
+        ] + [
+            {"name": f"zone_beta_item{i}", "type": "String", "state": "UNDEF"} for i in range(3)
+        ]
+        code, out, _ = self.run_cli("status", "--state-dir", str(self.state))
+        self.assertEqual(code, 1)
+        self.assertIn("items    7, NULL/UNDEF: 7", out)
+        self.assertIn("zone_alpha: 4 NULL", out)
+        self.assertIn("zone_beta: 3 UNDEF", out)
+        self.assertIn("(use -v to list all 7 NULL/UNDEF items)", out)
+        self.assertNotIn("zone_alpha_item0", out)
+        self.assertIn("summary  DEGRADED (", out)
+
+        code_v, out_v, _ = self.run_cli("-v", "status", "--state-dir", str(self.state))
+        self.assertEqual(code_v, 1)
+        self.assertIn("zone_alpha_item0", out_v)
+        self.assertNotIn("(use -v to list all", out_v)
+
+        _, report, _ = self.report()
+        self.assertEqual(len(report["runtime_checks"]["items"]["null_or_undef"]), 7)
+
 
 class Runtime(Fixture):
     """status --runtime and --installation against health as it ran."""

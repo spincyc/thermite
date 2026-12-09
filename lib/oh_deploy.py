@@ -1291,12 +1291,22 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+#: Static web UI assets served by the gateway; openHAB never loads them into
+#: its runtime engine, so editing them alone does not invalidate a boot check.
+BOOT_EXCLUDED_PREFIXES = ("html/remote/",)
+
+
 def tree_digest(files: dict[str, Blob]) -> str:
     """One digest of a tree: every path and its content (not modes)."""
     digest = hashlib.sha256()
     for path in sorted(files):
         digest.update(f"{path}\0{sha256(files[path].data)}\n".encode("utf-8"))
     return digest.hexdigest()
+
+
+def boot_digest(files: dict[str, Blob]) -> str:
+    """Digest of the conf/ files that openHAB loads (excluding static web UI assets)."""
+    return tree_digest({path: blob for path, blob in files.items() if not path.startswith(BOOT_EXCLUDED_PREFIXES)})
 
 
 def read_tree(root: Path) -> dict[str, Blob]:
@@ -1840,12 +1850,11 @@ def prepared_files(area: Path, commit: str, var: Path) -> tuple[dict[str, Blob],
         return {name: blob for name, blob in files.items() if not name.startswith("instance/") and name != "versions.json"}, None
     try:
         requirement = _site_requirement(locked.data, commit)
-        root = oh_release.resolve(Path(var) / "application-releases", requirement["release"],
-                                  requirement["application"])
-        release = oh_release.manifest(root, requirement["release"])
+        root, release = oh_release.resolve_verified(Path(var) / "application-releases", requirement["release"],
+                                                    requirement["application"])
         optional_climate = CLIMATE_APP if set(CLIMATE_APP) <= set(release["files"]) else ()
         names = tuple(dict.fromkeys((*ATV_APP, *optional_climate, *metrics.EXPORTER_APP)))
-        application = oh_release.blobs(root, names, requirement["release"])
+        application = oh_release.blobs(root, names, requirement["release"], _verified=release)
     except (OSError, ValueError) as exc:
         raise DeployError("the committed site's exact application release is unavailable or failed verification; "
                           "restore that release cache or install its exact reviewed wheel; "
@@ -1864,7 +1873,7 @@ def prepared_files(area: Path, commit: str, var: Path) -> tuple[dict[str, Blob],
         work = Path(var)
         if not work.exists() and not work.is_symlink():
             work = Path(area)
-        rendered = oh_site_snapshot.render(inputs, root, work, requirement["release"])
+        rendered = oh_site_snapshot.render(inputs, root, work, requirement["release"], _verified=release)
     except (OSError, ValueError) as exc:
         raise DeployError("could not derive committed site configuration from its pinned application") from exc
     if CLIMATE_QUADLET in rendered and not optional_climate:
@@ -1932,7 +1941,9 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
     if not conf:
         raise DeployError(f"{commit[:12]} has no conf/")
     digest = tree_digest(conf)
-    if not force and not boot_checked(var, digest):
+    boot_key = boot_digest(conf)
+    passed_boot = boot_checked(var, boot_key) or boot_checked(var, digest)
+    if not force and not passed_boot:
         raise DeployError(f"`thermite test boot` has not passed on {commit[:12]}'s conf/ (digest {digest[:12]}) on "
                           "this host: run thermite test boot on that commit first (thermite install and "
                           "thermite rollback run it before they deploy)")
@@ -1979,7 +1990,7 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
         "deployed_at": _now(),
         "by": getpass.getuser(),
         "conf_digest": digest,
-        "boot_checked": boot_checked(var, digest),
+        "boot_checked": passed_boot,
         "conf": {path: sha256(blob.data) for path, blob in conf.items()},
         "atv_app": {path: sha256(blob.data) for path, blob in app.items()},
     }

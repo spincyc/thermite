@@ -191,6 +191,41 @@ class CliBehavior(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertEqual(json.loads(lines[0]), {"application": "0.1.0", "site": "/tmp/x"})
 
+    def test_operator_verb_without_descriptor_delegates_to_installed_gateway(self):
+        from oh_cli import access as access_cli
+        gateway = {"release": Path("/srv/thermite/access/releases/20261118T000000Z-0a1b2c"),
+                   "state": Path("/srv/thermite/access/state"),
+                   "image": deployment.IMAGE, "uid": 9001, "gid": 9001}
+        ran = []
+        def fake_run(argv, **kwargs):
+            ran.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0)
+        with patch.object(access_cli, "_installed_gateway_quadlet", return_value=gateway), \
+                patch.object(access_cli.os, "geteuid", return_value=1000), \
+                patch.object(access_cli.shutil, "which", return_value="/usr/bin/true"), \
+                patch.object(access_cli.subprocess, "run", side_effect=fake_run):
+            code = access_cli.main(["audit", "--since", "2d", "--action", "login", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(ran[-1][:4], ["sudo", "podman", "exec", "thermite-access"])
+        self.assertIn("--descriptor", ran[-1])
+        self.assertIn(str(gateway["release"] / "config.json"), ran[-1])
+        self.assertIn("--since", ran[-1])
+        self.assertIn("--json", ran[-1])
+
+    def test_verbose_surfaces_redacted_exception_detail_and_keeps_prefix_last(self):
+        from oh_cli import access as access_cli
+        from oh_access import audit
+        err = io.StringIO()
+        with patch.object(oh_cli.switches, "verbose", True), \
+                patch.object(audit, "rows", side_effect=RuntimeError("failed with password=secretvalue123")), \
+                contextlib.redirect_stderr(err):
+            code = access_cli.main(["audit", "--descriptor", "/srv/thermite/config.json"])
+        self.assertEqual(code, 2)
+        lines = err.getvalue().strip().splitlines()
+        self.assertIn("Traceback", err.getvalue())
+        self.assertNotIn("secretvalue123", err.getvalue())
+        self.assertTrue(lines[-1].startswith("thermite access: RuntimeError: "), err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

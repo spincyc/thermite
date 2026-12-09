@@ -151,7 +151,22 @@ class Unsynced(OSError):
 TEMPORARY_BYTES = 12
 
 
-def atomic_private(value, content):
+def sync_directory(value):
+    """Fsync a directory once after a batch of writes."""
+    path = Path(value).expanduser().absolute()
+    try:
+        directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    except OSError as error:
+        # Some file systems (vboxsf, some CIFS) cannot sync a directory; the file is in place.
+        if error.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise Unsynced(error.errno, error.strerror) from error
+
+
+def atomic_private(value, content, *, sync=True):
     path = Path(value).expanduser().absolute()
     private_directory(path.parent)
     if path.exists() or path.is_symlink():
@@ -162,19 +177,12 @@ def atomic_private(value, content):
         with os.fdopen(fd, "wb") as stream:
             stream.write(content)
             stream.flush()
-            os.fsync(stream.fileno())
+            if sync:
+                os.fsync(stream.fileno())
         os.replace(temporary, path)
         # The rename outlives a crash only once its directory is on disk too.
-        try:
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-        except OSError as error:
-            # Some file systems (vboxsf, some CIFS) cannot sync a directory; the file is in place.
-            if error.errno not in (errno.EINVAL, errno.ENOTSUP):
-                raise Unsynced(error.errno, error.strerror) from error
+        if sync:
+            sync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 

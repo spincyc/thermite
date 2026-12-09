@@ -487,7 +487,8 @@ class Packaging(unittest.TestCase):
         subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", str(envroot)], check=True, capture_output=True)
         python = envroot / "bin/python"
         clean = {key: value for key, value in os.environ.items() if key not in {"PYTHONPATH", "THERMITE_SITE"}}
-        clean.update(PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONDONTWRITEBYTECODE="1")
+        clean.update(PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONDONTWRITEBYTECODE="1",
+                     XDG_CONFIG_HOME=str(self.root / "xdg-config"))
         install_environment = {key: value for key, value in clean.items() if key != "PYTHONDONTWRITEBYTECODE"}
         subprocess.run([str(python), "-m", "pip", "install", "--no-index", "--no-deps", "--disable-pip-version-check", str(self.wheel)],
                        check=True, capture_output=True, env=install_environment)

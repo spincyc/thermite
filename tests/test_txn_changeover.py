@@ -1226,5 +1226,141 @@ class Runner(unittest.TestCase):
         self.assertEqual(log, ["first"])
 
 
+class ScopedUpgrade(unittest.TestCase):
+    """Component-scoped upgrades keep openHAB running when only web UI / gateway / helper code changes."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.site = Path(tmp.name) / "site"
+        (self.site / "var").mkdir(parents=True)
+        self.versions = {
+            "openhab": {"version": "5.2.3", "image": {"ref": "oh", "digest": "sha256:" + "1" * 64}},
+            "atv_helper": {"image": {"ref": "py", "digest": "sha256:" + "2" * 64}},
+            "prometheus": {"image": {"ref": "pr", "digest": "sha256:" + "3" * 64}},
+            "node_exporter": {"image": {"ref": "ne", "digest": "sha256:" + "4" * 64}},
+            "blackbox_exporter": {"image": {"ref": "bb", "digest": "sha256:" + "5" * 64}},
+            "grafana": {"image": {"ref": "gr", "digest": "sha256:" + "6" * 64}},
+        }
+        self.host = {"uid": 9001, "gid": 9001, "root": "/srv/thermite-fixture", "http_port": 13602,
+                     "https_port": 13603, "timezone": "UTC"}
+        self.base_prepared = {
+            "conf/services/addons.cfg": deploy.Blob(b"binding = http\n"),
+            "conf/automation/js/rules.js": deploy.Blob(b"// rules v1\n"),
+            "conf/html/remote/index.html": deploy.Blob(b"<html>v2</html>"),
+            "metrics/prometheus/prometheus.yml": deploy.Blob(b"# metrics\n"),
+            **{name: deploy.Blob(f"# unit {name}\n".encode()) for name in deploy.host_units(self.host)},
+            **{name: deploy.Blob(f"# app {name}\n".encode()) for name in (*deploy.ATV_APP, *deploy.metrics.EXPORTER_APP)},
+        }
+        conf = {p[len("conf/"):]: b for p, b in self.base_prepared.items() if p.startswith("conf/")}
+        self.context = steps.Context(
+            self.site, self.versions, self.host, AFTER, deploy.tree_digest(conf), "fixture-host", "192.0.2.10",
+            prepared=self.base_prepared, application={"version": "1.0", "digest": "d" * 64},
+        )
+        self.system = Mock(spec=System)
+        self.system.unit.return_value = Unit("active", "enabled", 10, 1)
+        self.system.stat.return_value = Stat(0, 0, 0o600, 10, False, 0)
+        self.system.lexists.side_effect = lambda path: "callbacks" not in str(path)
+        self.system.read_private.return_value = "oh.token.secret"
+        self.deployed = {
+            "conf": {
+                "services/addons.cfg": deploy.sha256(b"binding = http\n"),
+                "automation/js/rules.js": deploy.sha256(b"// rules v1\n"),
+                "html/remote/index.html": deploy.sha256(b"<html>v1</html>"),
+            },
+            "atv_app": {name: deploy.sha256(self.base_prepared[name].data) for name in deploy.ATV_APP},
+            "metrics": {"prometheus/prometheus.yml": deploy.sha256(b"# metrics\n")},
+            "exporter_app": {name: deploy.sha256(self.base_prepared[name].data) for name in deploy.metrics.EXPORTER_APP},
+        }
+        self.system.read_bytes.side_effect = lambda path: (
+            json.dumps(self.deployed).encode() if Path(path) == self.context.layout.record else
+            b"N\n" if str(path) == "/sys/module/apparmor/parameters/enabled" else None
+        )
+
+    def _scope(self, context=None, *, installed_overrides=None):
+        ctx = context or self.context
+        work = changeover.install_work(ctx, txn_fakes.ID, kind="upgrade")
+        rel = changeover.release(ctx)
+        with patch.object(steps, "service_receipt", return_value=True), \
+                patch.object(steps.StateDirectories, "wrong", return_value=[]), \
+                patch.object(steps.MetricsDirectories, "wrong", return_value=[]), \
+                patch.object(steps.Account, "missing", return_value=[]), \
+                patch.object(changeover.NativeIngress, "current", return_value=True), \
+                patch.object(steps.ShareCredentials, "stale", return_value=[]), \
+                patch.object(steps.PairingLogging, "check", return_value=Check(True, "ok")), \
+                patch.object(steps.NativeListeners, "check", return_value=Check(True, "ok")), \
+                patch.object(steps.Units, "stale", return_value=[]), \
+                patch.object(steps.NodeConfinement, "check", return_value=Check(True, "ok")), \
+                patch.object(steps.AtvEnvironment, "check", return_value=Check(True, "ok")), \
+                patch.object(steps.MetricsToken, "check", return_value=Check(True, "ok")), \
+                patch.object(steps.GrafanaPassword, "check", return_value=Check(True, "ok")), \
+                patch.object(steps.Gateway, "relays", return_value=False):
+            desired_items = manifest.desired(work.switching, self.system, ctx.installation.root)
+            installed = {
+                "installed": True,
+                "transaction": txn_fakes.OLD,
+                "release": {**rel["release"], "site": BEFORE},
+                "pins": dict(rel["pins"]),
+                "application": {"current": "a" * 64, "previous": None},
+                "items": [item.to_json() for item in desired_items],
+            }
+            if installed_overrides:
+                installed.update(installed_overrides)
+            return changeover.scope_work(ctx, self.system, work, installed), desired_items
+
+    def test_web_ui_upgrade_keeps_openhab_running_and_leaves_userdata_untouched(self):
+        scoped, full_items = self._scope()
+        self.assertEqual(scoped.stop_units, list(oh_units.ACCESS_UNITS[:2]))
+        self.assertIn(str(self.context.layout.userdata), scoped.untouched)
+        self.assertIn(str(self.context.layout.grafana_data), scoped.untouched)
+        self.assertEqual(scoped.scope["restarted"], ["gateway"])
+        self.assertIn("openhab", scoped.scope["unchanged"])
+        step_types = [type(s) for s in scoped.switching]
+        for omitted in (steps.NativePreparation, steps.AddonRepository, steps.Answers,
+                        steps.Token, steps.NativeSettle, steps.NativeReady):
+            self.assertNotIn(omitted, step_types)
+        self.assertIn(steps.Deploy, step_types)
+        self.assertIn(steps.Gateway, step_types)
+        # Desired items stay 100% complete so the manifest never drops untouched items.
+        self.assertEqual([item.path for item in scoped.items(self.system)], [item.path for item in full_items])
+
+    def test_openhab_rule_change_or_restart_runtime_falls_back_to_full_transaction(self):
+        # Changing a rule file forces a full transaction.
+        changed_prepared = {**self.base_prepared, "conf/automation/js/rules.js": deploy.Blob(b"// rules v2\n")}
+        ctx_rule = steps.Context(
+            self.site, self.versions, self.host, AFTER, "e" * 64, "fixture-host", "192.0.2.10",
+            prepared=changed_prepared, application={"version": "1.0", "digest": "d" * 64},
+        )
+        full_rule, _ = self._scope(ctx_rule)
+        self.assertIsNone(full_rule.stop_units)
+        self.assertIsNone(full_rule.scope)
+
+        # --restart-runtime also forces a full transaction.
+        ctx_restart = steps.Context(
+            self.site, self.versions, self.host, AFTER, self.context.conf_digest, "fixture-host", "192.0.2.10",
+            prepared=self.base_prepared, application={"version": "1.0", "digest": "d" * 64}, restart_runtime=True,
+        )
+        full_restart, _ = self._scope(ctx_restart)
+        self.assertIsNone(full_restart.stop_units)
+
+    def test_committed_summary_reports_elapsed_commit_delta_and_scope(self):
+        txn = changeover.Transaction(
+            self.site / "var", txn_fakes.ID,
+            {"id": txn_fakes.ID, "kind": "upgrade", "verb": "upgrade", "site": str(self.site),
+             "root": "/srv/thermite-fixture", "installed": True,
+             "head_before": BEFORE, "head_after": AFTER,
+             "scope": {"restarted": ["gateway", "climate"], "unchanged": ["openhab", "metrics"]}},
+        )
+        said = []
+        system = Mock(spec=System)
+        system.say.side_effect = said.append
+        changeover.say_committed(system, txn, elapsed=14.2)
+        summary_line = next(line for line in said if "Summary:" in line)
+        self.assertIn("14s", summary_line)
+        self.assertIn(f"commit {BEFORE[:12]} -> {AFTER[:12]}", summary_line)
+        self.assertIn("restarted: gateway, climate", summary_line)
+        self.assertIn("unchanged: openhab, metrics", summary_line)
+
+
 if __name__ == "__main__":
     unittest.main()

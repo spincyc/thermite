@@ -312,9 +312,25 @@ def show_runtime_checks(args, report: dict, say, problems: list[str], warnings: 
     if found["allowed_but_absent"]:
         say("           --allow-offline names unknown Things: " + ", ".join(found["allowed_but_absent"]))
     items = found["items"]
-    say(f"items    {items['count']}, NULL/UNDEF: {len(items['null_or_undef'])}")
-    for item in items["null_or_undef"]:
-        say(f"           {item['state']:<6}{item['name']} ({item['type']})")
+    undefined = items["null_or_undef"]
+    say(f"items    {items['count']}, NULL/UNDEF: {len(undefined)}")
+    if len(undefined) <= 5 or oh_cli.switches.verbose:
+        for item in undefined:
+            say(f"           {item['state']:<6}{item['name']} ({item['type']})")
+    else:
+        grouped: dict[str, dict[str, int]] = {}
+        for item in undefined:
+            name = item["name"]
+            prefix = name.rsplit("_", 1)[0] if "_" in name else name
+            counts = grouped.setdefault(prefix, {})
+            counts[item["state"]] = counts.get(item["state"], 0) + 1
+        ordered = sorted(grouped.items(), key=lambda pair: (-sum(pair[1].values()), pair[0]))
+        for prefix, counts in ordered[:8]:
+            detail = ", ".join(f"{n} {state}" for state, n in sorted(counts.items()))
+            say(f"           {prefix}: {detail}")
+        if len(ordered) > 8:
+            say(f"           ... and {len(ordered) - 8} more device/group prefix(es)")
+        say(f"           (use -v to list all {len(undefined)} NULL/UNDEF items)")
     rules = found["rules"]
     say(f"rules    {rules['count']}, thermite's disabled: {len(rules['disabled'])}"
         + ("; the next thermite install or upgrade switches them back on" if rules["disabled"] else ""))
@@ -365,7 +381,7 @@ def show(args, host: dict) -> int:
                 say(f"{label:<9}{head[:12]}; the deployed commit is not in this clone")
         trees = [("conf", layout.conf, "conf"), ("helper", layout.atv_app, "atv_app"),
                  ("metrics", layout.metrics, "metrics"), ("exporter", layout.exporter_app, "exporter_app")]
-        if "climate_app" in record or layout.climate_app.is_dir():
+        if "climate_app" in record or (getattr(layout, "climate_app", None) is not None and layout.climate_app.is_dir()):
             trees.insert(2, ("climate", layout.climate_app, "climate_app"))
         for label, target, key in trees:
             if key not in record and not target.is_dir():
@@ -427,6 +443,14 @@ def show(args, host: dict) -> int:
         for line in history_lines(entries[-5:]):
             say(f"       {line}")
         say(f"         thermite history shows more ({len(entries)} deploy{'s' if len(entries) != 1 else ''} here)")
+    active_count = sum(1 for state in report["services"].values() if state == "active")
+    total_services = len(report["services"])
+    if not problems:
+        warn_note = f", {len(warnings)} warning(s)" if warnings else ""
+        say(f"summary  OK ({active_count}/{total_services} services active{warn_note})")
+    else:
+        warn_note = f", {len(warnings)} warning(s)" if warnings else ""
+        say(f"summary  DEGRADED ({len(problems)} problem(s){warn_note}; {active_count}/{total_services} services active)")
     if as_json:
         oh_cli.emit(report)
     return 1 if problems else 0

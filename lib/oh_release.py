@@ -92,12 +92,8 @@ def manifest(root: Path, expected: str | None = None) -> dict:
     return data
 
 
-def resolve(store: Path, expected: str, application: str, *, program: Path | None = None) -> Path:
-    """Select an exact verified release without creating or repairing a cache.
-
-    A fresh checkout may use the already installed release. An existing cache
-    remains authoritative: damage must never silently select another copy.
-    """
+def resolve_verified(store: Path, expected: str, application: str, *, program: Path | None = None) -> tuple[Path, dict]:
+    """Select an exact verified release and return `(root, manifest)` in one pass."""
     if not isinstance(expected, str) or not HEX.fullmatch(expected):
         raise ReleaseError("invalid required application release")
     store = Path(store).expanduser().absolute()
@@ -119,7 +115,16 @@ def resolve(store: Path, expected: str, application: str, *, program: Path | Non
     release = manifest(root, expected)
     if release["application"] != application:
         raise ReleaseError("application release version differs from the site requirement")
-    return root
+    return root, release
+
+
+def resolve(store: Path, expected: str, application: str, *, program: Path | None = None) -> Path:
+    """Select an exact verified release without creating or repairing a cache.
+
+    A fresh checkout may use the already installed release. An existing cache
+    remains authoritative: damage must never silently select another copy.
+    """
+    return resolve_verified(store, expected, application, program=program)[0]
 
 
 def cache(program: Path, store: Path) -> Path:
@@ -149,8 +154,8 @@ def cache(program: Path, store: Path) -> Path:
     return target
 
 
-def blobs(root: Path, names: tuple[str, ...], expected: str) -> dict[str, bytes]:
-    data = manifest(root, expected)
+def blobs(root: Path, names: tuple[str, ...], expected: str, *, _verified: dict | None = None) -> dict[str, bytes]:
+    data = _verified if _verified is not None and _verified.get("digest") == expected else manifest(root, expected)
     missing = set(names) - set(data["files"])
     if missing: raise ReleaseError("application release lacks helper dependencies: " + ", ".join(sorted(missing)))
     return {name: (Path(root) / name).read_bytes() for name in names}

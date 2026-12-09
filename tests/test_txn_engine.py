@@ -901,6 +901,97 @@ class Verbs(unittest.TestCase):
                                       f"apparmor_parser -r {fakes.POLICY}", "systemctl reset-failed 'thermite*'",
                                       "systemctl enable thermite.target", "systemctl start thermite.target"])
 
+    def test_collect_coalesces_sync_fs_per_device_for_copied_entries(self):
+        self.begin()
+        self.engine.guard(ID)
+        self.host.run(("systemctl", "stop", engine.TARGET, engine.SLICE))
+        syncs = []
+        original_sync = self.disk.sync_fs
+
+        def record_sync(path):
+            syncs.append(path)
+            return original_sync(path)
+
+        self.disk.sync_fs = record_sync
+        journal = self.engine.collect(ID)
+        copied = [entry for entry in journal.entries if entry.action == "copy"]
+        self.assertGreater(len(copied), 3, "fixture should copy multiple entries")
+        # All copied entries live on the same device in FakeDisk: batching syncs once.
+        self.assertEqual(len(syncs), 1)
+
+    def test_scoped_upgrade_leaves_untouched_trees_and_reverts_cleanly(self):
+        # Start with an extra service active alongside openHAB.
+        self.host.active.add("thermite-access.service")
+        userdata = f"{ROOT}/runtime/userdata"
+        desired = {
+            "kind": "upgrade",
+            "tools": fakes.TOOLS,
+            "items": fakes.desired_items(self.new),
+            "pulled": self.new.images,
+            "stop_units": ["thermite-access.service"],
+            "untouched": [userdata],
+        }
+        journal = self.engine.begin(ID, desired, fakes.OPERATOR, release=fakes.release(self.new))
+        self.assertEqual(journal.before.get("stop_units"), ["thermite-access.service"])
+        ud_entry = next(entry for entry in journal.entries if entry.path == userdata)
+        self.assertEqual(ud_entry.action, "leave")
+        self.assertNotIn("runtime/userdata", [label for label, _ in journal.space["items"]])
+
+        self.engine.guard(ID)
+        # Collect refuses while the scoped unit is still active...
+        with self.assertRaisesRegex(engine.EngineError, "scoped units"):
+            self.engine.collect(ID)
+        # ...and succeeds once ONLY the scoped unit stops (openHAB stays UP!).
+        self.host.run(("systemctl", "stop", "thermite-access.service"))
+        self.assertIn("thermite-openhab.service", self.host.active)
+        self.engine.collect(ID)
+        # Live openHAB userdata keeps evolving untouched during switch.
+        self.disk.put(f"{userdata}/live.dat", data=b"live-openhab-state", durable=True)
+        # Apply new version's changed files without clobbering untouched userdata.
+        for path, (_, data, _) in self.new.files.items():
+            self.disk.put(path, "file", data=data)
+        self.disk.put(f"{ROOT}/access/releases/{ID}/app", data=b"new gateway")
+        self.disk.put(f"{ROOT}/access/state/identity.sqlite3", data=b"identity new")
+        self.host.run(("systemctl", "start", "thermite-access.service"))
+        committed = self.engine.commit(ID)
+        self.assertEqual(committed.phase, "kept")
+        # Manifest still records userdata as a tree.
+        self.assertIn(userdata, [item["path"] for item in committed.manifest["items"]])
+
+        # Reverting after a scoped upgrade leaves untouched userdata intact while restoring touched state!
+        reverted = self.revert()
+        self.assertEqual(reverted.phase, "kept")
+        self.assertEqual(self.disk.nodes[f"{userdata}/live.dat"].data, b"live-openhab-state")
+        self.assertEqual(self.disk.nodes[f"{ROOT}/access/state/identity.sqlite3"].data, b"identity old")
+
+    def test_scoped_upgrade_rollback_stops_and_restarts_only_scoped_units(self):
+        self.host.active.add("thermite-access.service")
+        userdata = f"{ROOT}/runtime/userdata"
+        desired = {
+            "kind": "upgrade",
+            "tools": fakes.TOOLS,
+            "items": fakes.desired_items(self.new),
+            "pulled": self.new.images,
+            "stop_units": ["thermite-access.service"],
+            "untouched": [userdata],
+        }
+        self.engine.begin(ID, desired, fakes.OPERATOR, release=fakes.release(self.new))
+        self.engine.guard(ID)
+        self.host.run(("systemctl", "stop", "thermite-access.service"))
+        self.engine.collect(ID)
+        self.disk.put(f"{ROOT}/access/state/identity.sqlite3", data=b"half-migrated")
+        self.disk.put(f"{ROOT}/access/releases/{ID}/app", data=b"new gateway")
+        manual = self.engine.manual(self.engine.read(ID))
+        self.assertIn("systemctl stop thermite-access.service", manual)
+        self.assertNotIn(f"systemctl stop {engine.TARGET} {engine.SLICE}", manual)
+
+        rolled = self.engine.rollback(ID)
+        self.assertEqual(rolled.phase, "rolled-back")
+        self.assertEqual(self.disk.nodes[f"{ROOT}/access/state/identity.sqlite3"].data, b"identity old")
+        self.assertNotIn(f"{ROOT}/access/releases/{ID}", self.disk.nodes)
+        self.assertIn("thermite-openhab.service", self.host.active)
+        self.assertNotIn(("systemctl", "stop", engine.TARGET, engine.SLICE), self.host.log)
+
 
 if __name__ == "__main__":
     unittest.main()

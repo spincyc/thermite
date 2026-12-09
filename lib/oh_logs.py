@@ -121,7 +121,7 @@ _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days", "w": "weeks
 #: journalctl's hints, on stderr, when it shows only the user's own journal.
 _JOURNAL_DENIED = ("insufficient permissions", "not seeing messages from other users", "No journal files were opened")
 JOURNAL_ACCESS = ("the journal shows only this user's own messages: add the user to the systemd-journal group "
-                  "(sudo usermod -aG systemd-journal $USER, then log in again) or run thermite logs with sudo")
+                  "(sudo usermod -aG systemd-journal $USER, then log in again) or rerun with thermite logs --sudo")
 GROUP_ACCESS = "permission denied; join the thermite group (sudo usermod -aG thermite $USER, then log in again)"
 
 
@@ -212,6 +212,7 @@ class Query:
     level: str | None = None
     grep: re.Pattern | None = None
     redact: bool = True
+    sudo: bool = False
 
     def within(self, moment: datetime) -> bool:
         return (self.since is None or moment >= self.since) and (self.until is None or moment <= self.until)
@@ -405,8 +406,10 @@ def journal_units(components: Iterable[str]) -> list[str]:
 
 
 def journal_argv(units: Iterable[str], since: datetime | None = None, until: datetime | None = None,
-                 lines: int | None = None, follow: bool = False, cursor: str | None = None) -> list[str]:
-    argv = [shutil.which(JOURNALCTL) or JOURNALCTL, "--no-pager", "-o", "json", "--utc"]
+                 lines: int | None = None, follow: bool = False, cursor: str | None = None,
+                 *, sudo: bool = False) -> list[str]:
+    prefix = ["sudo", "-n"] if sudo and os.geteuid() != 0 else []
+    argv = [*prefix, shutil.which(JOURNALCTL) or JOURNALCTL, "--no-pager", "-o", "json", "--utc"]
     for unit in units:
         argv += ["-u", unit]
     if cursor:
@@ -610,7 +613,8 @@ def read_journal(query: Query, result: Result) -> list[Record]:
         parser = JournalParser(result.runtime_file)
         attempt = Result()
         try:
-            found, entries = _run_journal(journal_argv(units, query.since, query.until, asked), parser, query, attempt)
+            found, entries = _run_journal(journal_argv(units, query.since, query.until, asked, sudo=query.sudo),
+                                          parser, query, attempt)
         except OSError as exc:
             result.notes.append(f"{JOURNALCTL}: {exc}")
             result.problem = True
@@ -746,7 +750,8 @@ def follow(query: Query, logs: Path | None, journal: bool, start: Result, emit: 
     lines: queue.Queue = queue.Queue()
     parser = JournalParser(start.runtime_file)
     if units and shutil.which(JOURNALCTL):
-        argv = journal_argv(units, cursor=start.cursor, lines=None if start.cursor else 0, follow=True)
+        argv = journal_argv(units, cursor=start.cursor, lines=None if start.cursor else 0, follow=True,
+                            sudo=query.sudo)
         oh_trace.run(argv)
         process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    stdin=subprocess.DEVNULL)

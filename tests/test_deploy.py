@@ -1992,6 +1992,25 @@ class ConditionalAppleTvHelper(unittest.TestCase):
         self.assertLess(sw_yes.index(steps.Deploy), sw_yes.index(steps.AtvEnvironment))
         self.assertLess(sw_yes.index(steps.AtvEnvironment), sw_yes.index(steps.Services))
 
+    def test_boot_digest_excludes_static_web_ui_assets(self):
+        base = {
+            "automation/js/rules.js": deploy.Blob(b"// rules v1\n"),
+            "html/remote/index.html": deploy.Blob(b"<html>v1</html>"),
+            "html/remote/app.js": deploy.Blob(b"console.log(1);"),
+        }
+        web_only = {
+            **base,
+            "html/remote/index.html": deploy.Blob(b"<html>v2</html>"),
+            "html/remote/app.js": deploy.Blob(b"console.log(2);"),
+        }
+        rule_change = {
+            **base,
+            "automation/js/rules.js": deploy.Blob(b"// rules v2\n"),
+        }
+        self.assertNotEqual(deploy.tree_digest(base), deploy.tree_digest(web_only))
+        self.assertEqual(deploy.boot_digest(base), deploy.boot_digest(web_only))
+        self.assertNotEqual(deploy.boot_digest(base), deploy.boot_digest(rule_change))
+
 
 if __name__ == "__main__":
     unittest.main()

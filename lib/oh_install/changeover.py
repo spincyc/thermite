@@ -39,6 +39,7 @@ from pathlib import Path
 import shlex
 import shutil
 import sys
+import time
 from typing import Callable
 
 import oh_cli
@@ -581,6 +582,12 @@ class Work:
     then: dict = dataclasses.field(default_factory=dict)
     #: The step whose deferred callback relay needs one more install.
     gateway: Step | None = None
+    #: Units to stop during a scoped upgrade (None stops all of thermite.slice).
+    stop_units: list[str] | None = None
+    #: Paths whose existing trees/files are untouched by a scoped upgrade.
+    untouched: list[str] = dataclasses.field(default_factory=list)
+    #: Component summary for scoped upgrades: {"restarted": [...], "unchanged": [...]}.
+    scope: dict[str, list[str]] | None = None
 
 
 def release(context: steps.Context) -> dict:
@@ -618,10 +625,10 @@ def switching(context: steps.Context, transaction: str | None, how: str = "upgra
             steps.NativePreparation(context), steps.AddonRepository(context),
             NativeIngress(context), deployment,
             *([steps.AtvEnvironment(context)] if context.needs_atv else []),
-            steps.Services(context, restart_runtime=context.restart_runtime),
-            *([steps.MusicServices(context)] if playing else []), steps.Answers(context, native),
+            steps.Services(context, restart_runtime=context.restart_runtime, prefetched=True),
+            *([steps.MusicServices(context, prefetched=True)] if playing else []), steps.Answers(context, native),
             steps.Token(context, native), *steps.gateway_steps(context, native, transaction=transaction),
-            steps.MetricsToken(context), steps.GrafanaPassword(context), steps.MetricsServices(context),
+            steps.MetricsToken(context), steps.GrafanaPassword(context), steps.MetricsServices(context, prefetched=True),
             steps.StartTarget(context), steps.NativeReady(context, native)]
 
 
@@ -703,6 +710,268 @@ def uninstall_work(context: steps.Context, id: str | None, *, purge: bool = Fals
     return work
 
 
+def _wanted_hashes(context: steps.Context) -> dict[str, dict[str, str]]:
+    """Desired per-tree file SHA-256 maps, matching oh_deploy.install()'s record."""
+    import oh_deploy as deploy
+    import oh_metrics as metrics
+    if context.prepared is not None:
+        files = context.prepared
+        conf = {p[len("conf/"):]: b for p, b in files.items() if p.startswith("conf/")}
+        tree = {p[len("metrics/"):]: b for p, b in files.items() if p.startswith("metrics/")}
+        atv_app = {p: files[p] for p in deploy.ATV_APP if p in files}
+        climate_app = {p: files[p] for p in deploy.CLIMATE_APP if p in files}
+        exporter = {p: files[p] for p in metrics.EXPORTER_APP if p in files}
+    else:
+        conf = deploy.read_tree(context.area / "conf") if (context.area / "conf").is_dir() else {}
+        tree = deploy.read_tree(context.area / "metrics") if (context.area / "metrics").is_dir() else {}
+        atv_app = {p: deploy.Blob((context.area / p).read_bytes()) for p in deploy.ATV_APP if (context.area / p).is_file()}
+        climate_app = {p: deploy.Blob((context.area / p).read_bytes()) for p in deploy.CLIMATE_APP if (context.area / p).is_file()}
+        exporter = {p: deploy.Blob((context.area / p).read_bytes()) for p in metrics.EXPORTER_APP if (context.area / p).is_file()}
+    trust = deploy.gateway_trust(context.host) if tree else None
+    if trust is not None:
+        tree = {**tree, metrics.GATEWAY_TRUST: trust}
+    return {
+        "conf": {p: deploy.sha256(b.data) for p, b in conf.items()},
+        "atv_app": {p: deploy.sha256(b.data) for p, b in atv_app.items()},
+        "climate_app": {p: deploy.sha256(b.data) for p, b in climate_app.items()},
+        "metrics": {p: deploy.sha256(b.data) for p, b in tree.items()},
+        "exporter_app": {p: deploy.sha256(b.data) for p, b in exporter.items()},
+    }
+
+
+def _scope_decision(context: steps.Context, system: System, installed: dict | None,
+                    full_changes: list[Step]) -> tuple[set[str], list[str], dict[str, dict[str, str]]] | None:
+    """Detect whether an upgrade can keep openHAB running and stop only changed
+    components. Returns (changed_components, active_components, wanted_hashes)
+    or None when a full transaction is required (fail-closed)."""
+    import oh_deploy as deploy
+    import oh_metrics as metrics
+    import oh_ports
+    if installed is None or not installed.get("installed", True) or context.restart_runtime:
+        return None
+    wanted_release = release(context)
+    if (installed["release"].get("hostname") != context.hostname
+            or installed["release"].get("address") != context.address):
+        return None
+    if system.unit(oh_units.RUNTIME).active != "active" or system.unit(oh_units.TARGET).active != "active":
+        return None
+    if (not steps.service_receipt(context, system) or steps.StateDirectories(context).wrong(system)
+            or steps.Account(context).missing(system) or not NativeIngress(context).current(system)
+            or steps.ShareCredentials(context).stale(system)
+            or not steps.PairingLogging(context).check(system).done
+            or not steps.NativeListeners(context).check(system).done
+            or system.stat(oh_ports.CONSOLE_PASSWORD) is None):
+        return None
+    try:
+        if not steps.Token(context).saved(system):
+            return None
+    except ValueError:
+        return None
+    # Item set must match exactly: adding/removing helpers, shares, or relay runs a full transaction.
+    try:
+        desired_items = manifest.desired(full_changes, system, context.installation.root)
+    except manifest.ManifestError:
+        return None
+    if {(item["path"], item["class"]) for item in installed["items"]} != {(str(item.path), item.cls) for item in desired_items}:
+        return None
+    # Read deployed.json to diff per-tree file hashes accurately.
+    raw_deployed = system.read_bytes(context.layout.record)
+    if not raw_deployed:
+        return None
+    try:
+        deployed = json.loads(raw_deployed)
+    except ValueError:
+        return None
+    if not isinstance(deployed, dict) or not isinstance(deployed.get("conf"), dict):
+        return None
+    try:
+        wanted = _wanted_hashes(context)
+    except OSError:
+        return None
+    # Check openHAB pins, add-ons, units, mounts, and non-web-UI conf files.
+    installed_pins = installed.get("pins", {})
+    wanted_pins = wanted_release["pins"]
+    if installed_pins.get("openhab") != wanted_pins.get("openhab"):
+        return None
+    image_keys = set(manifest.pins(context))
+    if {k: v for k, v in installed_pins.items() if k not in image_keys} != {
+            k: v for k, v in wanted_pins.items() if k not in image_keys}:
+        return None
+    stale_units = set(steps.Units(context).stale(system))
+    openhab_units = {*steps.RUNTIME_FILES, deploy.TARGET, deploy.SLICE, deploy.SHARE_GATE}
+    if (stale_units & openhab_units) or any(name.endswith(".mount") for name in stale_units):
+        return None
+    oh_wanted = {p: h for p, h in wanted["conf"].items() if not p.startswith(deploy.BOOT_EXCLUDED_PREFIXES)}
+    oh_deployed = {p: h for p, h in deployed["conf"].items() if not p.startswith(deploy.BOOT_EXCLUDED_PREFIXES)}
+    if oh_wanted != oh_deployed:
+        return None
+
+    # openHAB itself is unchanged; classify each remaining component.
+    active = ["openhab", "gateway", "metrics"]
+    if context.needs_climate:
+        active.append("climate")
+    if context.needs_atv:
+        active.append("atv")
+    if music.enabled(context.host):
+        active.append("music")
+    changed: set[str] = set()
+
+    # Gateway: changed if application release, site commit, web UI, python image,
+    # or any installed gateway unit is inactive.
+    gateway_step = next((step for step in full_changes if isinstance(step, access.Gateway)), None)
+    gw_units = list(oh_units.ACCESS_UNITS[:2]) + (
+        [oh_units.ACCESS_UNITS[2]] if gateway_step is not None and gateway_step.relays(system) else [])
+    web_wanted = {p: h for p, h in wanted["conf"].items() if p.startswith(deploy.BOOT_EXCLUDED_PREFIXES)}
+    web_deployed = {p: h for p, h in deployed["conf"].items() if p.startswith(deploy.BOOT_EXCLUDED_PREFIXES)}
+    if (installed["application"].get("current") != wanted_release["application"]
+            or installed["release"].get("site") != context.head
+            or installed_pins.get("atv_helper") != wanted_pins.get("atv_helper")
+            or web_wanted != web_deployed
+            or any(system.unit(unit).active != "active" for unit in gw_units)):
+        changed.add("gateway")
+
+    # Climate helper
+    if context.needs_climate:
+        if (installed_pins.get("atv_helper") != wanted_pins.get("atv_helper")
+                or bool(stale_units & set(deploy.CLIMATE_UNITS))
+                or system.unit(oh_units.CLIMATE).active != "active"
+                or bool(steps.ClimateDirectories(context).wrong(system))
+                or wanted["climate_app"] != deployed.get("climate_app", {})):
+            changed.add("climate")
+
+    # Apple TV helper
+    if context.needs_atv:
+        if (installed_pins.get("atv_helper") != wanted_pins.get("atv_helper")
+                or bool(stale_units & set(deploy.ATV_UNITS))
+                or system.unit(oh_units.ATV).active != "active"
+                or not steps.AtvEnvironment(context).check(system).done
+                or wanted["atv_app"] != deployed.get("atv_app", {})):
+            changed.add("atv")
+
+    # Metrics
+    metrics_units = {
+        *deploy.METRICS_QUADLETS.values(),
+        *(deploy.CONTAINER_DROPINS[u] for u in deploy.METRICS_QUADLETS if u in deploy.CONTAINER_DROPINS),
+    }
+    metrics_token = steps.MetricsToken(context)
+    grafana_pw = steps.GrafanaPassword(context)
+    metrics_secret_changed = (
+        (not steps._unseen(system, context, metrics_token.target) and not metrics_token.check(system).done)
+        or (not steps._unseen(system, context, grafana_pw.target) and not grafana_pw.check(system).done)
+    )
+    if (any(installed_pins.get(svc.image) != wanted_pins.get(svc.image) for svc in metrics.services(context.host))
+            or bool(stale_units & metrics_units)
+            or not steps.NodeConfinement(context).check(system).done
+            or bool(steps.MetricsDirectories(context).wrong(system))
+            or any(system.unit(svc.unit).active != "active" for svc in metrics.services(context.host))
+            or wanted["metrics"] != deployed.get("metrics", {})
+            or wanted["exporter_app"] != deployed.get("exporter_app", {})
+            or metrics_secret_changed):
+        changed.add("metrics")
+
+    # Music Assistant
+    if music.enabled(context.host):
+        if (installed_pins.get("music_assistant") != wanted_pins.get("music_assistant")
+                or bool(stale_units & set(deploy.MUSIC_UNITS))
+                or bool(steps.MusicDirectories(context).wrong(system))
+                or system.unit(oh_units.MUSIC).active != "active"):
+            changed.add("music")
+
+    return changed, active, wanted
+
+
+def scope_work(context: steps.Context, system: System, work: Work, installed: dict | None) -> Work:
+    """Narrow an upgrade's Work to only the changed components when openHAB is
+    untouched, keeping desired items complete and leaving running state trees
+    untouched."""
+    import oh_metrics as metrics
+    if work.kind != "upgrade" or work.verb != "upgrade" or work.items is not None or work.stop_units is not None:
+        return work
+    decision = _scope_decision(context, system, installed, work.switching)
+    if decision is None:
+        return work
+    changed, active, wanted = decision
+    full_changes = list(work.switching)
+    root = context.installation.root
+    layout = context.layout
+    installed_paths = {item["path"] for item in (installed or {}).get("items", [])}
+    gateway_step = next((step for step in full_changes if isinstance(step, access.Gateway)), None)
+
+    stop_units: list[str] = []
+    if "gateway" in changed:
+        stop_units.extend(oh_units.ACCESS_UNITS[:2])
+        if gateway_step is not None and gateway_step.relays(system):
+            stop_units.append(oh_units.ACCESS_UNITS[2])
+    if "climate" in changed:
+        stop_units.append(oh_units.CLIMATE)
+    if "atv" in changed:
+        stop_units.append(oh_units.ATV)
+    if "metrics" in changed:
+        stop_units.extend(svc.unit for svc in metrics.services(context.host))
+    if "music" in changed:
+        stop_units.append(oh_units.MUSIC)
+
+    # Mark untouched live state trees so collect() neither pauses nor copies them.
+    raw_deployed = system.read_bytes(layout.record) or b"{}"
+    try:
+        deployed = json.loads(raw_deployed)
+    except ValueError:
+        deployed = {}
+    untouched_candidates: list[Path] = [layout.userdata, layout.addons]
+    if wanted["conf"] == deployed.get("conf"):
+        untouched_candidates.append(layout.conf)
+    if "climate" not in changed:
+        untouched_candidates.extend((layout.climate_secrets, layout.climate_app))
+    if "atv" not in changed:
+        untouched_candidates.extend((layout.atv_venv, layout.atv_secrets, layout.atv_app))
+    if "metrics" not in changed:
+        untouched_candidates.extend((layout.grafana_data, layout.monitoring_secrets, layout.metrics, layout.exporter_app))
+    if "music" not in changed:
+        untouched_candidates.append(layout.music)
+    if "gateway" not in changed:
+        access_root = context.installation.access
+        untouched_candidates.extend((access_root / "releases", access_root / "state",
+                                     access_root / "inputs", access_root / "tls-cert.pem"))
+    untouched = [str(path) for path in dict.fromkeys(untouched_candidates)
+                 if str(path) in installed_paths and system.lexists(path)]
+
+    # Build the minimal switching step list while preserving full desired items.
+    skip_types: set[type] = {
+        steps.StateDirectories, steps.NativePreparation, steps.AddonRepository,
+        NativeIngress, steps.ShareCredentials, steps.Answers, steps.Token,
+        steps.NativeSettle, steps.NativeReady,
+    }
+    if "gateway" not in changed:
+        skip_types.add(access.Gateway)
+    if "atv" not in changed:
+        skip_types.add(steps.AtvEnvironment)
+    if "climate" not in changed:
+        skip_types.add(steps.ClimateDirectories)
+    if "metrics" not in changed:
+        skip_types.update((steps.MetricsDirectories, steps.NodeConfinement,
+                           steps.MetricsToken, steps.GrafanaPassword, steps.MetricsServices))
+    if "music" not in changed:
+        skip_types.update((steps.MusicDirectories, steps.MusicServices))
+    scoped_switching = [step for step in full_changes if type(step) not in skip_types]
+    scoped_verification = [step for step in work.verification
+                           if not isinstance(step, steps.BindingRepairs)]
+    scoped_prep = [step for step in work.preparation
+                   if "gateway" in changed or not isinstance(step, access.GatewayInputs)]
+    restarted = [name for name in active if name in changed]
+    unchanged_parts = [name for name in active if name not in changed]
+    return dataclasses.replace(
+        work,
+        preparation=scoped_prep,
+        switching=scoped_switching,
+        verification=scoped_verification,
+        items=lambda sys: manifest.desired(full_changes, sys, root),
+        gateway=work.gateway if "gateway" in changed else None,
+        stop_units=stop_units,
+        untouched=untouched,
+        scope={"restarted": restarted, "unchanged": unchanged_parts},
+    )
+
+
 def unchanged(context: steps.Context, system: System, installed: dict | None) -> bool:
     """Whether the installed version is this one, as recorded and as found:
     then the owner command only verifies it."""
@@ -740,27 +1009,48 @@ def outline(work: Work) -> str:
               work.reinstate else "put the kept version back, move the site back to it and start it; verify its health "
               "with its own application" if work.reinstate
               else "nothing new is installed")
+    if work.stop_units is not None:
+        stopped = (f"stop {', '.join(work.stop_units)}" if work.stop_units else "keep all services running")
+        kept_up = (f" (keeping {', '.join(work.scope['unchanged'])} running)"
+                   if work.scope and work.scope.get("unchanged") else "")
+        return (f"Then, as one scoped install transaction: {pull}check the room to set changed paths aside, "
+                f"{confirm}begin, guard the boot, {stopped}{kept_up} and set changed paths aside; {switch}; "
+                "and commit. Any failure from begin on rolls back in the same run and restores the previous version.")
     return (f"Then, as one install transaction: {pull}check the room to set the installed version aside, "
             f"{confirm}begin, guard the boot, stop Thermite and set it aside; {switch}; and commit. Any failure "
             "from begin on rolls back in the same run and starts the installed version again.")
 
 
+def _maybe_scope(context: steps.Context | None, system: System, work: Work) -> Work:
+    if context is None or work.kind != "upgrade" or work.verb != "upgrade" or work.items is not None:
+        return work
+    try:
+        installed = manifest.installed(system, context.installation.root)
+    except (manifest.ManifestError, OSError, TypeError, ValueError):
+        return work
+    return scope_work(context, system, work, installed)
+
+
 def preview(context: steps.Context, system: System, work: Work, *, first: int) -> int:
     """What a dry run shows: the preparation's checks, then the transaction."""
+    work = _maybe_scope(context, system, work)
     code = runner.run(work.preparation, system, context.area, dry_run=True, first=first)
     system.say(outline(work))
     return code
 
 
-def plan(system: System, work: Work, *, first: int) -> tuple[int, list[dict], dict]:
+def plan(system: System, work: Work, *, first: int, context: steps.Context | None = None) -> tuple[int, list[dict], dict]:
     """preview() as data, for --json: its status, the preparation's steps
     (runner.plan) and the transaction."""
+    work = _maybe_scope(context, system, work)
     code, found = runner.plan(work.preparation, system, first=first)
     return code, found, {
         "kind": work.kind, "pull": work.pull, "reinstate": work.reinstate,
         "confirm": str(work.confirm.path) if work.confirm else None,
         "switching": [step.title for step in work.switching],
-        "verification": [step.title for step in work.verification], "summary": outline(work)}
+        "verification": [step.title for step in work.verification],
+        **({"scope": work.scope} if work.scope is not None else {}),
+        "summary": outline(work)}
 
 
 def reported(report: dict | None, body: Callable[[], int]) -> int:
@@ -791,8 +1081,9 @@ def run(context: steps.Context, system: System, build: Callable[[str], Work], *,
     `pinned` says `after` is a pin commit made for this transaction, undone
     when it does not commit."""
     held = scope.held(context.var)
+    started = time.monotonic()
     id = manifest.transaction_id()
-    work = build(id)
+    work = scope_work(context, system, build(id), installed)
     after = after or context.head
     if before is None and not pinned:
         before = after
@@ -801,17 +1092,25 @@ def run(context: steps.Context, system: System, build: Callable[[str], Work], *,
         context, id, kind=work.kind, verb=work.verb, before=before, after=after,
         previous=previous_application(installed), gid=context.host["gid"], installed=present,
         history=work.release is not None and work.kind != "revert", pinned=pinned, then=work.then)
+    if work.scope is not None:
+        transaction.save(scope=work.scope)
     prefetch = Prefetch(context)
     root = context.installation.root
 
     def inputs(system: System) -> None:
         tools = manifest.tools(system)
         items = work.items(system) if work.items is not None else manifest.desired(work.switching, system, root)
-        _json(transaction.file("desired.json"), {
+        payload = {
             "kind": work.kind, "tools": tools, "items": [item.to_json() for item in items],
             # The preparation pulls the one image it needs itself (steps.GatewayWheels).
             "pulled": [*(ref for step in work.preparation for ref in getattr(step, "pulled", ())), *prefetch.pulled],
-            "extra": _allocated(context.program) if work.release is not None else 0})
+            "extra": _allocated(context.program) if work.release is not None else 0,
+        }
+        if work.stop_units is not None:
+            payload["stop_units"] = work.stop_units
+        if work.untouched:
+            payload["untouched"] = work.untouched
+        _json(transaction.file("desired.json"), payload)
         _json(transaction.file("operator.json"), {
             "uid": os.getuid(), "site": str(context.area), "record": str(transaction.file("record.json")),
             "head_before": transaction.record["head_before"], "head_after": transaction.record["head_after"]})
@@ -836,7 +1135,7 @@ def run(context: steps.Context, system: System, build: Callable[[str], Work], *,
     reinstate = [Engine(transaction, "reinstate", "Put the kept version back",
                         "its files, state and live rules, from the last transaction's asides")] if work.reinstate else []
     rest = [Engine(transaction, "guard", "Guard the boot", f"{oh_units.TARGET} stays disabled until the commit"),
-            steps.Halt(context),
+            steps.Halt(context, units=work.stop_units),
             Engine(transaction, "collect", "Set the installed version aside", "copies and moves, as the plan says"),
             *reinstate, *work.switching, *work.verification]
     failed = f"The {transaction.verb} rolls back transaction {transaction.id} now."
@@ -854,7 +1153,8 @@ def run(context: steps.Context, system: System, build: Callable[[str], Work], *,
     except Exception as exc:  # Every failure rolls back; none leaves a half-installed version.
         system.say(f"   {type(exc).__name__}: {exc}")
         code = REFUSED
-    code = committed(system, transaction) if code == 0 else roll_back(system, transaction, "a step failed")
+    code = (committed(system, transaction, elapsed=time.monotonic() - started)
+            if code == 0 else roll_back(system, transaction, "a step failed"))
     if code == COMMITTED and work.gateway is not None and getattr(work.gateway, "deferred", False):
         return relay(context, system, transaction, first=runner.upcoming())
     return code
@@ -934,14 +1234,14 @@ def _interrupted(system: System, transaction: Transaction, stop: BaseException |
     return INTERRUPTED
 
 
-def committed(system: System, transaction: Transaction) -> int:
+def committed(system: System, transaction: Transaction, *, elapsed: float | None = None) -> int:
     """The operator's side of a commit, whichever run reached it (straight
     through, a rollback that found it committed, or a later run resolving
     it): say so, prune the older gateway releases, select the owner command
     the record names, then close it. Rerunning it after a crash is
     harmless. A purge removes the site's transaction records instead."""
     kind = transaction.record.get("kind")
-    say_committed(system, transaction)
+    say_committed(system, transaction, elapsed=elapsed)
     if kind not in engine.UNINSTALLING:
         retain(system, transaction)
     command = transaction.record.get("then", {}).get("select")
@@ -979,7 +1279,13 @@ def select(system: System, command: Path) -> None:
     system.say(f"   {launcher} selects {command.parent.parent.name} again.")
 
 
-def say_committed(system: System, transaction: Transaction) -> None:
+def _format_elapsed(seconds: float) -> str:
+    whole = max(0, int(round(seconds)))
+    minutes, secs = divmod(whole, 60)
+    return f"{minutes}m {secs:02d}s" if minutes else f"{secs}s"
+
+
+def say_committed(system: System, transaction: Transaction, *, elapsed: float | None = None) -> None:
     kind, aside = transaction.record.get("kind"), f"{transaction.root}/.transaction/{transaction.id}"
     if kind == "purge":
         system.say(f"Purge committed: Thermite's files, its state under {transaction.root}, its images, the "
@@ -993,6 +1299,24 @@ def say_committed(system: System, transaction: Transaction) -> None:
                    f"stays set aside under {aside} until the next transaction commits.")
     else:
         system.say(f"{transaction.name} committed: transaction {transaction.id}.")
+    summary: list[str] = []
+    if elapsed is not None:
+        summary.append(_format_elapsed(elapsed))
+    before, after = transaction.record.get("head_before"), transaction.record.get("head_after")
+    if isinstance(after, str) and kind not in engine.UNINSTALLING:
+        if isinstance(before, str) and before != after:
+            summary.append(f"commit {before[:12]} -> {after[:12]}")
+        else:
+            summary.append(f"commit {after[:12]}")
+    scoped = transaction.record.get("scope")
+    if isinstance(scoped, dict):
+        restarted = scoped.get("restarted") or []
+        unchanged_parts = scoped.get("unchanged") or []
+        summary.append("restarted: " + (", ".join(restarted) if restarted else "none"))
+        if unchanged_parts:
+            summary.append("unchanged: " + ", ".join(unchanged_parts))
+    if summary:
+        system.say("   Summary: " + "  ".join(summary))
 
 
 def roll_back(system: System, transaction: Transaction, reason: str) -> int:

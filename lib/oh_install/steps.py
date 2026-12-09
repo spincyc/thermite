@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import dataclasses
+import hashlib
 import json
+import os
 import re
 import shlex
 import stat
@@ -186,6 +189,16 @@ class Context:
     native_timeout: int | None = None
     #: The committed house inventory, used to gate conditional helper services.
     house: House | None = None
+
+    @property
+    def boot_digest(self) -> str:
+        if self.prepared is not None:
+            conf = {name.removeprefix("conf/"): blob for name, blob in self.prepared.items() if name.startswith("conf/")}
+            return deploy.boot_digest(conf)
+        conf_dir = self.area / "conf"
+        if conf_dir.is_dir():
+            return deploy.boot_digest(deploy.read_tree(conf_dir))
+        return self.conf_digest
 
     @property
     def needs_atv(self) -> bool:
@@ -960,9 +973,11 @@ class BootTest(Step):
 
     def check(self, system: System) -> Check:
         digest = self.context.conf_digest
-        if system.stat(deploy.passed_dir(self.context.var) / digest):
-            return Check(True, f"conf/ {digest[:12]} passed on this host")
-        return Check(False, f"conf/ {digest[:12]} has not passed here; the first run fetches the pinned runtime, "
+        boot_key = self.context.boot_digest or digest
+        passed = deploy.passed_dir(self.context.var)
+        if system.stat(passed / boot_key) or (boot_key != digest and system.stat(passed / digest)):
+            return Check(True, f"conf/ {boot_key[:12]} passed on this host")
+        return Check(False, f"conf/ {boot_key[:12]} has not passed here; the first run fetches the pinned runtime, "
                             "about 180 MB, and warms its test cache. Allow a few minutes; unchanged configuration skips this check next time")
 
     def actions(self, system: System) -> list[Action]:
@@ -1182,9 +1197,10 @@ class Services(Step):
     title = "Runtime and Apple TV helper"
     restarts = RESTARTS
 
-    def __init__(self, context: Context, *, restart_runtime: bool = False):
+    def __init__(self, context: Context, *, restart_runtime: bool = False, prefetched: bool = False):
         self.context = context
         self.force_runtime = restart_runtime
+        self.prefetched = prefetched
         self.runtime_restarted = False
 
     def active_restarts(self) -> dict[str, str]:
@@ -1236,7 +1252,7 @@ class Services(Step):
 
     def actions(self, system: System) -> list[Action]:
         start, restart = self.plan(system)
-        actions = self.prefetch(system, [*start, *restart])
+        actions = [] if self.prefetched else self.prefetch(system, [*start, *restart])
         if start:
             actions.append(Command(("systemctl", "start", *start), root=True))
         if restart:
@@ -1370,14 +1386,34 @@ class NativePreparation(Step):
                     or self.context.needs_climate and ClimateDirectories(self.context).wrong(system)
                     or Account(self.context).missing(system))
 
+    def _openhab_image_changed(self, system: System) -> bool:
+        wanted = self.context.versions.get("openhab", {}).get("image", {}).get("digest")
+        if not wanted:
+            return False
+        try:
+            installed = manifest.installed(system, self.context.installation.root)
+        except (manifest.ManifestError, TypeError, ValueError):
+            return True
+        if installed is None or not installed.get("installed", True):
+            return True
+        return installed.get("pins", {}).get("openhab") != wanted
+
     def check(self, system: System) -> Check:
         if self.applied:
             return Check(True, "offline preparation, native guards and ownership repair succeeded")
         if self.custody(system):
             return Check(False, "repair custody, prepare native userdata without root, then verify guards and repair final modes")
         start, restart = Services(self.context).plan(system)
-        needed = (oh_units.RUNTIME in (*start, *restart)
-                  or Units(self.context).stale(system, RUNTIME_FILES)
+        # During a transaction, Halt stopped openHAB just before this step.
+        # Only re-run the offline userdata migration container when custody,
+        # openHAB's image/unit, console password, or native guards actually need it.
+        runtime_changed = (
+            oh_units.RUNTIME in restart
+            or bool(Units(self.context).stale(system, RUNTIME_FILES))
+            or (oh_units.RUNTIME in start and self._openhab_image_changed(system))
+            or system.stat(oh_ports.CONSOLE_PASSWORD) is None
+        )
+        needed = (runtime_changed
                   or not PairingLogging(self.context).check(system).done
                   or not NativeListeners(self.context).check(system).done)
         return Check(not needed, "service ownership and native preparation are recorded" if not needed else
@@ -1526,6 +1562,61 @@ def pull_missing(context: Context, system: System, refs: list[str]) -> tuple[int
     return 0, pulled
 
 
+_WHEELHOUSE_STAMP = ".thermite-verified.json"
+
+
+def _wheel_hashes(directory: Path) -> dict[str, list[int | str]] | None:
+    """Sorted {filename: [size, sha256]} for every regular .whl in `directory`."""
+    try:
+        wheels = sorted(directory.glob("*.whl"))
+    except OSError:
+        return None
+    if not wheels:
+        return None
+    result: dict[str, list[int | str]] = {}
+    for wheel in wheels:
+        try:
+            if wheel.is_symlink() or not wheel.is_file():
+                return None
+            data = wheel.read_bytes()
+        except OSError:
+            return None
+        result[wheel.name] = [len(data), hashlib.sha256(data).hexdigest()]
+    return result
+
+
+def _wheelhouse_verified(directory: Path, image: str, requirements: bytes) -> bool:
+    """Whether every .whl in `directory` byte-for-byte matches the last pip dry-run verification."""
+    stamp = directory / _WHEELHOUSE_STAMP
+    try:
+        if stamp.is_symlink() or not stamp.is_file():
+            return False
+        saved = json.loads(stamp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if (not isinstance(saved, dict) or saved.get("image") != image
+            or saved.get("requirements_sha256") != hashlib.sha256(requirements).hexdigest()
+            or not isinstance(saved.get("wheels"), dict)):
+        return False
+    current = _wheel_hashes(directory)
+    return current is not None and current == saved["wheels"]
+
+
+def _record_wheelhouse_verified(directory: Path, image: str, requirements: bytes) -> None:
+    wheels = _wheel_hashes(directory)
+    if wheels is None:
+        return
+    stamp = directory / _WHEELHOUSE_STAMP
+    payload = json.dumps({"image": image, "requirements_sha256": hashlib.sha256(requirements).hexdigest(),
+                          "wheels": wheels}, sort_keys=True) + "\n"
+    try:
+        tmp = directory / (".tmp-" + _WHEELHOUSE_STAMP)
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, stamp)
+    except OSError:
+        pass
+
+
 class GatewayWheels(Step):
     """The wheels the gateway's services run on (the pins of
     lib/requirements-site.txt), in the operator's cache and proven usable
@@ -1585,8 +1676,11 @@ class GatewayWheels(Step):
             return perform(Command(tuple(argv), root=True), system, self.context.area) == 0
         # A complete set is only read: no network is used and nothing is
         # fetched again. pip reuses each wheel a partial one already holds.
+        if _wheelhouse_verified(directory, image, requirements):
+            return 0
         complete = any(directory.glob("*.whl")) and system.capture(("sudo", "-n", *verify))[0] == 0
         if complete or run(fetch) and run(verify):
+            _record_wheelhouse_verified(directory, image, requirements)
             return 0
         system.say(f"   The gateway's pinned wheels in {directory} are incomplete, or not the pinned ones, and could "
                    "not be fetched and verified. Nothing was changed. With no network here, copy that directory to "
@@ -1661,8 +1755,11 @@ class AtvWheels(Step):
 
         def run(argv: list[str]) -> bool:
             return perform(Command(tuple(argv), root=True), system, self.context.area) == 0
+        if _wheelhouse_verified(directory, image, requirements):
+            return 0
         complete = any(directory.glob("*.whl")) and system.capture(("sudo", "-n", *verify))[0] == 0
         if complete or run(fetch) and run(verify):
+            _record_wheelhouse_verified(directory, image, requirements)
             return 0
         system.say(f"   The Apple TV helper's pinned wheels in {directory} are incomplete, or not the pinned ones, "
                    "and could not be fetched and verified. Nothing was changed. With no network here, copy that "
@@ -1679,10 +1776,21 @@ class AtvEnvironment(Step):
     prefetched wheelhouse (AtvWheels), inside the pinned Python image, so
     thermite-atv.service starts without touching PyPI."""
     title = "Apple TV helper environment"
-    always = True
 
     def __init__(self, context: Context):
         self.context = context
+        self.applied = False
+
+    def _stamp_path(self) -> Path:
+        return self.context.var / "atv-env-stamp.json"
+
+    def _expected_stamp(self) -> tuple[str, str]:
+        image, _, requirements = AtvWheels(self.context).wanted()
+        return image, hashlib.sha256(requirements).hexdigest()
+
+    def _venv_stamp(self, system: System) -> str | None:
+        raw = system.read_bytes(self.context.layout.atv_venv / "pyatv" / "requirements.sha256")
+        return raw.decode("utf-8", errors="replace").strip() if raw else None
 
     def command(self) -> tuple[str, ...]:
         from oh_access import environment
@@ -1702,10 +1810,42 @@ class AtvEnvironment(Step):
         )
 
     def check(self, system: System) -> Check:
+        if self.applied:
+            return Check(True, f"{self.context.layout.atv_venv} prepared from pinned pyatv wheels")
+        try:
+            image, req_sha = self._expected_stamp()
+            venv_stamp = self._venv_stamp(system)
+            python_bin = system.stat(self.context.layout.atv_venv / "pyatv" / "bin" / "python")
+            raw_saved = system.read_bytes(self._stamp_path())
+            saved = json.loads(raw_saved) if raw_saved else None
+            if (python_bin is not None and venv_stamp and isinstance(saved, dict)
+                    and saved.get("image") == image
+                    and saved.get("requirements_sha256") == req_sha
+                    and saved.get("venv_stamp") == venv_stamp):
+                return Check(True, f"{self.context.layout.atv_venv} matches pinned image and pyatv requirements")
+        except (OSError, ValueError, KeyError):
+            pass
         return Check(False, f"prepare {self.context.layout.atv_venv} offline from the verified pyatv wheels")
 
+    def _record_stamp(self, system: System) -> int:
+        self.applied = True
+        try:
+            image, req_sha = self._expected_stamp()
+            venv_stamp = self._venv_stamp(system)
+            if venv_stamp:
+                path = self._stamp_path()
+                path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+                tmp = path.with_name(".atv-env-stamp.tmp")
+                tmp.write_text(json.dumps({"image": image, "requirements_sha256": req_sha,
+                                           "venv_stamp": venv_stamp}, sort_keys=True) + "\n", encoding="utf-8")
+                os.replace(tmp, path)
+        except (OSError, ValueError, KeyError):
+            pass
+        return 0
+
     def actions(self, system: System) -> list[Action]:
-        return [Command(self.command(), root=True)]
+        return [Command(self.command(), root=True),
+                Task("record the Apple TV helper environment stamp", self._record_stamp)]
 
 
 class AddonRepository(Step):
@@ -1743,7 +1883,7 @@ class AddonRepository(Step):
                             "the verified cache while openHAB is stopped")
 
     def actions(self, system: System) -> list[Action]:
-        return [Command(self.helper(), root=True, show_output=True)]
+        return [Command(self.helper(), root=True)]
 
 
 class BindingRepairs(Step):
@@ -2085,6 +2225,7 @@ class MetricsAnswer(ReadinessStep):
             found = self.check(system)
             if found.done:
                 return self.ready(found)
+            progress.update(found.detail)
             system.sleep(POLL)
         health = self.health(system)
         if health.down:
@@ -2812,22 +2953,30 @@ class AppArmorService(Step):
 
 
 class Halt(Step):
-    """Stop all of Thermite inside an install transaction, whatever changes:
-    the engine sets the version aside only once nothing of it runs. The
-    transaction's rollback starts the previous version again."""
+    """Stop Thermite inside an install transaction: all of it for a full
+    transaction, or only the changed services for a scoped upgrade. The
+    engine sets the version aside only once those units are stopped, and
+    rollback starts the previous version again."""
 
     title = "Stop Thermite"
     #: What runs while Thermite does. The slice holds every service, so it
     #: is the authority; the names say what still runs.
     UNITS = (oh_units.TARGET, oh_units.SLICE, *oh_units.DAEMONS)
 
-    def __init__(self, context: Context):
+    def __init__(self, context: Context, units: Sequence[str] | None = None):
         self.context = context
+        self.scoped_units: tuple[str, ...] | None = tuple(units) if units is not None else None
+        if self.scoped_units is not None:
+            self.title = "Stop changed services"
 
     def running(self, system: System) -> list[str]:
-        """What of Thermite runs, or cannot be shown not to: its network
-        shares too, this host's and those it installed before (the installed
-        manifest), which the target's stop unmounts."""
+        """What runs, or cannot be shown not to."""
+        if self.scoped_units is not None:
+            if not self.scoped_units:
+                return []
+            return [f"{name} ({origin.active})"
+                    for name, origin in system.unit_origins(list(self.scoped_units)).items()
+                    if not origin.known or origin.active in ACTIVE]
         mounts = [*(share.unit for _, share in sorted(shares.settings(self.context.host).items())),
                   *(Path(path).name for path in sorted(ownership.recorded(self.context, system))
                     if path.endswith(".mount"))]
@@ -2836,18 +2985,34 @@ class Halt(Step):
                 if not origin.known or origin.active in ACTIVE]
 
     def check(self, system: System) -> Check:
+        if self.scoped_units is not None:
+            if not self.scoped_units:
+                return Check(True, "no service needs to stop")
+            running = self.running(system)
+            if not running:
+                return Check(True, f"{', '.join(self.scoped_units)} stopped")
+            return Check(False, f"to stop {', '.join(self.scoped_units)} ({', '.join(running)})")
         running = self.running(system)
         if not running:
             return Check(True, f"nothing in {oh_units.SLICE} runs")
         return Check(False, f"to stop {oh_units.TARGET} and {oh_units.SLICE} ({', '.join(running)})")
 
     def actions(self, system: System) -> list[Action]:
+        if self.scoped_units is not None:
+            if not self.scoped_units:
+                return []
+            return [Command(("systemctl", "stop", *self.scoped_units), root=True),
+                    Task(f"confirm {', '.join(self.scoped_units)} stopped", self.stopped)]
         return [Command(("systemctl", "stop", oh_units.TARGET, oh_units.SLICE), root=True),
                 Task(f"confirm nothing in {oh_units.SLICE} still runs", self.stopped)]
 
     def stopped(self, system: System) -> int:
         running = self.running(system)
         if running:
+            if self.scoped_units is not None:
+                system.say(f"   still running after the stop: {', '.join(running)}; nothing was set aside. "
+                           "Find out why it did not stop, then rerun.")
+                return 1
             system.say(f"   still running after the stop: {', '.join(running)}; nothing was set aside. "
                        f"`systemctl status {oh_units.SLICE}` shows what runs in it; find out why it did not "
                        "stop, then rerun.")

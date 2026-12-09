@@ -1,18 +1,21 @@
 """Build a private persistent release and owner-installable units; never activate."""
 
+import hashlib
 import os
 import json
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import shutil
 import stat
+import subprocess
+import tempfile
 import oh_ports
 import oh_units
 from oh_service import ACCOUNT, GROUP
 
 from . import TEXTFILE_ENVIRONMENT, AccessError, environment
 from .files import (STATED_IDENTITY, atomic_private, json_private, private_directory, read_private,
-                    require_service_account, service_identity)
+                    require_service_account, service_identity, sync_directory)
 
 ACCESS_UNITS = oh_units.ACCESS_UNITS
 #: Where the host keeps its own units, a quadlet, and the drop-in of the
@@ -431,6 +434,87 @@ def _export_plan(descriptor, receipt, custody, unit_sources=None):
         os.close(units_descriptor)
 
 
+def _clone_env_tree(source: Path, destination: Path) -> None:
+    """Copy a gateway venv tree with reflinks when supported (keeping st_nlink==1)."""
+    cp = shutil.which("cp")
+    if cp is not None:
+        result = subprocess.run([cp, "-a", "--reflink=auto", "--no-target-directory", "--",
+                                 str(source), str(destination)],
+                                stdin=subprocess.DEVNULL, capture_output=True, check=False)
+        if result.returncode == 0:
+            return
+    shutil.copytree(source, destination, symlinks=True)
+
+
+def _rewrite_env_shebangs(env_dir: Path, old_root: Path, new_root: Path) -> None:
+    old_prefix = f"#!{old_root}/".encode("utf-8")
+    new_prefix = f"#!{new_root}/".encode("utf-8")
+    bin_dir = env_dir / "bin"
+    if not bin_dir.is_dir():
+        return
+    for entry in bin_dir.iterdir():
+        if entry.is_symlink() or not entry.is_file():
+            continue
+        try:
+            data = entry.read_bytes()
+        except OSError:
+            continue
+        if data.startswith(old_prefix):
+            mode = stat.S_IMODE(entry.stat().st_mode)
+            entry.write_bytes(new_prefix + data[len(old_prefix):])
+            entry.chmod(mode)
+
+
+def _cached_env_stamp(cache_dir: Path) -> Path:
+    return cache_dir.with_name(cache_dir.name + ".json")
+
+
+def _try_reuse_cached_env(area: Path, image: str, requirements: bytes, target_env: Path) -> bool:
+    """Clone an already-verified cached gateway env into `target_env` if valid."""
+    cache_dir = environment.env_cache(area, image, requirements)
+    stamp_path = _cached_env_stamp(cache_dir)
+    req_sha = hashlib.sha256(requirements).hexdigest()
+    try:
+        if cache_dir.is_symlink() or not cache_dir.is_dir() or stamp_path.is_symlink() or not stamp_path.is_file():
+            return False
+        info = cache_dir.lstat()
+        if info.st_uid != os.geteuid() or not (cache_dir / "bin/python").is_file() or not (cache_dir / "pyvenv.cfg").is_file():
+            return False
+        saved = json.loads(stamp_path.read_text(encoding="utf-8"))
+        if (not isinstance(saved, dict) or saved.get("image") != image
+                or saved.get("requirements_sha256") != req_sha
+                or not isinstance(saved.get("built_at"), str)):
+            return False
+        _clone_env_tree(cache_dir, target_env)
+        os.chmod(target_env, 0o700)
+        _rewrite_env_shebangs(target_env, Path(saved["built_at"]), target_env)
+        return True
+    except (OSError, ValueError):
+        shutil.rmtree(target_env, ignore_errors=True)
+        return False
+
+
+def _populate_cached_env(area: Path, image: str, requirements: bytes, target_env: Path) -> None:
+    """Cache a freshly built gateway env for reuse by future releases with the same pins."""
+    if not ((target_env / "bin/python").is_file() and (target_env / "pyvenv.cfg").is_file()):
+        return
+    cache_dir = environment.env_cache(area, image, requirements)
+    stamp_path = _cached_env_stamp(cache_dir)
+    req_sha = hashlib.sha256(requirements).hexdigest()
+    try:
+        cache_dir.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if cache_dir.exists() or cache_dir.is_symlink():
+            return
+        with tempfile.TemporaryDirectory(prefix=".env-cache-", dir=cache_dir.parent) as tmp:
+            staged = Path(tmp) / "env"
+            _clone_env_tree(target_env, staged)
+            os.chmod(staged, 0o700)
+            os.replace(staged, cache_dir)
+        json_private(stamp_path, {"image": image, "requirements_sha256": req_sha, "built_at": str(target_env)})
+    except (OSError, ValueError):
+        pass
+
+
 def stage(destination, *, state, house, assets, runtime_url, runtime_token_file, tls_cert, tls_key,
           allowed_hosts, listen, port, timezone, image, area, application, user=None,
           install_environment=True, callbacks=None, plan_directory=None, host_ports=None, guest_http=None,
@@ -530,7 +614,8 @@ def stage(destination, *, state, house, assets, runtime_url, runtime_token_file,
             source = Path(assets) / name
             if source.is_symlink() or not source.is_file():
                 raise AccessError("Private asset inventory is incomplete")
-            atomic_private(private_assets / name, source.read_bytes())
+            atomic_private(private_assets / name, source.read_bytes(), sync=False)
+        sync_directory(private_assets)
         compile_contract(house, private_assets, target / "contract.json",
                          metrics_port=(host_ports or {}).get("prometheus"),
                          music_host=None if music is None else
@@ -551,12 +636,18 @@ def stage(destination, *, state, house, assets, runtime_url, runtime_token_file,
         os.unlink(validation_config.name, dir_fd=release_descriptor)
         os.rmdir(validation_state.name, dir_fd=release_descriptor)
         if install_environment:
-            # The image's Python writes it as this operator, into a directory
-            # that is here before the container is.
-            private_directory(target / environment.DIRECTORY)
-            podman(environment.build_command(image, target, wheels(area, image, resources)[0]))
+            # Reuse a verified cached gateway venv for the exact image + pins
+            # when present; otherwise the image's Python builds it offline and
+            # caches it for future upgrades.
+            wheels_dir, req_bytes = wheels(area, image, resources)
+            target_env = target / environment.DIRECTORY
+            if not _try_reuse_cached_env(area, image, req_bytes, target_env):
+                private_directory(target_env)
+                podman(environment.build_command(image, target, wheels_dir))
+                _populate_cached_env(area, image, req_bytes, target_env)
         for _, copy, _, source in files:
-            atomic_private(target / "units" / copy, source.encode())
+            atomic_private(target / "units" / copy, source.encode(), sync=False)
+        sync_directory(target / "units")
         receipt = {"version": 1, "staged": True, "activated": False, "security_boundary_active": False,
                    "destination": str(target), "persistent_state": str(state), "config": str(target / "config.json"), "units": list(generated_units),
                    # Each unit's installed files as [protected copy, destination],
@@ -580,17 +671,18 @@ def stage(destination, *, state, house, assets, runtime_url, runtime_token_file,
                   if destination.parent not in (HOST_UNITS, QUADLETS) else []),
                 ["sudo", "install", "-o", "root", "-g", "root", "-m", "0644", str(plan / "units" / copy),
                  str(destination)])]
-        json_private(target / "stage.json", {})
         release_inventory = _inventory(target, release=True)
         for path, mode in release_inventory:
             if mode is not None:
                 path.chmod(mode)
+        stage_file = target / "stage.json"
+        release_inventory.append((stage_file, 0o600))
         state_inventory = _inventory(state) if state.stat().st_uid == os.geteuid() else []
         receipt["custody_paths"] = len(release_inventory) + len(state_inventory)
         receipt["custody_manifest"] = str(plan / "custody.json")
         receipt["ownership_commands"] = [["getent", "passwd", ACCOUNT], ["getent", "group", GROUP], ["id", ACCOUNT],
                                          ["sudo", "/usr/bin/python3", "-I", "-S", str(plan / "custody.py"), str(plan / "custody.json")]]
-        json_private(target / "stage.json", receipt)
+        json_private(stage_file, receipt)
         from .custody import manifest
         _export_plan(plan_descriptor, receipt, manifest([release_inventory, state_inventory], uid, gid),
                      {copy: source for _, copy, _, source in files})

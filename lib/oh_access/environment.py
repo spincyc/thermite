@@ -68,6 +68,12 @@ def wheelhouse(area, image: str, requirements: bytes) -> Path:
     return Path(area) / STORE / key
 
 
+def env_cache(area, image: str, requirements: bytes) -> Path:
+    """Reusable verified gateway environment template keyed by image + pins."""
+    key = hashlib.sha256(image.encode() + b"\0" + requirements).hexdigest()[:16]
+    return Path(area) / STORE / ("env-" + key)
+
+
 def _run(image: str, network: str, volumes: list[str], script: str, *arguments: str) -> list[str]:
     return ["podman", "run", "--rm", "--runtime=runc", f"--network={network}", "--read-only",
             "--user", f"{os.geteuid()}:{os.getegid()}", "--umask=0077", "--cap-drop=all",

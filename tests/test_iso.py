@@ -327,8 +327,9 @@ class InstallerISO(unittest.TestCase):
                 self.assertEqual(completed.stdout, after, (shell, before))
         self.assertFalse((target / "etc/passwd").exists())
         result = subprocess.run([str(target / "usr/local/bin/thermite"), "--version"],
-                                cwd=self.root, env={key: value for key, value in os.environ.items()
-                                                   if key not in {"PYTHONPATH", "THERMITE_SITE"}},
+                                cwd=self.root, env={**{key: value for key, value in os.environ.items()
+                                                       if key not in {"PYTHONPATH", "THERMITE_SITE"}},
+                                                    "XDG_CONFIG_HOME": str(self.root / "xdg-config")},
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -356,6 +357,7 @@ class InstallerISO(unittest.TestCase):
         outside = self.root / "outside"; outside.mkdir()
         environment = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "THERMITE_SITE"}}
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        environment["XDG_CONFIG_HOME"] = str(self.root / "xdg-config")
         for args in (("--help",), ("--version",), ("init", str(self.root / "private-site"))):
             completed = subprocess.run([str(entry), *args], cwd=outside, env=environment, capture_output=True,
                                        text=True, timeout=30)

@@ -343,6 +343,54 @@ class Staged(unittest.TestCase):
                           plan_directory=self.root / "plan")
         self.assertFalse((self.root / "release").exists())
 
+    def test_cached_env_is_reused_without_podman_and_invalidated_by_pin_change(self):
+        built = []
+
+        def podman(argv):
+            built.append(argv)
+            target = self.root / "release/env"
+            (target / "bin").mkdir()
+            (target / "lib").mkdir()
+            (target / "pyvenv.cfg").write_text("home = /usr/local/bin\n")
+            (target / "bin/python").write_bytes(b"\x7fELF")
+            (target / "bin/python").chmod(0o755)
+            (target / "bin/hypercorn").write_text("#!/release/env/bin/python\nprint('ok')\n")
+            (target / "bin/hypercorn").chmod(0o755)
+            (target / "lib/module.py").write_text("")
+            (target / "lib64").symlink_to("lib")
+
+        # First stage builds via podman and populates the env cache.
+        receipt = self.stage(podman)
+        self.assertEqual(len(built), 1)
+        self.assertTrue(receipt["environment_installed"])
+        cache = environment.env_cache(self.site, IMAGE, REQUIREMENTS)
+        self.assertTrue((cache / "pyvenv.cfg").is_file())
+        self.assertTrue((cache / "bin/python").is_file())
+
+        # Second stage on a new release path reuses the cached env without calling podman.
+        import shutil
+        shutil.rmtree(self.root / "release")
+        shutil.rmtree(self.root / "plan")
+        receipt2 = self.stage(lambda argv: (_ for _ in ()).throw(AssertionError(f"unexpected podman call: {argv}")))
+        self.assertTrue(receipt2["environment_installed"])
+        self.assertEqual((self.root / "release/env/bin/python").stat().st_nlink, 1)
+        self.assertTrue((self.root / "release/env/lib64").is_symlink())
+        self.assertEqual(os.readlink(self.root / "release/env/lib64"), "lib")
+
+    def test_wheelhouse_verification_stamp_fast_path_and_tamper_invalidation(self):
+        from oh_install import steps
+        wheelhouse = self.root / "wheels"
+        wheelhouse.mkdir()
+        wheel = wheelhouse / "demo-1.0-py3-none-any.whl"
+        wheel.write_bytes(b"wheel-bytes")
+        req = ("demo==1.0 --hash=sha256:" + "0" * 64 + "\n").encode("utf-8")
+        self.assertFalse(steps._wheelhouse_verified(wheelhouse, IMAGE, req))
+        steps._record_wheelhouse_verified(wheelhouse, IMAGE, req)
+        self.assertTrue(steps._wheelhouse_verified(wheelhouse, IMAGE, req))
+        # Adding or modifying a wheel invalidates the stamp immediately.
+        wheel.write_bytes(b"tampered-bytes")
+        self.assertFalse(steps._wheelhouse_verified(wheelhouse, IMAGE, req))
+
 
 if __name__ == "__main__":
     unittest.main()

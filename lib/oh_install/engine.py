@@ -394,15 +394,30 @@ def render_manifest(manifest) -> bytes:
 def validate_desired(data, root, system=SYSTEM) -> dict:
     """What the operator asks a transaction to install: its kind, the tools
     the engine may run, the desired items, image refs this attempt pulled
-    (pruned if it rolls back and a later one commits) and any extra room it
-    needs beyond the copies (the new gateway release)."""
-    _keys(data, "desired set", ("kind", "tools", "items"), ("pulled", "extra"))
+    (pruned if it rolls back and a later one commits), any extra room it
+    needs beyond the copies (the new gateway release), and optional scoped
+    upgrade controls (`stop_units` and `untouched`)."""
+    _keys(data, "desired set", ("kind", "tools", "items"), ("pulled", "extra", "stop_units", "untouched"))
     if data["kind"] not in KINDS:
         raise EngineError(f"unknown transaction kind {data['kind']!r}")
+    stop_units = data.get("stop_units")
+    if stop_units is not None:
+        if data["kind"] != "upgrade":
+            raise EngineError("stop_units is only valid for upgrade transactions")
+        if not isinstance(stop_units, list):
+            raise EngineError("stop_units must be a list of unit names")
+        stop_units = list(dict.fromkeys(_string(unit, "stop unit", UNIT) for unit in stop_units))
+    untouched = data.get("untouched", [])
+    if not isinstance(untouched, list):
+        raise EngineError("untouched must be a list of paths")
+    if untouched and data["kind"] != "upgrade":
+        raise EngineError("untouched is only valid for upgrade transactions")
+    untouched = list(dict.fromkeys(str(checked_path(path, "untouched path")) for path in untouched))
     return {"kind": data["kind"], "tools": check_tools(data["tools"]),
             "items": check_items(data["items"], root, system, recorded=False),
             "pulled": _images(data.get("pulled", []), "pulled images"),
-            "extra": _number(data.get("extra", 0), "extra room", 2 ** 63)}
+            "extra": _number(data.get("extra", 0), "extra room", 2 ** 63),
+            "stop_units": stop_units, "untouched": untouched}
 
 
 def validate_release(data) -> dict:
@@ -857,20 +872,26 @@ class Engine:
             raise EngineError(f"nothing was installed before transaction {kept.id}")
         return kept
 
-    def _reverting(self, kept) -> list[dict]:
-        """The kept version's items, as a desired set: its state trees are
-        moved aside whole, to be replaced by its own."""
-        items = []
+    def _reverting(self, kept) -> tuple[list[dict], list[str]]:
+        """The kept version's items, as a desired set: state trees `kept`
+        actually copied or moved are moved aside whole to be replaced by its
+        own; state trees `kept` left untouched stay untouched in place."""
+        kept_aside = {entry.path for entry in kept.entries if entry.action in ("copy", "move") and entry.existed}
+        items, untouched = [], []
         for item in kept.current["items"]:
             cls = CLASSES[item["class"]]
-            wanted = {"path": item["path"], "class": "tree-move" if cls.name == "tree" else cls.name,
+            untouched_tree = cls.name == "tree" and item["path"] not in kept_aside
+            wanted = {"path": item["path"],
+                      "class": "tree" if untouched_tree else ("tree-move" if cls.name == "tree" else cls.name),
                       **{key: item[key] for key in cls.declared if key in item}}
             if cls.name == "shared-pinned":
                 if item["pin"] not in kept.current["pins"]:
                     raise EngineError(f"{item['path']}: the kept version pins no {item['pin']}")
                 wanted["value"] = kept.current["pins"][item["pin"]]
             items.append(wanted)
-        return check_items(items, self.root, self.system, recorded=False)
+            if untouched_tree:
+                untouched.append(item["path"])
+        return check_items(items, self.root, self.system, recorded=False), untouched
 
     def desired(self, data) -> dict:
         """The desired set, checked, as the engine enforces it for its kind:
@@ -880,7 +901,7 @@ class Engine:
         if desired["kind"] == "revert":
             if desired["items"]:
                 raise EngineError("a revert installs the kept version's items; the desired set lists none")
-            desired["items"] = self._reverting(self.reverted())
+            desired["items"], desired["untouched"] = self._reverting(self.reverted())
         if desired["kind"] == "purge":
             whole = [{"path": str(self.root / name), "class": "tree-move"} for name in ("access", "runtime")]
             other = [item["path"] for item in desired["items"] if item not in whole]
@@ -889,7 +910,7 @@ class Engine:
             desired["items"] = whole
         return desired
 
-    def entries(self, current, desired, id=None, kind=None) -> list[Entry]:
+    def entries(self, current, desired, id=None, kind=None, *, untouched=()) -> list[Entry]:
         """The collect rule over the installed and desired items, checked
         against the disk. Refuses a managed root file that drifted, is
         missing, or is present without being installed (9-Q12), and items
@@ -897,6 +918,10 @@ class Engine:
         installed item below the root in place."""
         installed = {item["path"]: item for item in (current or {}).get("items", [])}
         wanted = {item["path"]: item for item in desired}
+        untouched_set = set(untouched)
+        unknown_untouched = sorted(untouched_set - (set(installed) & set(wanted)))
+        if unknown_untouched:
+            raise EngineError(f"untouched path {unknown_untouched[0]} is not in both installed and desired sets")
         replaced = [path for path, item in wanted.items() if item["class"] == "tree-move"]
         pins = (current or {}).get("pins", {})
         entries = []
@@ -914,8 +939,15 @@ class Engine:
                 elif exists:
                     raise EngineError(f"{path} exists but the installed manifest does not list it; "
                                       "move it aside by hand if it is not wanted, then rerun")
-            changed = bool(new and old and new["class"] == "shared-pinned" and pins.get(new["pin"]) != new["value"])
-            action = collect_action(old and old["class"], new and new["class"], exists, changed)
+            if path in untouched_set:
+                if (managed(self.root, path) or not old or not new or not exists
+                        or old["class"] != new["class"]
+                        or new["class"] not in ("tree", "file", "shared-pinned", "versioned")):
+                    raise EngineError(f"{path} cannot be left untouched")
+                action = "leave"
+            else:
+                changed = bool(new and old and new["class"] == "shared-pinned" and pins.get(new["pin"]) != new["value"])
+                action = collect_action(old and old["class"], new and new["class"], exists, changed)
             if kind == "uninstall" and old and not new and not managed(self.root, path):
                 action = "leave"
             cls = (new or old)["class"]
@@ -932,7 +964,8 @@ class Engine:
                                  aside=f"{CLASSES[cls].aside}/{len(entries)}" if action in ("copy", "move") else None,
                                  apply_unit=(old or new).get("apply_unit"),
                                  meta={"absent": self._absent(path)} if action == "add" else None))
-            if new and new["class"] == "versioned" and exists and id is not None and kind != "revert":
+            if (new and new["class"] == "versioned" and exists and id is not None
+                    and kind != "revert" and path not in untouched_set):
                 child = f"{path}/{id}"
                 if self.disk.lstat(child) is not None:
                     raise EngineError(f"{child} already exists")
@@ -985,7 +1018,8 @@ class Engine:
         self.check_root()
         desired = self.desired(desired)
         current, _ = self.installed()
-        return self.space(self.entries(current, desired["items"], kind=desired["kind"]), desired["extra"])
+        return self.space(self.entries(current, desired["items"], kind=desired["kind"],
+                                       untouched=desired["untouched"]), desired["extra"])
 
     # Verbs ---------------------------------------------------------------
 
@@ -1016,7 +1050,7 @@ class Engine:
             source = "installed" if installed else "none"
             desired = self.desired(desired)
             operator = validate_operator(operator)
-            entries = self.entries(installed, desired["items"], id, desired["kind"])
+            entries = self.entries(installed, desired["items"], id, desired["kind"], untouched=desired["untouched"])
             apparmor = self._apparmor()
             for tool in sorted(needed_tools(entries, apparmor)):
                 if not desired["tools"][tool]:
@@ -1042,12 +1076,17 @@ class Engine:
             if raw is not None:
                 self.disk.write_atomic(directory / "manifest", raw, 0o600)
             reverts = {"reverts": kept.id} if kept is not None else {}
+            scoped = {}
+            if desired["stop_units"] is not None:
+                scoped["stop_units"] = desired["stop_units"]
+            if desired["untouched"]:
+                scoped["untouched"] = desired["untouched"]
             journal = Journal(
                 id=id, kind=desired["kind"], installation=str(self.root),
                 engine_sha256=hashlib.sha256(self.source).hexdigest(), engine_path=str(directory / "engine.py"),
                 tools=desired["tools"], operator=operator, space=space, entries=entries, pulled=desired["pulled"],
                 release=release, before={"manifest": "manifest" if raw is not None else None, "source": source, "target": target,
-                        "apparmor": apparmor, **reverts},
+                        "apparmor": apparmor, **reverts, **scoped},
                 current=installed, desired=desired["items"], phases=[["planned", self.clock()]])
             self.save(journal)
             return journal
@@ -1083,7 +1122,14 @@ class Engine:
         if self.disk.lstat(units) is not None:
             self.disk.sync_fs(units)
 
-    def _stopped(self) -> bool:
+    def _stopped(self, journal: Journal | None = None) -> bool:
+        units = journal.before.get("stop_units") if journal is not None else None
+        if units is not None:
+            for unit in units:
+                code, state = self.host.capture(("systemctl", "show", "-P", "ActiveState", unit))
+                if code != 0 or state.strip() not in ("inactive", "failed", ""):
+                    return False
+            return True
         target = self.host.capture(("systemctl", "is-active", TARGET))[0] == 0
         code, state = self.host.capture(("systemctl", "show", "-P", "ActiveState", SLICE))
         return not target and code == 0 and state.strip() == "inactive"
@@ -1124,7 +1170,10 @@ class Engine:
                 return journal
             if journal.phase != "guarded":
                 raise EngineError(f"transaction {id} is {journal.phase}, not guarded")
-            if self.host.capture(("systemctl", "is-enabled", TARGET))[0] == 0 or not self._stopped():
+            if self.host.capture(("systemctl", "is-enabled", TARGET))[0] == 0 or not self._stopped(journal):
+                scoped = journal.before.get("stop_units")
+                if scoped is not None:
+                    raise EngineError(f"{TARGET} must be disabled and scoped units ({', '.join(scoped)}) stopped before collecting")
                 raise EngineError(f"{TARGET} must be disabled and {SLICE} stopped before collecting")
             installed = {item["path"]: item for item in (journal.current or {}).get("items", [])}
             for entry in journal.entries:
@@ -1139,13 +1188,34 @@ class Engine:
                     self.disk.write_atomic(directory / "live/thermite_native.nft", table.encode(), 0o600)
                 journal.live = {"nft_checked": True, "nft": "live/thermite_native.nft" if code == 0 else None}
                 self.save(journal)
-            for entry in journal.entries:
-                if entry.action == "copy":
+            copies = [entry for entry in journal.entries if entry.action == "copy"]
+            if copies:
+                for entry in copies:
                     entry.meta, entry.state = self._meta(entry.path, entry.cls), "partial"
-                    self.save(journal)
-                    self._copy(Path(entry.path), directory / entry.aside)
+                self.save(journal)
+                staged: list[tuple[Path, Path]] = []
+                for entry in copies:
+                    destination = directory / entry.aside
+                    building = partial(destination)
+                    self._discard(building)
+                    self.disk.copy(Path(entry.path), building)
+                    staged.append((building, destination))
+                devices: dict[int, Path] = {}
+                for building, _ in staged:
+                    found = self.disk.lstat(building)
+                    if found is not None:
+                        devices.setdefault(found.dev, building)
+                for path in devices.values():
+                    self.disk.sync_fs(path)
+                parents: dict[Path, None] = {}
+                for building, destination in staged:
+                    self.disk.rename(building, destination)
+                    parents.setdefault(destination.parent, None)
+                for parent in parents:
+                    self.disk.fsync_dir(parent)
+                for entry in copies:
                     entry.state = "aside"
-                    self.save(journal)
+                self.save(journal)
             reload = False
             for entry in journal.entries:
                 if entry.action != "move":
@@ -1184,6 +1254,7 @@ class Engine:
             source = self.directory(kept.id)
             mine = {entry.path: entry for entry in journal.entries}
             back = []
+            staged_back: list[tuple[Path, Path]] = []
             for entry in kept.entries:
                 if entry.action not in ("copy", "move") or not entry.existed:
                     continue
@@ -1194,8 +1265,26 @@ class Engine:
                 if self.disk.lstat(source / entry.aside) is None:
                     raise EngineError(f"{source / entry.aside}, the kept {entry.path}, is missing")
                 self._discard(Path(entry.path))
-                self._copy(source / entry.aside, Path(entry.path))
+                destination = Path(entry.path)
+                building = partial(destination)
+                self._discard(building)
+                self.disk.copy(source / entry.aside, building)
+                staged_back.append((building, destination))
                 back.append(entry)
+            if staged_back:
+                devices: dict[int, Path] = {}
+                for building, _ in staged_back:
+                    found = self.disk.lstat(building)
+                    if found is not None:
+                        devices.setdefault(found.dev, building)
+                for path in devices.values():
+                    self.disk.sync_fs(path)
+                parents: dict[Path, None] = {}
+                for building, destination in staged_back:
+                    self.disk.rename(building, destination)
+                    parents.setdefault(destination.parent, None)
+                for parent in parents:
+                    self.disk.fsync_dir(parent)
             self._systemctl("daemon-reload")
             for entry in back:
                 if entry.cls == "nft" and entry.apply_unit:
@@ -1269,16 +1358,23 @@ class Engine:
             release = journal.release
             items, devices = [], {}
             installed = {item["path"]: item for item in current.get("items", [])}
+            untouched_set = set(journal.before.get("untouched", ()))
             for item in journal.desired:
                 path, cls = item["path"], item["class"]
                 if cls in ("shared", "shared-pinned"):
                     items.append({"path": path, "class": cls, **({"pin": item["pin"]} if "pin" in item else {})})
                     continue
                 if cls == "versioned":
+                    old = installed.get(path, {})
+                    if path in untouched_set and old.get("current"):
+                        child = old["current"]
+                        self._meta(f"{path}/{child}", "versioned")
+                        items.append({"path": path, "class": cls, "current": child, "previous": old.get("previous")})
+                        devices.setdefault(self.disk.lstat(path).dev, path)
+                        continue
                     # A revert's current child is the kept version's again.
                     child = reverted[path]["current"] if journal.kind == "revert" else id
                     self._meta(f"{path}/{child}", "versioned")
-                    old = installed.get(path, {})
                     previous = old.get("current") if old.get("current") not in (None, child) else old.get("previous")
                     items.append({"path": path, "class": cls, "current": child, "previous": previous})
                     devices.setdefault(self.disk.lstat(path).dev, path)
@@ -1468,8 +1564,18 @@ class Engine:
                 return journal
             started, error = False, None
             if journal.before["target"]["active"]:
-                started = self.host.run(("systemctl", "start", TARGET)) == 0
-                error = None if started else f"systemctl start {TARGET} failed"
+                scoped = journal.before.get("stop_units")
+                if scoped is not None:
+                    old_units = {item["unit"] for item in (journal.current or {}).get("items", []) if item.get("unit")}
+                    restart = [unit for unit in scoped if unit in old_units]
+                    started_units = True if not restart else self.host.run(("systemctl", "start", *restart)) == 0
+                    started_target = self.host.run(("systemctl", "start", TARGET)) == 0
+                    started = started_units and started_target
+                    error = None if started else (
+                        f"systemctl start {' '.join(restart)} failed" if not started_units else f"systemctl start {TARGET} failed")
+                else:
+                    started = self.host.run(("systemctl", "start", TARGET)) == 0
+                    error = None if started else f"systemctl start {TARGET} failed"
             journal.outcome = {"at": self.clock(), "result": "rolled-back", "started": started, "error": error}
             self._advance(journal, "rolled-back")
             return journal
@@ -1477,9 +1583,16 @@ class Engine:
     def _reinstate(self, journal) -> None:
         source = journal.rollback_from
         if source in ("collecting", "switching"):
-            self.host.run(("systemctl", "stop", TARGET, SLICE))
-            if not self._stopped():
-                raise EngineError(f"{TARGET} or {SLICE} is still active after systemctl stop")
+            scoped = journal.before.get("stop_units")
+            if scoped is not None:
+                if scoped:
+                    self.host.run(("systemctl", "stop", *scoped))
+                if not self._stopped(journal):
+                    raise EngineError(f"scoped units ({', '.join(scoped)}) are still active after systemctl stop")
+            else:
+                self.host.run(("systemctl", "stop", TARGET, SLICE))
+                if not self._stopped():
+                    raise EngineError(f"{TARGET} or {SLICE} is still active after systemctl stop")
             for entry in reversed(journal.entries):
                 self._safe(entry.path)
                 self._entry(journal, entry, source)
@@ -1650,7 +1763,12 @@ class Engine:
         source = journal.rollback_from or journal.phase
         lines = [f"# Roll back transaction {journal.id} ({journal.kind}, {journal.phase}) by hand, as root."]
         if source in ("collecting", "switching"):
-            lines.append(shlex.join(["systemctl", "stop", TARGET, SLICE]))
+            scoped = journal.before.get("stop_units")
+            if scoped is not None:
+                if scoped:
+                    lines.append(shlex.join(["systemctl", "stop", *scoped]))
+            else:
+                lines.append(shlex.join(["systemctl", "stop", TARGET, SLICE]))
             for entry in reversed(journal.entries):
                 lines += self._manual_entry(journal, entry, source)
             lines.append(shlex.join(["systemctl", "daemon-reload"]))
@@ -1669,6 +1787,12 @@ class Engine:
         if journal.before["target"]["enabled"]:
             lines.append(shlex.join(["systemctl", "enable", TARGET]))
         if journal.before["target"]["active"]:
+            scoped = journal.before.get("stop_units")
+            if scoped:
+                old_units = {item["unit"] for item in (journal.current or {}).get("items", []) if item.get("unit")}
+                restart = [unit for unit in scoped if unit in old_units]
+                if restart:
+                    lines.append(shlex.join(["systemctl", "start", *restart]))
             lines.append(shlex.join(["systemctl", "start", TARGET]))
         return lines
 

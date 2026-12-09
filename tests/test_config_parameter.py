@@ -87,6 +87,35 @@ class ConfigParameter(unittest.TestCase):
         self.assertEqual(oh_paths.select_args(args), args)
         self.assertNotIn("THERMITE_SITE", os.environ)
 
+    def test_remembered_default_site_applies_only_to_installed_releases(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            site = root / "my-site"
+            site.mkdir()
+            (site / oh_paths.SITE_FILE).write_text("{}")
+            saved = oh_paths.remember_site(site, home=home)
+            self.assertIsNotNone(saved)
+            self.assertEqual(oh_paths.saved_site(home=home), site)
+            program = root / "installed-program"
+            program.mkdir()
+            (program / oh_paths.RELEASE_FILE).write_text("{}")
+            unrelated = root / "elsewhere"
+            unrelated.mkdir()
+            with patch.object(oh_paths, "PROGRAM", program), \
+                    patch.dict(os.environ, {"XDG_CONFIG_HOME": str(home / ".config")}, clear=True), \
+                    patch.object(Path, "cwd", return_value=unrelated):
+                self.assertEqual(oh_paths.site_root(), site)
+                self.assertFalse(oh_paths.explicit_config())
+            # Source checkouts ignore the remembered default and stay on PROGRAM.
+            checkout = root / "checkout"
+            checkout.mkdir()
+            with patch.object(oh_paths, "PROGRAM", checkout), \
+                    patch.dict(os.environ, {"XDG_CONFIG_HOME": str(home / ".config")}, clear=True), \
+                    patch.object(Path, "cwd", return_value=unrelated):
+                self.assertEqual(oh_paths.site_root(), checkout)
+
     def test_check_runs_every_step_whatever_one_found_and_never_generates(self):
         from oh_cli import check, generate, lint, validate
         house = {"devices": 0, "items": 0, "notes": [], "problems": [], "status": "ok", "things": 0}

@@ -205,7 +205,7 @@ class TekmarCloudConfig(TypedDict, total=False):
     address: str
     scale: Literal["F", "C"]
     step: int | float
-    emitter: Literal["heavy_slab", "light_radiant", "baseboard", "fan_coil"]
+    emitter: Literal["heavy_slab", "light_radiant", "baseboard", "fan_coil", "forced_air"]
     flooring: Literal["hardwood", "tile", "carpet", "none"]
     schedule_owner: Literal["observe_only", "native", "thermite"]
     hard_min: int | float

@@ -106,6 +106,23 @@ class NativeProbe:
 
 
 class System:
+    #: Seconds a verified sudo credential is reused without a redundant
+    #: `sudo -n -v` probe (well below sudo's default 5-minute timestamp).
+    SUDO_FRESH_SECONDS = 45.0
+
+    def __init__(self) -> None:
+        self._sudo_verified_at: float | None = None
+
+    def _sudo_is_fresh(self) -> bool:
+        verified = getattr(self, "_sudo_verified_at", None)
+        return verified is not None and (time.monotonic() - verified) < self.SUDO_FRESH_SECONDS
+
+    def mark_sudo_fresh(self) -> None:
+        self._sudo_verified_at = time.monotonic()
+
+    def invalidate_sudo_fresh(self) -> None:
+        self._sudo_verified_at = None
+
     def hostname(self) -> str:
         return deploy.hostname()
 
@@ -487,30 +504,42 @@ class System:
                 if privileged and tuple(argv[1:2]) != ("-n",):
                     # Authentication owns the terminal only while it may ask
                     # for a password. The actual command cannot prompt or be
-                    # retried after a possibly partial mutation.
-                    deadline = self.clock() + timeout if timeout is not None else None
-                    with progress.command(terminal=True):
-                        code = self.run(("sudo", "-v"), cwd, timeout=timeout)
-                    if code:
-                        self.say("   sudo authentication failed; no command was run")
-                        return code
-                    if deadline is not None:
-                        timeout = deadline - self.clock()
-                        if timeout <= 0:
-                            self.say("   startup allowance expired during sudo authentication; no command was run")
-                            return 124
+                    # retried after a possibly partial mutation. Skip the
+                    # redundant probe when sudo was just verified in this run.
+                    if not self._sudo_is_fresh():
+                        deadline = self.clock() + timeout if timeout is not None else None
+                        with progress.command(terminal=True):
+                            code = self.run(("sudo", "-v"), cwd, timeout=timeout)
+                        if code:
+                            self.say("   sudo authentication failed; no command was run")
+                            return code
+                        if deadline is not None:
+                            timeout = deadline - self.clock()
+                            if timeout <= 0:
+                                self.say("   startup allowance expired during sudo authentication; no command was run")
+                                return 124
                     argv = ("sudo", "-n", *argv[1:])
-                return output.run(argv, cwd, timeout=timeout, keep_terminal=privileged,
+                code = output.run(argv, cwd, timeout=timeout, keep_terminal=privileged,
                                   show_output=False if oh_cli.switches.quiet else progress.show_command_output.get(),
                                   report=lambda text: active.message(text, error=True))
+                if privileged:
+                    if code == 0:
+                        self.mark_sudo_fresh()
+                    else:
+                        self.invalidate_sudo_fresh()
+                return code
             if progress.terminal_command.get() and tuple(argv[:1]) == ("sudo",) and tuple(argv[1:2]) != ("-n",):
+                if tuple(argv) == ("sudo", "-v") and self._sudo_is_fresh():
+                    return 0
                 # sudo asks only for a password it no longer holds; only then
                 # does the scrollback name the stage first.
                 held = not subprocess.run(["sudo", "-n", "-v"], cwd=cwd, check=False, timeout=timeout,
                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL).returncode
-                if held and tuple(argv) == ("sudo", "-v"):
-                    return 0
+                if held:
+                    self.mark_sudo_fresh()
+                    if tuple(argv) == ("sudo", "-v"):
+                        return 0
                 if not held and (active := progress.current.get()) and active.animate:
                     active.announce()
             with contextlib.ExitStack() as stack:
@@ -523,7 +552,13 @@ class System:
                         options["stdout"] = stack.enter_context(open("/dev/tty", "w"))
                     except OSError:
                         options["stdout"] = sys.stderr
-                return subprocess.run(list(argv), cwd=cwd, check=False, timeout=timeout, **options).returncode
+                code = subprocess.run(list(argv), cwd=cwd, check=False, timeout=timeout, **options).returncode
+                if tuple(argv[:1]) == ("sudo",):
+                    if code == 0:
+                        self.mark_sudo_fresh()
+                    else:
+                        self.invalidate_sudo_fresh()
+                return code
         except FileNotFoundError:
             self.say(f"   {argv[0]}: no such program on this host")
             return 127

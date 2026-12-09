@@ -22,10 +22,11 @@ class SnapshotError(ValueError):
     pass
 
 
-def render(inputs: dict[str, bytes], release: Path, work: Path, expected: str) -> dict[str, bytes]:
+def render(inputs: dict[str, bytes], release: Path, work: Path, expected: str, *, _verified: dict | None = None) -> dict[str, bytes]:
     """Return derived trees without leaving a cache or changing the input site."""
     release, work = Path(release).absolute(), Path(work).absolute()
-    oh_release.manifest(release, expected)
+    if _verified is None or _verified.get("digest") != expected:
+        oh_release.manifest(release, expected)
     required = {"thermite-site.json", "versions.json", "instance/devices.yaml", "instance/host.yaml"}
     if not required <= inputs.keys():
         raise SnapshotError("committed site lacks required configuration inputs")

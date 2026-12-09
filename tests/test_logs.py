@@ -558,5 +558,24 @@ class JournalKeys(unittest.TestCase):
                          [f"{KEY_BEGIN}\n{oh_secrets.MASK}", "listening on 198.51.100.20"])
 
 
+class SudoOption(Fixture):
+    def test_sudo_authenticates_once_and_prefixes_journalctl_with_sudo_n(self):
+        with mock.patch("oh_logs.os.geteuid", return_value=1000), \
+                mock.patch("oh_cli.logs.os.geteuid", return_value=1000):
+            argv = oh_logs.journal_argv(["thermite-climate.service"], sudo=True)
+            self.assertEqual(argv[:2], ["sudo", "-n"])
+            self.assertIn("-u", argv)
+        with mock.patch("oh_cli.logs.os.geteuid", return_value=1000), \
+                mock.patch("oh_cli.logs.shutil.which", return_value="/usr/bin/sudo"), \
+                mock.patch("oh_cli.logs.subprocess.run", return_value=mock.Mock(returncode=1)) as sudo_v:
+            status, _, err = self.run_logs("--sudo", "climate")
+        self.assertEqual(status, 2)
+        sudo_v.assert_called_once_with(["sudo", "-v"], check=False)
+        self.assertIn("sudo authentication failed", err)
+        status, _, err = self.run_logs("--sandbox", "--sudo")
+        self.assertEqual(status, 2)
+        self.assertIn("--sudo elevates systemd journal reads", err)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -87,7 +87,8 @@ PROBLEMS = frozenset({
     "music_failed", "music_not_configured", "music_unavailable", "music_unclaimed", "not_found",
     "policy_unavailable", "revision_conflict", "room_locked", "room_state_changed", "room_state_unavailable",
     "runtime_busy", "runtime_not_configured", "runtime_unavailable", "secure_connection_required",
-    "security_unavailable", "session_expired", "session_required", "telemetry_throttled", "tidal_not_started",
+    "security_unavailable", "session_expired", "session_required", "tekmar_auth_failed", "tekmar_auth_required",
+    "tekmar_sync_conflict", "telemetry_throttled", "tidal_not_started",
     "too_many_streams", "unknown_action", "unknown_building", "unknown_event", "unknown_field", "unknown_preset",
     "unknown_room", "unknown_speaker", "unknown_zone", "zone_locked", "other"})
 for _code in PROBLEMS:

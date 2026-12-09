@@ -37,8 +37,8 @@ def system(*, apparmor=True, present=()):
     found = Mock(spec=System)
     found.read_bytes.side_effect = lambda path: (b"Y\n" if apparmor else b"N\n") if path == oh_apparmor.MODULE_ENABLED else None
     found.lexists.side_effect = lambda path: Path(path) in present
-    # Music Assistant's state is found only where present names it.
-    found.stat.side_effect = lambda path: None if Path(path) == ROOT / "runtime/music" and Path(path) not in present else DEFAULT
+    # Optional helper/music state dirs are found only where present names them.
+    found.stat.side_effect = lambda path: None if Path(path) in (ROOT / "runtime/music", ROOT / "runtime/climate/secrets") and Path(path) not in present else DEFAULT
     return found
 
 

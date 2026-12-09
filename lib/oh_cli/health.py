@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import sys
 import time
@@ -212,9 +213,16 @@ def run(args) -> dict:
     elif args.addons or getattr(args, "_addons_text", None) is not None:
         raise unavailable(acode)(f"/rest/addons answered HTTP {acode}; --addons needs an admin API token")
 
-    metrics = metrics_report(args.host) if getattr(args, "host", None) is not None else None
-    music = music_report(args.host) if getattr(args, "host", None) is not None else None
-    gateway = gateway_report() if getattr(args, "host", None) is not None else None
+    if getattr(args, "host", None) is not None:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            metrics_fut = pool.submit(metrics_report, args.host)
+            music_fut = pool.submit(music_report, args.host)
+            gateway_fut = pool.submit(gateway_report)
+            metrics = metrics_fut.result()
+            music = music_fut.result()
+            gateway = gateway_fut.result()
+    else:
+        metrics = music = gateway = None
     failures = []
     if summary["failed"]:
         failures.append(f"{len(summary['failed'])} Thing(s) " +

@@ -305,6 +305,21 @@ class NativeIngress(unittest.TestCase):
                 self.assertIsNotNone(self.step.check(system).problem)
                 self.assertEqual(system.commands, [])
 
+    def test_current_installed_and_live_policy_skips_redundant_writes_and_reloads(self):
+        from oh_install.system import Unit
+        system = System(installed=NEW, live=NEW)
+        system.unit = lambda name: Unit("active", "enabled", None)
+        self.assertEqual(self.perform(system, probe=True), 0)
+        self.assertEqual(system.commands, [("-v",)])
+        system.commands.clear()
+        self.assertEqual(self.perform(system, probe=False), 0)
+        self.assertEqual(system.commands, [("-v",)])
+        # When the unit is not enabled, apply still installs/enables/restarts.
+        system.unit = lambda name: Unit("inactive", "disabled", None)
+        self.assertEqual(self.perform(system, probe=False), 0)
+        self.assertIn(("systemctl", "enable", ingress.UNIT), system.commands)
+        self.assertIn(("systemctl", "restart", ingress.UNIT), system.commands)
+
 
 if __name__ == "__main__":
     unittest.main()

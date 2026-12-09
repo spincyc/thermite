@@ -172,23 +172,47 @@ class NativeIngress(Step):
             system.say(f"Cannot inspect existing firewall tables (exit {code}); no boundary rules were changed.")
             self.kernel_hint(system)
             return 1
+        installed = None
+        live_table = None
         try:
             occupied = ("inet", "thermite_native") in table_names(current)
             if occupied and not (system.lexists(UNIT_FILE) and system.lexists(RULE_FILE)):
                 raise ValueError("an existing thermite_native firewall table has no managed boundary files; preserve it for review")
             if occupied:
-                code, current = system.capture(("sudo", "-n", "nft", "--json", "list", "table", "inet", "thermite_native"), diagnostics=True)
+                code, live_table = system.capture(("sudo", "-n", "nft", "--json", "list", "table", "inet", "thermite_native"), diagnostics=True)
                 installed = system.unit_file(RULE_FILE)
                 if code or installed is None:
                     raise ValueError("cannot inspect the installed native firewall policy")
                 # Inside an install transaction the installed file and the
                 # live table agree: a rollback restores the file and reloads
                 # the table. Any difference is someone else's rule.
-                verify_firewall(current, rule_ports(installed.content))
+                verify_firewall(live_table, rule_ports(installed.content))
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
             system.say(str(exc))
             return 1
-        atomic_private(rules, rule_text(self.context.host).encode())
+        expected_rules = rule_text(self.context.host).encode()
+        expected_unit = unit_text().encode()
+        if occupied and installed is not None and live_table is not None:
+            installed_unit = system.unit_file(UNIT_FILE)
+            files_current = (
+                installed.uid == 0 and (installed.mode & 0o777) == 0o644 and installed.ancestors_trusted
+                and installed.content == expected_rules
+                and installed_unit is not None and installed_unit.uid == 0
+                and (installed_unit.mode & 0o777) == 0o644 and installed_unit.ancestors_trusted
+                and installed_unit.content == expected_unit
+            )
+            if files_current:
+                try:
+                    verify_firewall(live_table, firewall_ports(self.context.host))
+                except ValueError:
+                    files_current = False
+            if files_current:
+                if probe:
+                    return 0
+                unit_state = system.unit(UNIT) if hasattr(system, "unit") else None
+                if unit_state is not None and unit_state.enabled == "enabled" and unit_state.active == "active":
+                    return 0
+        atomic_private(rules, expected_rules)
         code = runner.perform(Command(("nft", "--check", "--file", str(rules)), root=True),
                               system, self.context.area)
         if code is None or code:
@@ -197,7 +221,7 @@ class NativeIngress(Step):
             return code or 1
         if probe:
             return 0
-        atomic_private(unit, unit_text().encode())
+        atomic_private(unit, expected_unit)
         commands = [
             ("install", "-o", "root", "-g", "root", "-m", "0644", str(rules), str(RULE_FILE)),
             ("install", "-o", "root", "-g", "root", "-m", "0644", str(unit), str(UNIT_FILE)),

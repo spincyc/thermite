@@ -860,10 +860,8 @@ def _house_tekmar_buildings(
 ) -> dict[str, dict[str, Any]]:
     """Group tekmar_cloud gateways and thermostats in devices.yaml by building id."""
     import oh_conf
-    import oh_inventory
 
-    data = oh_inventory.load(house_path)
-    house = oh_conf.House(data)
+    house = oh_conf.House.load(house_path)
     by_id = {d["id"]: d for d in house.devices}
     buildings: dict[str, dict[str, Any]] = {}
 

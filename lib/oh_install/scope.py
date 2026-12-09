@@ -243,4 +243,8 @@ class Scope:
                 # Expired, or its terminal is gone: only the owner can
                 # authenticate again, and asking again each minute would
                 # only fill sudo's log.
+                if hasattr(self.system, "invalidate_sudo_fresh"):
+                    self.system.invalidate_sudo_fresh()
                 return
+            if hasattr(self.system, "mark_sudo_fresh"):
+                self.system.mark_sudo_fresh()

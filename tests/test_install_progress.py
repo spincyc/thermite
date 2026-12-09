@@ -589,6 +589,29 @@ class Presentation(unittest.TestCase):
                     self.assertEqual(code, 0)
                     self.assertEqual(command.call_args.kwargs["timeout"], expected)
 
+    def test_sudo_freshness_cache_avoids_redundant_probes_and_clears_on_failure(self):
+        system = System()
+        stage = Stage([Check(False, "work"), Check(True, "done")],
+                      [Command(("systemctl", "status", "a.service"), root=True),
+                       Command(("systemctl", "status", "b.service"), root=True)])
+        with mock.patch.object(System, "interactive", return_value=True), \
+                mock.patch("oh_install.system.subprocess.run", return_value=mock.Mock(returncode=0)) as validation, \
+                mock.patch("oh_install.output.run", return_value=0) as command, \
+                contextlib.redirect_stdout(io.StringIO()):
+            result = runner.run([stage], system, Path.cwd(), root_confirmed=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(validation.call_count, 1, "second root command reuses fresh sudo verification")
+        self.assertEqual(command.call_count, 2)
+        # Failure clears the freshness window so the next root command re-verifies.
+        failing = Stage([Check(False, "fail")], [Command(("systemctl", "restart", "c.service"), root=True)])
+        with mock.patch.object(System, "interactive", return_value=True), \
+                mock.patch("oh_install.system.subprocess.run", return_value=mock.Mock(returncode=0)) as validation, \
+                mock.patch("oh_install.output.run", return_value=1), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(runner.run([failing], system, Path.cwd(), root_confirmed=True), 1)
+        self.assertEqual(validation.call_count, 0)
+        self.assertFalse(system._sudo_is_fresh())
+
 
 class ReadinessCompletion(unittest.TestCase):
     kinds = (steps.Answers, steps.MetricsAnswer, steps.NativeReady)

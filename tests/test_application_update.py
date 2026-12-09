@@ -282,3 +282,35 @@ class ApplicationUpdate(fixtures.ApplicationFixture):
         with self.assertRaisesRegex(ValueError, "non-symlink launcher"):
             self.apply(source=self.source)
         self.assertEqual(self.launcher.read_bytes(), content)
+
+    def test_deps_base_environment_is_reused_for_later_revision_with_same_requirements(self):
+        original = self.simulate
+
+        def simulate_with_python(*args, **kwargs):
+            if args[1:3] == ("-m", "venv"):
+                out = original(*args, **kwargs)
+                py = Path(args[3]) / "bin/python"
+                py.write_text("#!/bin/sh\n")
+                py.chmod(0o755)
+                return out
+            if args[1:5] == ("-I", "-B", "-c", application.DEPS_PROBE):
+                self.calls.append(tuple(map(str, args)))
+                return application.PYTHON + "\n"
+            return original(*args, **kwargs)
+
+        self.simulate = simulate_with_python
+        self.assertEqual(self.apply(source=self.source), 0)
+        deps_dir = self.home / ".local/share/thermite/deps"
+        self.assertTrue(deps_dir.is_dir(), "first candidate build should populate deps base cache")
+        self.assertTrue(any(p.is_dir() for p in deps_dir.iterdir()))
+
+        # Advance application source without changing requirements-app.txt.
+        (self.source / "README").write_text("second revision with same deps\n")
+        transaction.git(self.source, "commit", "-am", "Second revision")
+        self.calls.clear()
+        self.assertEqual(self.apply(source=self.source), 0)
+        # Reused base skips `python -m venv` and dependency pip install; only --no-deps runs.
+        self.assertFalse(any("-m" in args and "venv" in args for args in self.calls), self.calls)
+        pip_calls = [args for args in self.calls if "pip" in args]
+        self.assertEqual(len(pip_calls), 1, pip_calls)
+        self.assertIn("--no-deps", pip_calls[0])

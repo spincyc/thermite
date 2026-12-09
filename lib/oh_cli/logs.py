@@ -11,6 +11,8 @@ import contextlib
 import io
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,7 +38,8 @@ Name components to read only those (default: all but events):
   events            openHAB's events.log: every Item's changes (only when named)
   gateway, worker, callbacks
                     the HTTPS gateway, its room policy worker, its callback relay
-  atv, music        the Apple TV helper, Music Assistant
+  atv, climate, music
+                    the Apple TV helper, climate helper, Music Assistant
   prometheus, grafana, blackbox, node-exporter, metrics-exporter
                     the monitoring services
   boundary, share-gate
@@ -59,7 +62,8 @@ a log is read for: review the output before sharing it.
 
 Reading openhab.log takes membership of the thermite group, and other
 services' journals that of systemd-journal (or wheel or adm, where the
-distribution grants it), or sudo. A source it cannot read is named on
+distribution grants it), or --sudo (which authenticates sudo once up front
+and runs journalctl under sudo -n). A source it cannot read is named on
 stderr, and the rest still print. With --sandbox it reads the sandbox's
 openhab.log alone: the sandbox has no other service. --userdata DIR reads
 that of a sandbox started with thermite sandbox start --userdata DIR.
@@ -146,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     oh_cli.add_json(parser)
     parser.add_argument("--no-redact", dest="redact", action="store_false",
                         help="print secrets as the log has them (default: as ***)")
+    parser.add_argument("--sudo", action="store_true",
+                        help="authenticate sudo once and read systemd journals under sudo -n")
     parser.add_argument("--state-dir", type=Path, metavar="DIR",
                         help="the runtime state, whose logs/ holds openhab.log (default: runtime/ in "
                              "instance/host.yaml's root, /srv/thermite/runtime)")
@@ -157,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
         return oh_cli.refuse_url("logs", arguments.url)
     if arguments.userdata is not None and not arguments.sandbox:
         parser.error("--userdata names a sandbox's userdata: give it with --sandbox")
+    if arguments.sudo and arguments.sandbox:
+        parser.error("--sudo elevates systemd journal reads; --sandbox has no journal")
 
     unknown = [name for name in arguments.components if name not in oh_logs.COMPONENTS]
     if unknown:
@@ -191,7 +199,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         logs, journal = logs_of(arguments.state_dir or state_dir()), True
 
-    query = oh_logs.Query(components, since, until, lines, arguments.level, grep, arguments.redact)
+    if arguments.sudo and os.geteuid() != 0:
+        if shutil.which("sudo") is None:
+            say("sudo is not installed on this host")
+            return 2
+        if subprocess.run(["sudo", "-v"], check=False).returncode != 0:
+            say("sudo authentication failed")
+            return 2
+
+    query = oh_logs.Query(components, since, until, lines, arguments.level, grep, arguments.redact,
+                          sudo=arguments.sudo)
     result = oh_logs.read(query, logs, journal)
     for note in result.notes:
         say(note)

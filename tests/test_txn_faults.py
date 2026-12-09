@@ -39,6 +39,8 @@ class Case:
     mounts: dict = dataclasses.field(default_factory=dict)
     purge: bool = False
     switch: bool = True
+    stop_units: tuple[str, ...] | None = None
+    untouched: tuple[str, ...] = ()
 
     def prepare(self, disk, host):
         if self.old is None:
@@ -46,10 +48,17 @@ class Case:
             self.current = None
             return
         self.current = fakes.install(disk, host, self.old, apparmor=self.apparmor)
+        if self.stop_units:
+            host.active.update(self.stop_units)
 
     def desired(self):
-        return {"kind": self.kind, "tools": fakes.TOOLS, "items": fakes.desired_items(self.new, purge=self.purge),
+        data = {"kind": self.kind, "tools": fakes.TOOLS, "items": fakes.desired_items(self.new, purge=self.purge),
                 "pulled": self.new.images}
+        if self.stop_units is not None:
+            data["stop_units"] = list(self.stop_units)
+        if self.untouched:
+            data["untouched"] = list(self.untouched)
+        return data
 
     def release(self):
         """What the operator passes begin: none for an uninstall or purge."""
@@ -85,6 +94,15 @@ CASES = {
     "uninstall_listing_nothing": Case(fakes.version("old"), nothing(), kind="uninstall", switch=False),
     "purge": Case(fakes.version("old"), gone(), kind="purge", purge=True, switch=False),
     "clean": Case(fakes.version("old"), fakes.version("new", tree_class="tree-move"), kind="clean"),
+    "scoped_upgrade": Case(
+        fakes.version("old"),
+        dataclasses.replace(
+            fakes.version("new"),
+            trees={**fakes.version("new").trees, f"{ROOT}/runtime/userdata": fakes.version("old").trees[f"{ROOT}/runtime/userdata"]},
+        ),
+        stop_units=("thermite-openhab.service",),
+        untouched=(f"{ROOT}/runtime/userdata",),
+    ),
 }
 
 
@@ -111,7 +129,11 @@ def transaction(disk, host, case, *, gate=True):
     run = engine_on(disk, host)
     run.begin(ID, case.desired(), fakes.OPERATOR, release=case.release())
     run.guard(ID)
-    assert host.run(("systemctl", "stop", engine.TARGET, engine.SLICE)) == 0  # Halt
+    if case.stop_units is not None:
+        if case.stop_units:
+            assert host.run(("systemctl", "stop", *case.stop_units)) == 0
+    else:
+        assert host.run(("systemctl", "stop", engine.TARGET, engine.SLICE)) == 0  # Halt
     run.collect(ID)
     if case.switch:
         fakes.switch(disk, host, case.new)
@@ -243,8 +265,11 @@ class CrashAnywhere(Harness):
     def test_clean(self):
         self.run_case("clean")
 
+    def test_scoped_upgrade(self):
+        self.run_case("scoped_upgrade")
+
     def test_a_failed_gate_rolls_back_and_survives_a_crash_anywhere_in_it(self):
-        for name in ("upgrade_same_pins", "fresh_install", "upgrade_across_filesystems"):
+        for name in ("upgrade_same_pins", "fresh_install", "upgrade_across_filesystems", "scoped_upgrade"):
             with self.subTest(name):
                 self.run_case(name, gate=False, nested=name == "upgrade_same_pins")
 
