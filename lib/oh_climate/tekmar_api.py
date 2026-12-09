@@ -34,9 +34,10 @@ B2C_TENANT = "wattsb2cap02.onmicrosoft.com"
 B2C_POLICY = "B2C_1A_UnifiedSignUpOrSignIn"
 B2C_CLIENT_ID = "d465d870-7af9-4bcc-9783-7b6d15fbdc07"
 B2C_SCOPE = "openid offline_access https://wattsb2cap02.onmicrosoft.com/bcve486api/manage"
-B2C_REDIRECT_URI = ORIGIN + "/auth"
+B2C_REDIRECT_URI = ORIGIN + "/auth.html"
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
-MAX_BODY = 512 * 1024
+MAX_BODY = 2 * 1024 * 1024
 DEFAULT_TOKEN_TTL_S = 900
 TOKEN_REFRESH_SKEW_S = 60
 DEFAULT_MAX_AUTH_FAILURES = 2
@@ -302,7 +303,7 @@ def _is_approved_b2c_url(method: str, url: str) -> bool:
     split = urllib.parse.urlsplit(url)
     if split.scheme != "https" or split.netloc != urllib.parse.urlsplit(AUTH_ORIGIN).netloc:
         return False
-    if not split.path.startswith("/" + B2C_TENANT + "/"):
+    if not split.path.lower().startswith("/" + B2C_TENANT.lower() + "/"):
         return False
     return method in ("GET", "POST")
 
@@ -351,7 +352,10 @@ class TekmarHTTPS:
         else:
             raise ValueError("unapproved endpoint")
 
-        request = urllib.request.Request(url, data=body, headers=dict(headers), method=method)
+        req_headers = dict(headers)
+        if not any(k.lower() == "user-agent" for k in req_headers):
+            req_headers["User-Agent"] = USER_AGENT
+        request = urllib.request.Request(url, data=body, headers=req_headers, method=method)
         try:
             answer = self.opener.open(request, timeout=self.timeout)
         except urllib.error.HTTPError as error:
@@ -455,6 +459,7 @@ class TekmarAuthSession:
         now: Callable[[], datetime] = _utc_now,
         max_failures: int = DEFAULT_MAX_AUTH_FAILURES,
         on_refresh: Callable[[str], None] | None = None,
+        on_trace: Callable[[str], None] | None = None,
     ) -> None:
         if max_failures < 1:
             raise ValueError("max_failures must be >= 1")
@@ -463,6 +468,7 @@ class TekmarAuthSession:
         self.now = now
         self.max_failures = max_failures
         self._on_refresh = on_refresh
+        self._on_trace = on_trace
         self._lock = threading.Lock()
         self._stamp: tuple[int, int] | None = None
         self._email: str | None = None
@@ -628,17 +634,55 @@ class TekmarAuthSession:
                 return tok, ttl or DEFAULT_TOKEN_TTL_S
         return None
 
+    def _trace(self, message: str) -> None:
+        if self._on_trace is not None:
+            with contextlib.suppress(Exception):
+                self._on_trace(message)
+
+    def _interactive_authorize_url_locked(self) -> str:
+        """Obtain the portal's live authorize URL via GET /refresh (stripping prompt=none),
+        falling back to the default B2C authorize URL if /refresh does not return one."""
+        headers: dict[str, str] = {"Accept": "text/plain, text/html, application/json"}
+        if self._gateway_cookies:
+            headers["Cookie"] = _cookie_header(self._gateway_cookies)
+        candidate: str | None = None
+        try:
+            resp = self.transport("GET", "/refresh", headers, None)
+            self._gateway_cookies.update(_extract_set_cookies(resp))
+            self._trace(f"tekmar auth /refresh -> HTTP {resp.status}")
+            if resp.status == 200:
+                body_text = resp.body.decode("utf-8", errors="replace").strip()
+                if body_text.startswith(AUTH_ORIGIN + "/"):
+                    candidate = body_text
+            elif resp.status in (301, 302, 303, 307, 308):
+                loc = _header(resp.headers, "Location")
+                if loc and loc.startswith(AUTH_ORIGIN + "/"):
+                    candidate = loc
+        except Exception:
+            candidate = None
+        if candidate and _is_approved_b2c_url("GET", candidate):
+            parsed = urllib.parse.urlsplit(candidate)
+            qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            qs.pop("prompt", None)
+            rebuilt = urllib.parse.urlunsplit(
+                parsed._replace(query=urllib.parse.urlencode(qs, doseq=True))
+            )
+            if _is_approved_b2c_url("GET", rebuilt):
+                return rebuilt
+        return self._b2c_authorize_url(prompt_none=False)
+
     def _try_self_asserted_locked(self) -> tuple[str, int] | None:
         """Full Azure AD B2C SelfAsserted + /api/<api>/confirmed login fallback."""
         if not self._email or not self._secret_val:
             return None
-        auth_url = self._b2c_authorize_url(prompt_none=False)
+        auth_url = self._interactive_authorize_url_locked()
         jar = dict(self._sso_cookies)
         headers: dict[str, str] = {"Accept": "text/html,application/xhtml+xml"}
         if jar:
             headers["Cookie"] = _cookie_header(jar)
         init_resp = self.transport("GET", auth_url, headers, None)
         jar.update(_extract_set_cookies(init_resp))
+        self._trace(f"tekmar auth authorize -> HTTP {init_resp.status}")
 
         # If SSO happened to satisfy authorize immediately, harvest token directly.
         init_loc = _header(init_resp.headers, "Location")
@@ -664,18 +708,38 @@ class TekmarAuthSession:
                 if isinstance(candidate, dict):
                     settings = candidate
         if not settings:
+            self._trace("tekmar auth authorize: SETTINGS JSON not found")
             return None
         csrf = settings.get("csrf")
         tx = settings.get("transId")
         api_name = settings.get("api") or "CombinedSigninAndSignup"
         if not isinstance(csrf, str) or not csrf or not isinstance(tx, str) or not tx or not isinstance(api_name, str):
+            self._trace("tekmar auth authorize: missing csrf/transId/api")
             return None
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", api_name):
             return None
 
+        hosts_raw = settings.get("hosts")
+        hosts = hosts_raw if isinstance(hosts_raw, Mapping) else {}
+        raw_policy = hosts.get("policy")
+        policy = raw_policy if isinstance(raw_policy, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", raw_policy) else B2C_POLICY
+        raw_tenant = hosts.get("tenant")
+        tenant_path = "/" + B2C_TENANT
+        if isinstance(raw_tenant, str) and raw_tenant.strip():
+            cand_path = raw_tenant.strip()
+            if not cand_path.startswith("/"):
+                cand_path = "/" + cand_path
+            if cand_path.lower().startswith("/" + B2C_TENANT.lower()) and re.fullmatch(r"/[A-Za-z0-9._/-]{1,160}", cand_path):
+                tenant_path = cand_path.rstrip("/")
+        base_b2c = (
+            f"{AUTH_ORIGIN}{tenant_path}"
+            if policy.lower() in tenant_path.lower()
+            else f"{AUTH_ORIGIN}{tenant_path}/{policy}"
+        )
+
         self_asserted_url = (
-            f"{AUTH_ORIGIN}/{B2C_TENANT}/{B2C_POLICY}/SelfAsserted"
-            f"?{urllib.parse.urlencode({'tx': tx, 'p': B2C_POLICY})}"
+            f"{base_b2c}/SelfAsserted"
+            f"?{urllib.parse.urlencode({'tx': tx, 'p': policy})}"
         )
         form_fields = {
             "request_type": "RESPONSE",
@@ -688,35 +752,45 @@ class TekmarAuthSession:
             "Accept": "application/json",
             "X-CSRF-TOKEN": csrf,
             "X-Requested-With": "XMLHttpRequest",
+            "Origin": AUTH_ORIGIN,
+            "Referer": auth_url,
             "Cookie": _cookie_header(jar),
         }
         sa_resp = self.transport("POST", self_asserted_url, sa_headers, form_body)
         jar.update(_extract_set_cookies(sa_resp))
+        self._trace(f"tekmar auth SelfAsserted -> HTTP {sa_resp.status}")
         if sa_resp.status != 200:
             return None
         try:
             sa_data = json.loads(sa_resp.body.decode("utf-8"))
         except (UnicodeError, ValueError):
+            self._trace("tekmar auth SelfAsserted: non-JSON response")
             return None
         if not isinstance(sa_data, dict) or str(sa_data.get("status")) != "200":
+            code_val = sa_data.get("status") if isinstance(sa_data, dict) else "?"
+            err_code = sa_data.get("errorCode") if isinstance(sa_data, dict) else None
+            self._trace(f"tekmar auth SelfAsserted rejected: status={code_val} errorCode={err_code}")
             return None
 
         confirmed_url = (
-            f"{AUTH_ORIGIN}/{B2C_TENANT}/{B2C_POLICY}/api/{api_name}/confirmed"
-            f"?{urllib.parse.urlencode({'rememberMe': 'true', 'csrf_token': csrf, 'tx': tx, 'p': B2C_POLICY})}"
+            f"{base_b2c}/api/{api_name}/confirmed"
+            f"?{urllib.parse.urlencode({'rememberMe': 'true', 'csrf_token': csrf, 'tx': tx, 'p': policy})}"
         )
         conf_headers = {
             "Accept": "text/html,application/xhtml+xml",
+            "Referer": auth_url,
             "Cookie": _cookie_header(jar),
         }
         conf_resp = self.transport("GET", confirmed_url, conf_headers, None)
         jar.update(_extract_set_cookies(conf_resp))
+        self._trace(f"tekmar auth confirmed -> HTTP {conf_resp.status}")
         conf_loc = _header(conf_resp.headers, "Location")
         if conf_resp.status in (301, 302, 303, 307, 308) and conf_loc:
             tok, ttl, err = _extract_token_from_url(conf_loc)
             if tok and not err:
                 self._sso_cookies = jar
                 return tok, ttl or DEFAULT_TOKEN_TTL_S
+            self._trace(f"tekmar auth confirmed redirect missing token (error={err})")
         return None
 
     def refresh(self, *, force: bool = False) -> str:

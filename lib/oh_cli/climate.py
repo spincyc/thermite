@@ -448,7 +448,13 @@ def _discover_tekmar(
             f"no Tekmar credentials at {auth_path}; run `thermite climate tekmar-auth --secrets {secrets}` first"
         )
     active_transport = transport or _tekmar_transport()
-    auth = tekmar_api.TekmarAuthSession(auth_path, transport=active_transport)
+    trace_cb = None
+    try:
+        import oh_trace
+        trace_cb = oh_trace.trace
+    except ImportError:
+        pass
+    auth = tekmar_api.TekmarAuthSession(auth_path, transport=active_transport, on_trace=trace_cb)
     client = tekmar_api.TekmarClient(active_transport, auth, writes_enabled=False)
     acct = client.account()
     raw_buildings = client.buildings()
