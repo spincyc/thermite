@@ -35,7 +35,7 @@ B2C_POLICY = "B2C_1A_UnifiedSignUpOrSignIn"
 B2C_CLIENT_ID = "d465d870-7af9-4bcc-9783-7b6d15fbdc07"
 B2C_SCOPE = "openid offline_access https://wattsb2cap02.onmicrosoft.com/bcve486api/manage"
 B2C_REDIRECT_URI = ORIGIN + "/auth.html"
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
 MAX_BODY = 2 * 1024 * 1024
 DEFAULT_TOKEN_TTL_S = 900
