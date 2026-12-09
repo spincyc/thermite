@@ -87,6 +87,11 @@ class ConfigParameter(unittest.TestCase):
         self.assertEqual(oh_paths.select_args(args), args)
         self.assertNotIn("THERMITE_SITE", os.environ)
 
+    def test_relative_parent_config_path_normalizes_dotdot_segments(self):
+        self.assertEqual(oh_paths.select_args(["upgrade", "--config", "a/../house"]), ["upgrade"])
+        self.assertNotIn("..", oh_paths.SITE.parts)
+        self.assertEqual(oh_paths.SITE, Path(os.path.abspath("house")))
+
     def test_remembered_default_site_applies_only_to_installed_releases(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

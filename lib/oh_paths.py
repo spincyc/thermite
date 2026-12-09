@@ -73,7 +73,7 @@ def select_args(argv: list[str]) -> list[str]:
         else:
             out.append(word); index += 1; continue
         if chosen is not None or not value: raise SiteError("pass --config exactly once")
-        chosen = str(Path(value).expanduser().absolute())
+        chosen = os.path.abspath(Path(value).expanduser())
         index += 1
     CONFIG_EXPLICIT = chosen
     if chosen is not None: os.environ["THERMITE_SITE"] = chosen
