@@ -70,6 +70,8 @@ def deploy_commit(commit: str, how: str) -> int:
     print(f"deployed {result.commit[:12]} {result.subject}")
     print_changes("conf", result.conf)
     print_changes("helper", result.atv_app)
+    if result.with_climate:
+        print_changes("climate", result.climate_app)
     if result.metrics_kept:
         print(f"metrics kept as deployed: {result.commit[:12]} predates the installed metrics, so "
               f"{layout.metrics} and {layout.exporter_app} keep what the last deploy installed")

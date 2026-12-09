@@ -43,7 +43,7 @@ EXAMPLES = (
 
 BOOT = {True: "passed", False: "not passed", None: "?"}
 #: How --details names each tree a deploy syncs.
-TREES = {"conf": "conf", "atv_app": "helper", "metrics": "metrics", "exporter_app": "exporter"}
+TREES = {"conf": "conf", "atv_app": "helper", "climate_app": "climate", "metrics": "metrics", "exporter_app": "exporter"}
 #: Paths --details names for each tree; --json has the rest.
 SHOWN = 10
 INDENT = " " * 6

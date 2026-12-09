@@ -495,8 +495,7 @@ class TekmarCloudLiveRuleExecution(unittest.TestCase):
             "posts": [],
             "building_status": 200,
             "building": {
-                "id": "main_house_gw",
-                "building": "main_house",
+                "id": "main_house",
                 "commissioned": True,
                 "ok": True,
                 "error": None,
@@ -601,7 +600,7 @@ class TekmarCloudLiveRuleExecution(unittest.TestCase):
                 self.wfile.write(raw)
 
             def do_GET(self):
-                if self.path == "/tekmar/buildings/main_house_gw":
+                if self.path == "/tekmar/buildings/main_house":
                     state["get_count"] += 1
                     self._send(state["building_status"], state["building"])
                     return
@@ -612,7 +611,7 @@ class TekmarCloudLiveRuleExecution(unittest.TestCase):
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 state["posts"].append((self.path, payload))
                 code = state["next_cmd_status"]
-                if self.path == "/tekmar/buildings/main_house_gw/scene":
+                if self.path == "/tekmar/buildings/main_house/scene":
                     if code == 200:
                         state["building"]["scene"] = payload["scene"]
                         state["building"]["system"]["scene"] = payload["scene"]
@@ -810,7 +809,7 @@ process.stdout.write(JSON.stringify({ ok: true }));
             [
                 ("/tekmar/devices/great_room_stat/command", {"heat_setpoint": 71}),
                 ("/tekmar/devices/great_room_stat/command", {"floor_setpoint": 79}),
-                ("/tekmar/buildings/main_house_gw/scene", {"scene": "Away"}),
+                ("/tekmar/buildings/main_house/scene", {"scene": "Away"}),
             ],
         )
 
@@ -1033,6 +1032,80 @@ class ClimateMetricsModule(unittest.TestCase):
                 for alias in node.names:
                     if alias.name.startswith("oh_integrations."):
                         self.assertNotIn(alias.name.split(".")[1], known_integrations)
+
+
+class ClimateDeploymentAndInstall(unittest.TestCase):
+    def test_deploy_syncs_climate_app_when_climate_directory_exists(self):
+        import tempfile
+        import oh_deploy as deploy
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            layout = deploy.State(root / "runtime")
+            var = root / "var"
+            for d in (layout.conf, layout.atv_app, layout.climate_app, layout.records, var):
+                d.mkdir(parents=True, exist_ok=True)
+            files = {
+                "conf/yaml/climate.yaml": deploy.Blob(b"version: 1\nitems: {}\n"),
+                **{
+                    rel: deploy.Blob((AREA / rel).read_bytes(), rel.startswith("bin/"))
+                    for rel in (*deploy.ATV_APP, *deploy.CLIMATE_APP)
+                },
+            }
+            result = deploy.install(files, "a" * 40, "test climate deploy", layout, var, force=True)
+            self.assertTrue(result.with_climate)
+            self.assertEqual(sorted(deploy.read_tree(layout.climate_app)), sorted(deploy.CLIMATE_APP))
+            self.assertEqual(sorted(result.record["climate_app"]), sorted(deploy.CLIMATE_APP))
+            self.assertIn("climate_app", result.history["changes"])
+
+    def test_switching_includes_climate_directories_and_preserves_secrets(self):
+        from types import SimpleNamespace
+        from oh_install import changeover, steps
+
+        house_with = House.unchecked(_fictional_house_data())
+        house_without = House.unchecked({"version": 2, "rooms": {"den": {"label": "Den", "tag": "Room"}}, "devices": []})
+        host = {"timezone": "UTC", "uid": 9001, "gid": 9001, "root": "/srv/thermite"}
+        import oh_deploy as deploy
+
+        def fake_context(house: House):
+            inst = deploy.installation(host)
+            return SimpleNamespace(
+                area=AREA,
+                program=AREA,
+                var=AREA / "var",
+                host=host,
+                house=house,
+                installation=inst,
+                layout=inst.state,
+                versions={},
+                head="a" * 40,
+                conf_digest="b" * 64,
+                prepared=None,
+                application=None,
+                restart_runtime=False,
+                needs_atv=False,
+                needs_climate=deploy.needs_climate(house),
+                native_timeout=900,
+                token_file="var/api-token",
+                grafana_password_file="var/grafana",
+                runtime_credentials_file="var/runtime",
+                unit=lambda _name: b"",
+            )
+
+        ctx_with = fake_context(house_with)
+        types_with = [type(s) for s in changeover.switching(ctx_with, None, "upgrade")]
+        self.assertIn(steps.ClimateDirectories, types_with)
+        self.assertLess(types_with.index(steps.ClimateDirectories), types_with.index(steps.Units))
+        self.assertEqual(
+            [item.path for item in steps.ClimateDirectories(ctx_with).desired(None)],
+            [ctx_with.layout.climate_secrets],
+        )
+        self.assertIn(ctx_with.layout.climate_app, [item.path for item in steps.Deploy(ctx_with).desired(None)])
+
+        ctx_without = fake_context(house_without)
+        types_without = [type(s) for s in changeover.switching(ctx_without, None, "upgrade")]
+        self.assertNotIn(steps.ClimateDirectories, types_without)
+        self.assertNotIn(ctx_without.layout.climate_app, [item.path for item in steps.Deploy(ctx_without).desired(None)])
 
 
 if __name__ == "__main__":

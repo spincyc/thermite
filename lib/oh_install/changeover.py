@@ -613,6 +613,7 @@ def switching(context: steps.Context, transaction: str | None, how: str = "upgra
     playing = music.enabled(context.host)
     return [steps.StateDirectories(context), steps.MetricsDirectories(context),
             *([steps.MusicDirectories(context)] if playing else []),
+            *([steps.ClimateDirectories(context)] if context.needs_climate else []),
             steps.Units(context), steps.ShareCredentials(context), steps.NodeConfinement(context),
             steps.NativePreparation(context), steps.AddonRepository(context),
             NativeIngress(context), deployment,

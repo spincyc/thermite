@@ -1604,7 +1604,7 @@ ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  sony_rest.obse
 
 774b48fde05b671472b8336afa202d28c62a3b9f2c3bda742240ba3be1074dea  sony_rest.observe/metrics/prometheus/prometheus.yml
 
-212b2d7da6c74e95acd5d8592aeae6c5d286d35be2810bbcd94e4bacc5f5d633  tekmar_cloud.control/conf/automation/js/tekmar_cloud_den_device.js
+ab83df8a7ec2b7f1fa4d94772452f3ab43d70a4747b77c397119cb7b0fb2c021  tekmar_cloud.control/conf/automation/js/tekmar_cloud_den_device.js
 
 38c07bf8fa5d6081df2f824b4cc472699acee5f134b28f4ad19dc14cf449071b  tekmar_cloud.control/conf/html/remote/access.html
 
@@ -1670,7 +1670,7 @@ f341f18cfdc95a1c38febb53cee44230c5050e0c3819833ce2d7030f07e76258  tekmar_cloud.c
 
 2f9add01ad2f1f56fc0ab57eec9f8f87fd5dab963e217e28d2e13424e00ae6a3  tekmar_cloud.control/metrics/prometheus/prometheus.yml
 
-228bee3e615c2019e0c4016d17cc047b0753ebaefe16afac515acc7c51236643  tekmar_cloud.observe/conf/automation/js/tekmar_cloud_den_device.js
+1caa2ee036138198a54e24a33725ee41f99b24268b0b9d78dde225d4789570b1  tekmar_cloud.observe/conf/automation/js/tekmar_cloud_den_device.js
 
 38c07bf8fa5d6081df2f824b4cc472699acee5f134b28f4ad19dc14cf449071b  tekmar_cloud.observe/conf/html/remote/access.html
 

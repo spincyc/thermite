@@ -775,6 +775,21 @@ def music_state(context: Context, system: System) -> bool:
     return installed is not None and any(item["path"] == str(path) for item in installed["items"])
 
 
+def climate_state(context: Context, system: System) -> bool:
+    """Whether the host has climate helper secrets: the house uses climate, or
+    an earlier version left runtime/climate/secrets, as found or recorded."""
+    if context.needs_climate:
+        return True
+    path = context.layout.climate_secrets
+    if system.stat(path) is not None:
+        return True
+    try:
+        installed = manifest.installed(system, context.installation.root)
+    except manifest.ManifestError:
+        return False
+    return installed is not None and any(item["path"] == str(path) for item in installed["items"])
+
+
 class StateDirectories(Step):
     title = "Service state directories"
     #: What the details call the directories once made.
@@ -839,8 +854,13 @@ class StateDirectories(Step):
         # the desired set drops would be deleted.
         layout = self.context.layout
         left = not music.enabled(self.context.host) and music_state(self.context, system)
+        left_climate = not self.context.needs_climate and climate_state(self.context, system)
         return [*(manifest.Item(path, "tree") for path in (layout.atv_venv, layout.atv_secrets, layout.secrets)),
-                *(manifest.Item(path, "shared") for path in (layout.logs, layout.backups, *([layout.music] if left else [])))]
+                *(manifest.Item(path, "shared") for path in (
+                    layout.logs, layout.backups,
+                    *([layout.music] if left else []),
+                    *([layout.climate_secrets] if left_climate else []),
+                ))]
 
 
 class MetricsDirectories(StateDirectories):
@@ -910,6 +930,26 @@ class MusicDirectories(StateDirectories):
         # version migrates its library and settings, and has no way back.
         return [manifest.Item(self.context.layout.music, "shared-pinned", image="music_assistant",
                               value=self.context.versions["music_assistant"]["image"]["digest"])]
+
+
+class ClimateDirectories(StateDirectories):
+    """Localhost climate helper directories, when the house uses a climate
+    helper integration (StateDirectories preserves secrets if removed)."""
+    title = "Climate helper directories"
+    made = "climate helper directories"
+
+    def directories(self) -> list[tuple[int, list[Path]]]:
+        return self.context.layout.climate_directories()
+
+    @property
+    def top(self) -> Path:
+        return self.context.layout.root
+
+    def found(self) -> str:
+        return f"{', '.join(str(p.relative_to(self.top)) for _, paths in self.directories() for p in paths)}, owned by {NAME}"
+
+    def desired(self, system: System) -> list[manifest.Item]:
+        return [manifest.Item(self.context.layout.climate_secrets, "tree")]
 
 
 class BootTest(Step):
@@ -1078,7 +1118,9 @@ class Deploy(Step):
         # The deploy's records are files, so that its history (shared, as
         # all logs are) can stay beside them.
         layout = self.context.layout
-        return [*(manifest.Item(path, "tree") for path in (layout.conf, layout.metrics, layout.exporter_app, layout.atv_app)),
+        trees = (layout.conf, layout.metrics, layout.exporter_app, layout.atv_app,
+                 *((layout.climate_app,) if self.context.needs_climate else ()))
+        return [*(manifest.Item(path, "tree") for path in trees),
                 *(manifest.Item(path, "file") for path in (layout.record, layout.pending)),
                 manifest.Item(layout.history, "shared")]
 
@@ -1325,6 +1367,7 @@ class NativePreparation(Step):
         return bool(not service_receipt(self.context, system)
                     or StateDirectories(self.context).wrong(system) or MetricsDirectories(self.context).wrong(system)
                     or music.enabled(self.context.host) and MusicDirectories(self.context).wrong(system)
+                    or self.context.needs_climate and ClimateDirectories(self.context).wrong(system)
                     or Account(self.context).missing(system))
 
     def check(self, system: System) -> Check:

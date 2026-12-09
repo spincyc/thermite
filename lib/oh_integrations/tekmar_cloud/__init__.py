@@ -4,7 +4,7 @@ localhost climate helper (bin/thermite climate, lib/oh_climate/).
 Cloud credentials, session tokens, and private commissioning contracts stay
 strictly inside private 0600 helper state, never in devices.yaml or conf/.
 One generated rule per gateway (conf/automation/js/tekmar_cloud_<gw>.js)
-polls GET http://127.0.0.1:13629/tekmar/buildings/<gw> once every 60 s and
+polls GET http://127.0.0.1:13629/tekmar/buildings/<building> once every 60 s and
 updates both gateway plant Items and all child thermostat Items atomically.
 """
 

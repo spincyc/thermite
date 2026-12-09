@@ -24,6 +24,7 @@ import oh_host
 import oh_music
 import oh_ports
 import oh_sandbox as lib
+import oh_units
 from oh_access import AccessError, guest
 from oh_cli import AREA, health
 from oh_cli.history import lines as history_lines
@@ -362,9 +363,11 @@ def show(args, host: dict) -> int:
                     "the deployed one")
             except deploy.DeployError:
                 say(f"{label:<9}{head[:12]}; the deployed commit is not in this clone")
-        for label, target, key in (("conf", layout.conf, "conf"), ("helper", layout.atv_app, "atv_app"),
-                                   ("metrics", layout.metrics, "metrics"),
-                                   ("exporter", layout.exporter_app, "exporter_app")):
+        trees = [("conf", layout.conf, "conf"), ("helper", layout.atv_app, "atv_app"),
+                 ("metrics", layout.metrics, "metrics"), ("exporter", layout.exporter_app, "exporter_app")]
+        if "climate_app" in record or layout.climate_app.is_dir():
+            trees.insert(2, ("climate", layout.climate_app, "climate_app"))
+        for label, target, key in trees:
             if key not in record and not target.is_dir():
                 report["trees"][label] = None
                 say(f"{label:<9}not deployed: {target} does not exist yet (thermite upgrade makes it)")
@@ -392,7 +395,10 @@ def show(args, host: dict) -> int:
                                            if how in ("differs", "missing") else
                                            " (instance/host.yaml no longer needs it; thermite upgrade removes it)"
                                            if how == "unwanted" else ""))
-    for service, active in deploy.service_states(deploy.services(host)).items():
+    services = deploy.services(host)
+    if any(name == deploy.CLIMATE_QUADLET and how != "unwanted" for name, _, how in units) and oh_units.CLIMATE not in services:
+        services = (*services, oh_units.CLIMATE)
+    for service, active in deploy.service_states(services).items():
         report["services"][service] = active
         if active != "active":
             problems.append(f"service {service}: {active}")

@@ -387,6 +387,11 @@ class State:
         deploy installs metrics/ and the exporter into."""
         return self.metrics.is_dir() and self.exporter_app.is_dir()
 
+    def with_climate(self) -> bool:
+        """Whether thermite install or upgrade has made the directory a
+        deploy installs the climate helper into."""
+        return self.climate_app.is_dir()
+
 
 @dataclasses.dataclass(frozen=True)
 class Installation:
@@ -1633,7 +1638,7 @@ def _now() -> str:
 
 
 #: The record's per-tree file maps ({path: sha256}), in deployment order.
-RECORDED_TREES = ("conf", "atv_app", "metrics", "exporter_app")
+RECORDED_TREES = ("conf", "atv_app", "climate_app", "metrics", "exporter_app")
 
 
 def _damaged(path: Path, problem: str) -> DeployError:
@@ -1693,7 +1698,10 @@ def _settle_pending(layout: State, commit: str, remaining: dict[str, list[str]])
 
 def preflight(layout: State) -> None:
     user = getpass.getuser()
-    extra = (layout.metrics, layout.exporter_app) if layout.with_metrics() else ()
+    extra = (
+        *((layout.metrics, layout.exporter_app) if layout.with_metrics() else ()),
+        *((layout.climate_app,) if layout.with_climate() else ()),
+    )
     for directory in (layout.conf, layout.atv_app, layout.records, *extra):
         if not directory.is_dir():
             raise DeployError(f"{directory} does not exist; bin/thermite install creates it")
@@ -1721,6 +1729,9 @@ class Deployed:
     metrics_kept: bool = False
     #: The history entry this deploy appended (or, dry run, would append): history_entry.
     history: dict = dataclasses.field(default_factory=dict)
+    #: Whether the state has the climate helper directory (thermite install/upgrade makes it).
+    with_climate: bool = False
+    climate_app: Changes = dataclasses.field(default_factory=Changes)
 
 
 def deploy(area: Path, layout: State, var: Path, rev: str = "HEAD", *, force: bool = False,
@@ -1934,12 +1945,20 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
         # blackbox_exporter's gateway probe checks the gateway's certificate against it.
         tree[metrics.GATEWAY_TRUST] = trust
     exporter = {path: files[path] for path in metrics.EXPORTER_APP if path in files}
+    climate_app = {path: files[path] for path in CLIMATE_APP if path in files}
     with_metrics = layout.with_metrics()
+    with_climate = layout.with_climate()
     # A commit from before the metrics (rolling back past them) has neither: syncing its nothing would delete
     # what the running services read, so they keep what the last deploy installed.
     kept = with_metrics and not (tree and metrics.EXPORTER_APP[0] in exporter)
     synced = with_metrics and not kept
-    wanted = {"conf": conf, "atv_app": app, **({"metrics": tree, "exporter_app": exporter} if synced else {})}
+    climate_synced = with_climate and bool(climate_app)
+    wanted = {
+        "conf": conf,
+        "atv_app": app,
+        **({"climate_app": climate_app} if climate_synced else {}),
+        **({"metrics": tree, "exporter_app": exporter} if synced else {}),
+    }
     # What an earlier deploy recorded, or an interrupted one may have
     # written, is this deploy's to remove if the commit no longer has it.
     installed = {key: {*previous.get(key, {}), *pending.get(key, ())} for key in RECORDED_TREES}
@@ -1949,6 +1968,8 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
         _write_pending(layout, commit, {**pending, **{key: installed[key] | set(wanted[key]) for key in wanted}})
     conf_changes = sync(conf, layout.conf, installed["conf"], dry_run)
     app_changes = sync(app, layout.atv_app, installed["atv_app"], dry_run)
+    climate_changes = (sync(climate_app, layout.climate_app, installed["climate_app"], dry_run)
+                       if climate_synced else Changes())
     metrics_changes = sync(tree, layout.metrics, installed["metrics"], dry_run) if synced else Changes()
     exporter_changes = (sync(exporter, layout.exporter_app, installed["exporter_app"], dry_run)
                         if synced else Changes())
@@ -1964,6 +1985,10 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
     }
     if application is not None:
         record["application"] = application
+    if climate_synced:
+        record["climate_app"] = {path: sha256(blob.data) for path, blob in climate_app.items()}
+    elif with_climate and "climate_app" in previous:
+        record["climate_app"] = previous["climate_app"]
     if synced:
         record["metrics"] = {path: sha256(blob.data) for path, blob in tree.items()}
         record["exporter_app"] = {path: sha256(blob.data) for path, blob in exporter.items()}
@@ -1972,6 +1997,7 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
     reloads: list[str] = []
     outcomes: list[dict] = []
     changes = {"conf": conf_changes, "atv_app": app_changes,
+               **({"climate_app": climate_changes} if climate_synced else {}),
                **({"metrics": metrics_changes, "exporter_app": exporter_changes} if synced else {})}
     entry = history_entry(record, how, changes, outcomes, metrics_kept=kept)
     if not dry_run:
@@ -1990,7 +2016,7 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
             _shared_write(layout.history, json.dumps(entry, sort_keys=True) + "\n", append=True)
             deploy_metrics(layout, how)
     return Deployed(commit, record["subject"], conf_changes, app_changes, record, dry_run, with_metrics,
-                    metrics_changes, exporter_changes, reloads, kept, entry)
+                    metrics_changes, exporter_changes, reloads, kept, entry, with_climate, climate_changes)
 
 
 def _touched(changes: Changes) -> list[str]:

@@ -205,6 +205,7 @@ def _contract_meta(adapter: Any) -> tuple[dict[str, dict[str, Any]], dict[str, d
     buildings: dict[str, dict[str, Any]] = {}
     zones: dict[str, dict[str, Any]] = {}
     units = "F"
+    by_id = {d["id"]: d for d in devices if isinstance(d, dict) and isinstance(d.get("id"), str)}
     for dev in devices:
         if not isinstance(dev, dict):
             continue
@@ -220,8 +221,17 @@ def _contract_meta(adapter: Any) -> tuple[dict[str, dict[str, Any]], dict[str, d
         dev_id = dev["id"]
         room_id = dev.get("room") or "house"
         room_label = str((rooms.get(room_id) or {}).get("label") or room_id)
-        b_id, b_label = building_of(room_id)
         cfg = (dev.get("config") or {}).get(provider) or {}
+        via_dev = by_id.get(dev.get("via")) if isinstance(dev.get("via"), str) else None
+        explicit_bldg = (
+            cfg.get("building")
+            or (((via_dev.get("config") or {}).get("tekmar_cloud") or {}).get("building") if via_dev else None)
+        )
+        if isinstance(explicit_bldg, str) and explicit_bldg:
+            b_id = explicit_bldg
+            b_label = str((rooms.get(b_id) or {}).get("label") or b_id.replace("_", " ").title())
+        else:
+            b_id, b_label = building_of(room_id)
         if dev.get("kind") in ("climate_gateway", "boiler", "climate_plant"):
             buildings.setdefault(b_id, {"id": b_id, "label": b_label, "provider": provider})
             continue
@@ -350,20 +360,20 @@ def _live_zone_from_items(adapter: Any, meta: dict[str, Any]) -> dict[str, Any]:
             "native_event": None,
         }
 
-    air = _safe_float(_read_item(adapter, items.get("air_temp")))
-    floor = _safe_float(_read_item(adapter, items.get("floor_temp")))
+    air = _safe_float(_read_item(adapter, items.get("air_temp") or items.get("temperature")))
+    floor = _safe_float(_read_item(adapter, items.get("floor_temp") or items.get("floor_temperature")))
     hum = _safe_float(_read_item(adapter, items.get("humidity")))
-    heat_sp = _safe_float(_read_item(adapter, items.get("heat_setpoint")))
+    heat_sp = _safe_float(_read_item(adapter, items.get("heat_setpoint") or items.get("setpoint")))
     cool_sp = _safe_float(_read_item(adapter, items.get("cool_setpoint")))
     floor_sp = _safe_float(_read_item(adapter, items.get("floor_setpoint")))
     mode = _read_item(adapter, items.get("mode"))
-    heating = _safe_bool(_read_item(adapter, items.get("heating_call"))) or False
-    cooling = _safe_bool(_read_item(adapter, items.get("cooling_call"))) or False
+    heating = _safe_bool(_read_item(adapter, items.get("heating_call") or items.get("heating"))) or False
+    cooling = _safe_bool(_read_item(adapter, items.get("cooling_call") or items.get("cooling"))) or False
     online = _safe_bool(_read_item(adapter, items.get("online")))
     stale = _safe_bool(_read_item(adapter, items.get("stale"))) or False
-    has_error = _safe_bool(_read_item(adapter, items.get("has_error"))) or False
+    has_error = _safe_bool(_read_item(adapter, items.get("has_error") or items.get("error"))) or False
     write_state = _read_item(adapter, items.get("write_state")) or "idle"
-    status = _read_item(adapter, items.get("climate_status")) or ("ok" if online is not False else "offline")
+    status = _read_item(adapter, items.get("climate_status") or items.get("status")) or ("ok" if online is not False else "offline")
     demand = "heat" if heating else "cool" if cooling else "idle"
     return {
         **{k: v for k, v in meta.items() if k != "items"},
