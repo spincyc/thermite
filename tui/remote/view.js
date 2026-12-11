@@ -23,6 +23,7 @@ const Landing = require("./landing");
 const Listen = require("./listen");
 const ClimateScreen = require("./climate-screen");
 const AppliancesScreen = require("./appliances-screen");
+const PowerScreen = require("./power-screen");
 const Navigation = require("../../web/remote/navigation");
 
 // One column each: a key shows its icon as one of these, or its caption.
@@ -64,6 +65,7 @@ const TUI_SHORTCUTS = [
   [["F10"], "System"],
   [["F11"], "Climate"],
   [["F12"], "Appliances"],
+  [["W"], "Power"],
   [["?"], "Help"],
   [["q"], "Quit"]
 ];
@@ -111,6 +113,7 @@ function render(ctx, width, height) {
   else if (ctx.ui.screen === "remote") remoteScreen(frame, ctx, main);
   else if (ctx.ui.screen === "climate") climateScreen(frame, ctx, main);
   else if (ctx.ui.screen === "appliances") appliancesScreen(frame, ctx, main);
+  else if (ctx.ui.screen === "power") powerScreen(frame, ctx, main);
   else pageScreen(frame, ctx, main);
   header(frame, ctx, width);
   if (ctx.ui.overlay) sheet(frame, ctx, width, height);
@@ -239,13 +242,13 @@ function header(frame, ctx, width) {
   let at = width >= 100 ? g.put(0, 0, " thermite ", "header.title") : 0;
   const allTabs = Navigation.pages.filter(page => page.top && Navigation.allowed(page, ctx.access)
     && !(page.system && remotes && width < 100)
-    && !((page.screen === "climate" || page.screen === "appliances") && remotes && width < 136)).map(page => [page.screen, page.key, page.label, Boolean(page.system)]);
+    && !((page.screen === "climate" || page.screen === "appliances" || page.screen === "power") && remotes && width < 136)).map(page => [page.screen, page.key, page.label, Boolean(page.system)]);
   const tabs = allTabs.filter(tab => !tab[3]);
   const systemTabs = allTabs.filter(tab => tab[3]);
-  const shortLabels = { home: "Home", remote: "AV", security: "Sec", cameras: "Cam", topology: "Site", climate: ClimateScreen.shortLabel, appliances: AppliancesScreen.shortLabel || "Appl", system: "Sys", settings: "Set", users: "Users", account: "Me" };
+  const shortLabels = { home: "Home", remote: "AV", security: "Sec", cameras: "Cam", topology: "Site", climate: ClimateScreen.shortLabel, appliances: AppliancesScreen.shortLabel || "Appl", power: PowerScreen.shortLabel || "Pwr", system: "Sys", settings: "Set", users: "Users", account: "Me" };
   const fullTabsWidth = at + allTabs.reduce((sum, tab) => sum + length(" " + tab[1] + " " + tab[2] + " ") + 1, 0);
   const compactExtras = width >= 76 && fullTabsWidth > width - 2;
-  const tabLabel = (tab) => width < 76 ? shortLabels[tab[0]] : (compactExtras && (tab[0] === "climate" || tab[0] === "appliances")) ? shortLabels[tab[0]] : tab[2];
+  const tabLabel = (tab) => width < 76 ? shortLabels[tab[0]] : (compactExtras && (tab[0] === "climate" || tab[0] === "appliances" || tab[0] === "power")) ? shortLabels[tab[0]] : tab[2];
   const drawTab = (tab) => {
     const current = ctx.ui.screen === tab[0] || tab[0] === "remote" && remotes;
     const key = "tab:" + tab[0];
@@ -356,6 +359,7 @@ function paneHelp(ctx, frame) {
     case "appliances": return ["Appliances", [["\u2191\u2193"], "zone"], [["+\u2212"], "target"], [["1-9"], "device"], [["s"], "super"], [["i"], "ice"], [["m"], "modes"], [["c"], "cloud"], [["r"], "refresh"]];
     case "sheet:appliances-modes": return ["Modes", [["\u2191\u2193"], "choose"], [["Enter"], "toggle"], [["Esc"], "close"]];
     case "sheet:appliances-auth": return ["Liebherr Cloud", [["\u2191\u2193"], "field"], [["Enter"], "action"], [["Esc"], "close"]];
+    case "power": return ["Power", [["\u2191\u2193"], "plug"], [["Enter"], "toggle"], [["1-9"], "select"], [["r"], "refresh"]];
     case "settings": case "users": case "account": return ["Account & settings", [["↑↓"], "choose"], [["Enter"], "open"], [["PgUp/PgDn"], "scroll"]];
     case "rooms": return ["Rooms", [["\u2191\u2193"], "room"], [["\u2190\u2192"], "source"], [["Enter"], "apply source"]];
     case "sheet:rooms": return ["Rooms", [["\u2191\u2193"], "select room"], [["Enter"], "remote"]];
@@ -434,6 +438,7 @@ function shortcutBar(frame, ctx, width, y) {
       : ctx.ui.screen === "remote" ? other.concat([[["r"], "Rooms"], [["d"], "Signal"], [["h"], "Day"], log, [["v"], "Volume"], [["t"], "Theme"]])
       : ctx.ui.screen === "climate" ? [[["p"], "Presets"], [["s"], "Schedule"], [["h"], "Hold"], [["m"], "Plant"], [["F1"], "Home"], [["t"], "Theme"]]
       : ctx.ui.screen === "appliances" ? [[["s"], "Super"], [["i"], "Ice"], [["m"], "Modes"], [["c"], "Cloud"], [["F1"], "Home"], [["t"], "Theme"]]
+      : ctx.ui.screen === "power" ? [[["Enter"], "Toggle"], [["r"], "Refresh"], [["F1"], "Home"], [["t"], "Theme"]]
       : ctx.ui.screen === "pairing" ? [[["Esc"], "Remotes"], log]
         : (ctx.ui.screen === "home" ? other.concat([[["h"], "Day"]]) : [[["F1"], "Home"]]).concat([[["t"], "Theme"]]));
   g.fill(0, y, width, 1, "footer");
@@ -473,6 +478,15 @@ function appliancesScreen(frame, ctx, rect) {
   frame.grid.blit(inner, 0, rect.x, rect.y, rect.w, rect.h);
   inner.order.forEach((hit) => frame.order.push(Object.assign({}, hit, { pane: "appliances" })));
   frame.regions.push({ key: "appliances", x: rect.x, y: rect.y, w: rect.w, h: rect.h, overflow: 0, fromEnd: false });
+}
+
+function powerScreen(frame, ctx, rect) {
+  const inner = new Grid(rect.w, rect.h, "base");
+  const layout = PowerScreen.render(inner, rect.w, rect.h, Object.assign({}, ctx, { kit: KIT }));
+  frame.layout = Object.assign({ screen: "power" }, layout);
+  frame.grid.blit(inner, 0, rect.x, rect.y, rect.w, rect.h);
+  inner.order.forEach((hit) => frame.order.push(Object.assign({}, hit, { pane: "power" })));
+  frame.regions.push({ key: "power", x: rect.x, y: rect.y, w: rect.w, h: rect.h, overflow: 0, fromEnd: false });
 }
 
 function pageScreen(frame, ctx, rect) {
@@ -1381,13 +1395,14 @@ function helpContent(g, w, ctx) {
   else if (ctx.ui.screen === "pairing") rows("Pair devices", PAIR_SHORTCUTS.filter(entry => !["Tab", "L", "F1", "?", "q"].includes(entry[0][0])).concat([[["s/S"], "Sort/reverse"]]));
   else if (ctx.ui.screen === "climate") rows("Climate", ClimateScreen.SHORTCUTS);
   else if (ctx.ui.screen === "appliances") rows("Appliances", AppliancesScreen.SHORTCUTS);
+  else if (ctx.ui.screen === "power") rows("Power", PowerScreen.SHORTCUTS);
   else {
     const help = paneHelp({ ...ctx, ui: { ...ctx.ui, overlay: null, pane: ctx.ui.screen } });
     if (help) rows(help[0], help.slice(1));
   }
-  rows("Navigation", TUI_SHORTCUTS.filter(entry => /^F\d+$/.test(entry[0][0]) && entry[0][0] !== "F6"));
+  rows("Navigation", TUI_SHORTCUTS.filter(entry => (/^F\d+$/.test(entry[0][0]) && entry[0][0] !== "F6") || entry[0][0] === "W"));
   rows("Terminal", TUI_SHORTCUTS.filter(entry => ["Tab", "PgUp", "t", "a", "L", "?", "q"].includes(entry[0][0])));
-  y = heading(g, y + 1, "Mouse");
+  y = heading(g, y, "Mouse");
   return paragraph(g, 2, y, w - 4, MOUSE_HELP + (manage ? " Right-click a source or Off for its lock menu." : ""), "base");
 }
 

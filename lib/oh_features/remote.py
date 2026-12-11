@@ -47,10 +47,11 @@ FILES = ("index.html", "theme.css", "remote.css", "house.js", "dom.js", "sse.js"
          "audio-session.js", "music-backend.js", "music-session.js", "listen-session.js", "listen.js", "listen.css",
          "climate.js", "climate.css", "climate.html", "climate-page.css", "climate-page.js", "climate-backend.js", "climate-session.js",
          "appliances.html", "appliances-page.css", "appliances-page.js", "appliances-backend.js", "appliances-session.js",
+         "power.html", "power-page.css", "power-page.js", "power-backend.js", "power-session.js",
          "cameras.html", "cameras.js", "cameras.css", "cameras.json", "topology.html", "topology.js", "topology.css", "topology.json",
          # The sample house and its demo account: a page names them (<link rel="thermite-mock">)
          # and loads them only for ?backend=mock (navigation.js), so no phone downloads them.
-         "access-mock.js", "alerts-mock.js", "backend-mock.js", "climate-backend-mock.js", "appliances-backend-mock.js", "music-backend-mock.js", "pair-mock.js")
+         "access-mock.js", "alerts-mock.js", "backend-mock.js", "climate-backend-mock.js", "appliances-backend-mock.js", "power-backend-mock.js", "music-backend-mock.js", "pair-mock.js")
 #: The files of FILES drawn from the theme, and the `thermite theme export`
 #: format that writes each.
 THEMED = {"theme.css": "css", "icon.svg": "icon", "mark.svg": "mark", "mark-light.svg": "mark --light", "apple-touch-icon.png": "png"}

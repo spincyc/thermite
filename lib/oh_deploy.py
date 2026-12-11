@@ -58,6 +58,7 @@ QUADLET = f"deploy/{oh_units.CONTAINERS[oh_units.RUNTIME]}.container"
 ATV_QUADLET = f"deploy/{oh_units.CONTAINERS[oh_units.ATV]}.container"
 CLIMATE_QUADLET = f"deploy/{oh_units.CONTAINERS[oh_units.CLIMATE]}.container"
 APPLIANCES_QUADLET = f"deploy/{oh_units.CONTAINERS[oh_units.APPLIANCES]}.container"
+POWER_QUADLET = f"deploy/{oh_units.CONTAINERS[oh_units.POWER]}.container"
 #: The metrics services' quadlets (oh_metrics.services()), by unit.
 METRICS_QUADLETS = {unit: f"deploy/{unit.removesuffix('.service')}.container" for unit in metrics.SERVICE_UNITS}
 MUSIC_QUADLET = f"deploy/{oh_units.CONTAINERS[oh_units.MUSIC]}.container"
@@ -73,6 +74,9 @@ CLIMATE_UNITS = (CLIMATE_QUADLET, CONTAINER_DROPINS[oh_units.CLIMATE])
 #: Localhost appliances helper's unit and drop-in: generated and installed only
 #: when `house` uses an appliance helper integration (omitted when house is None).
 APPLIANCES_UNITS = (APPLIANCES_QUADLET, CONTAINER_DROPINS[oh_units.APPLIANCES])
+#: Localhost power helper's unit and drop-in: generated and installed only
+#: when `house` uses a power/smart-plug helper integration (omitted when house is None).
+POWER_UNITS = (POWER_QUADLET, CONTAINER_DROPINS[oh_units.POWER])
 #: Music Assistant's unit and drop-in: generated and installed only for a
 #: host with music: (host_units).
 MUSIC_UNITS = (MUSIC_QUADLET, CONTAINER_DROPINS[oh_units.MUSIC])
@@ -80,13 +84,14 @@ MUSIC_UNITS = (MUSIC_QUADLET, CONTAINER_DROPINS[oh_units.MUSIC])
 #: host with a share on a named server (host_units).
 SHARE_GATE = f"deploy/{oh_units.SHARE_GATE}"
 #: The units only some hosts have.
-OPTIONAL_UNITS = (*MUSIC_UNITS, SHARE_GATE, *CLIMATE_UNITS, *APPLIANCES_UNITS)
+OPTIONAL_UNITS = (*MUSIC_UNITS, SHARE_GATE, *CLIMATE_UNITS, *APPLIANCES_UNITS, *POWER_UNITS)
 #: Where the owner installs each generated unit on the host.
 INSTALLED = {
     QUADLET: Path("/etc/containers/systemd") / Path(QUADLET).name,
     ATV_QUADLET: Path("/etc/containers/systemd") / Path(ATV_QUADLET).name,
     CLIMATE_QUADLET: Path("/etc/containers/systemd") / Path(CLIMATE_QUADLET).name,
     APPLIANCES_QUADLET: Path("/etc/containers/systemd") / Path(APPLIANCES_QUADLET).name,
+    POWER_QUADLET: Path("/etc/containers/systemd") / Path(POWER_QUADLET).name,
     **{name: Path("/etc/containers/systemd") / Path(name).name for name in METRICS_QUADLETS.values()},
     MUSIC_QUADLET: Path("/etc/containers/systemd") / Path(MUSIC_QUADLET).name,
     SHARE_GATE: Path("/etc/systemd/system") / oh_units.SHARE_GATE,
@@ -127,16 +132,22 @@ def needs_appliances(house: House | None = None) -> bool:
     return False if house is None else oh_units.APPLIANCES in helper_services(house)
 
 
+def needs_power(house: House | None = None) -> bool:
+    """Whether `house` requires the power helper unit (False when house is None)."""
+    return False if house is None else oh_units.POWER in helper_services(house)
+
+
 def host_units(host: dict, house: House | None = None) -> dict[str, Path]:
     """INSTALLED as this host has it: without MUSIC_UNITS unless it has
     music:, without SHARE_GATE unless a share needs it, without ATV_UNITS
-    when `house` is given and uses no Apple TV helper, without CLIMATE_UNITS
-    or APPLIANCES_UNITS unless `house` uses them, and with its shares' mount units."""
+    when `house` is given and uses no Apple TV helper, without CLIMATE_UNITS,
+    APPLIANCES_UNITS or POWER_UNITS unless `house` uses them, and with its shares' mount units."""
     absent = (*(() if music.enabled(host) else MUSIC_UNITS),
               *(() if shares.gated(host) else (SHARE_GATE,)),
               *(() if needs_atv(house) else ATV_UNITS),
               *(() if needs_climate(house) else CLIMATE_UNITS),
-              *(() if needs_appliances(house) else APPLIANCES_UNITS))
+              *(() if needs_appliances(house) else APPLIANCES_UNITS),
+              *(() if needs_power(house) else POWER_UNITS))
     return {**{source: target for source, target in INSTALLED.items() if source not in absent},
             **share_units(host)}
 
@@ -154,7 +165,8 @@ def services(host: dict, house: House | None = None) -> tuple[str, ...]:
     base = SERVICES if needs_atv(house) else tuple(unit for unit in SERVICES if unit != oh_units.ATV)
     climate = (oh_units.CLIMATE,) if needs_climate(house) else ()
     appliances = (oh_units.APPLIANCES,) if needs_appliances(house) else ()
-    return (*base, *climate, *appliances, *((oh_units.MUSIC,) if music.enabled(host) else ()),
+    power = (oh_units.POWER,) if needs_power(house) else ()
+    return (*base, *climate, *appliances, *power, *((oh_units.MUSIC,) if music.enabled(host) else ()),
             *(share.unit for _, share in sorted(shares.settings(host).items())))
 
 
@@ -170,6 +182,10 @@ CLIMATE_APP = ("bin/thermite", "lib/oh_cli/__init__.py", "lib/oh_cli/climate.py"
 APPLIANCES_APP = ("bin/thermite", "lib/oh_cli/__init__.py", "lib/oh_cli/appliances.py", "lib/oh_appliances/__init__.py",
                   "lib/oh_appliances/liebherr_api.py", "lib/oh_appliances/daemon.py",
                   "lib/oh_paths.py", "lib/oh_release.py", "lib/oh_ports.py", "lib/oh_service.py", "lib/oh_units.py")
+#: The area's files the localhost power helper's container runs (stdlib only).
+POWER_APP = ("bin/thermite", "lib/oh_cli/__init__.py", "lib/oh_cli/power.py", "lib/oh_power/__init__.py",
+             "lib/oh_power/tuya_crypto.py", "lib/oh_power/tuya_local.py", "lib/oh_power/daemon.py",
+             "lib/oh_paths.py", "lib/oh_release.py", "lib/oh_ports.py", "lib/oh_service.py", "lib/oh_units.py")
 #: Inside the helper's container.
 ATV_VENV = "/venv/pyatv"
 DIR_MODE = oh_service.SHARED_DIR
@@ -195,6 +211,7 @@ LOGS_MOUNT = "/openhab/logs"
 HELPER_PORT = oh_ports.HELPER_PORT
 CLIMATE_PORT = oh_ports.CLIMATE_PORT
 APPLIANCES_PORT = oh_ports.APPLIANCES_PORT
+POWER_PORT = oh_ports.POWER_PORT
 KARAF_PORT = oh_ports.KARAF_PORT
 LSP_PORT = oh_ports.LSP_PORT
 
@@ -293,6 +310,18 @@ class State:
     @property
     def appliances_secrets(self) -> Path:
         return self.appliances / "secrets"
+
+    @property
+    def power(self) -> Path:
+        return self.root / "power"
+
+    @property
+    def power_app(self) -> Path:
+        return self.power / "app"
+
+    @property
+    def power_secrets(self) -> Path:
+        return self.power / "secrets"
 
     @property
     def secrets(self) -> Path:
@@ -419,6 +448,14 @@ class State:
             (SECRETS_MODE, [self.appliances_secrets]),
         ]
 
+    def power_directories(self) -> list[tuple[int, list[Path]]]:
+        """(mode, directories) the localhost power helper needs, when enabled."""
+        return [
+            (MONITORING_MODE, [self.power]),
+            (DIR_MODE, [self.power_app]),
+            (SECRETS_MODE, [self.power_secrets]),
+        ]
+
     def with_metrics(self) -> bool:
         """Whether thermite install or upgrade has made the directories a
         deploy installs metrics/ and the exporter into."""
@@ -433,6 +470,11 @@ class State:
         """Whether thermite install or upgrade has made the directory a
         deploy installs the appliances helper into."""
         return self.appliances_app.is_dir()
+
+    def with_power(self) -> bool:
+        """Whether thermite install or upgrade has made the directory a
+        deploy installs the power helper into."""
+        return self.power_app.is_dir()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -934,6 +976,58 @@ def render_appliances_quadlet(versions: dict, host: dict) -> str:
     return "\n".join(lines)
 
 
+def render_power_quadlet(versions: dict, host: dict) -> str:
+    oh_service.validate_identity(host["uid"], host["gid"])
+    layout = state(host)
+    lines = [
+        "# Power helper for openHAB (bin/thermite power, lib/oh_power/daemon.py).",
+        *HEADER,
+        "[Unit]",
+        "Description=Power helper for openHAB",
+        f"PartOf={oh_units.TARGET}",
+        "Wants=network-online.target",
+        "After=network-online.target",
+        "",
+        "[Container]",
+        f"ContainerName={oh_units.CONTAINERS[oh_units.POWER]}",
+        f"Image={image(versions, 'atv_helper')}",
+        f"# openHAB reaches it on 127.0.0.1:{POWER_PORT}; it has no login, so it",
+        "# listens there only.",
+        *_contained(host, oh_units.POWER),
+        "NoNewPrivileges=true",
+        "DropCapability=all",
+        # Avoid crun/AppArmor profile stacking under no-new-privileges.
+        "PodmanArgs=--runtime=runc",
+        "PodmanArgs=--replace=false",
+        "PodmanArgs=--cidfile=%t/%N.cid",
+        "PodmanArgs=--umask=0077",
+        "# Forwards SIGTERM to Python, which ignores it as PID 1.",
+        "PodmanArgs=--init",
+        "# Its code, as the last deploy installed it.",
+        f"Volume={layout.power_app}:/app:ro,Z",
+        f"Volume={layout.power_secrets}:/secrets:Z",
+        "Environment=HOME=/secrets",
+        "Environment=PYTHONDONTWRITEBYTECODE=1",
+        f"Environment=TZ={host['timezone']}",
+        "Exec=python3 /app/bin/thermite power serve --secrets /secrets",
+        "",
+        "[Service]",
+        f"Slice={oh_units.SLICE}",
+        *_ceiling(host, oh_units.POWER),
+        "UMask=0077",
+        "# Python killed by its init's forwarded SIGTERM exits 143.",
+        "SuccessExitStatus=143",
+        "Restart=always",
+        "RestartSec=10",
+        "TimeoutStartSec=300",
+        "",
+        "[Install]",
+        f"WantedBy={oh_units.TARGET}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def bounds(host: dict) -> dict[str, oh_units.Bounds]:
     """Each service's record of what it runs as, may use, reaches and is
     given: oh_units.BOUNDS and the monitoring services' own."""
@@ -1278,6 +1372,8 @@ def render_units(versions: dict, host: dict, house: House | None = None) -> dict
         units[CLIMATE_QUADLET] = render_climate_quadlet(versions, host)
     if needs_appliances(house):
         units[APPLIANCES_QUADLET] = render_appliances_quadlet(versions, host)
+    if needs_power(house):
+        units[POWER_QUADLET] = render_power_quadlet(versions, host)
     for service in metrics.services(host):
         units[METRICS_QUADLETS[service.unit]] = render_metrics_quadlet(versions, host, service)
     if music.enabled(host):
@@ -1744,7 +1840,7 @@ def _now() -> str:
 
 
 #: The record's per-tree file maps ({path: sha256}), in deployment order.
-RECORDED_TREES = ("conf", "atv_app", "climate_app", "appliances_app", "metrics", "exporter_app")
+RECORDED_TREES = ("conf", "atv_app", "climate_app", "appliances_app", "power_app", "metrics", "exporter_app")
 
 
 def _damaged(path: Path, problem: str) -> DeployError:
@@ -1808,6 +1904,7 @@ def preflight(layout: State) -> None:
         *((layout.metrics, layout.exporter_app) if layout.with_metrics() else ()),
         *((layout.climate_app,) if layout.with_climate() else ()),
         *((layout.appliances_app,) if layout.with_appliances() else ()),
+        *((layout.power_app,) if layout.with_power() else ()),
     )
     for directory in (layout.conf, layout.atv_app, layout.records, *extra):
         if not directory.is_dir():
@@ -1842,6 +1939,9 @@ class Deployed:
     #: Whether the state has the appliances helper directory (thermite install/upgrade makes it).
     with_appliances: bool = False
     appliances_app: Changes = dataclasses.field(default_factory=Changes)
+    #: Whether the state has the power helper directory (thermite install/upgrade makes it).
+    with_power: bool = False
+    power_app: Changes = dataclasses.field(default_factory=Changes)
 
 
 def deploy(area: Path, layout: State, var: Path, rev: str = "HEAD", *, force: bool = False,
@@ -1944,7 +2044,7 @@ def prepared_files(area: Path, commit: str, var: Path) -> tuple[dict[str, Blob],
     from oh_paths import SITE_FILE
     import oh_release
     files = export(area, commit, ("conf", "metrics", "deploy", "instance", "versions.json", SITE_FILE, *ATV_APP,
-                                  *CLIMATE_APP, *APPLIANCES_APP, *metrics.EXPORTER_APP))
+                                  *CLIMATE_APP, *APPLIANCES_APP, *POWER_APP, *metrics.EXPORTER_APP))
     locked = files.pop(SITE_FILE, None)
     if locked is None:
         return {name: blob for name, blob in files.items() if not name.startswith("instance/") and name != "versions.json"}, None
@@ -1954,7 +2054,8 @@ def prepared_files(area: Path, commit: str, var: Path) -> tuple[dict[str, Blob],
                                                     requirement["application"])
         optional_climate = CLIMATE_APP if set(CLIMATE_APP) <= set(release["files"]) else ()
         optional_appliances = APPLIANCES_APP if set(APPLIANCES_APP) <= set(release["files"]) else ()
-        names = tuple(dict.fromkeys((*ATV_APP, *optional_climate, *optional_appliances, *metrics.EXPORTER_APP)))
+        optional_power = POWER_APP if set(POWER_APP) <= set(release["files"]) else ()
+        names = tuple(dict.fromkeys((*ATV_APP, *optional_climate, *optional_appliances, *optional_power, *metrics.EXPORTER_APP)))
         application = oh_release.blobs(root, names, requirement["release"], _verified=release)
     except (OSError, ValueError) as exc:
         raise DeployError("the committed site's exact application release is unavailable or failed verification; "
@@ -1981,6 +2082,8 @@ def prepared_files(area: Path, commit: str, var: Path) -> tuple[dict[str, Blob],
         raise DeployError("the committed site requires the climate helper, which its pinned application release lacks")
     if APPLIANCES_QUADLET in rendered and not optional_appliances:
         raise DeployError("the committed site requires the appliances helper, which its pinned application release lacks")
+    if POWER_QUADLET in rendered and not optional_power:
+        raise DeployError("the committed site requires the power helper, which its pinned application release lacks")
     files = {name: Blob(data) for name, data in rendered.items()}
     # The gateway compiles its own contract from the very same committed
     # inventory, including provider data. Never consult the working tree.
@@ -2061,20 +2164,24 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
     exporter = {path: files[path] for path in metrics.EXPORTER_APP if path in files}
     climate_app = {path: files[path] for path in CLIMATE_APP if path in files}
     appliances_app = {path: files[path] for path in APPLIANCES_APP if path in files}
+    power_app = {path: files[path] for path in POWER_APP if path in files}
     with_metrics = layout.with_metrics()
     with_climate = layout.with_climate()
     with_appliances = layout.with_appliances()
+    with_power = layout.with_power()
     # A commit from before the metrics (rolling back past them) has neither: syncing its nothing would delete
     # what the running services read, so they keep what the last deploy installed.
     kept = with_metrics and not (tree and metrics.EXPORTER_APP[0] in exporter)
     synced = with_metrics and not kept
     climate_synced = with_climate and bool(climate_app)
     appliances_synced = with_appliances and bool(appliances_app)
+    power_synced = with_power and bool(power_app)
     wanted = {
         "conf": conf,
         "atv_app": app,
         **({"climate_app": climate_app} if climate_synced else {}),
         **({"appliances_app": appliances_app} if appliances_synced else {}),
+        **({"power_app": power_app} if power_synced else {}),
         **({"metrics": tree, "exporter_app": exporter} if synced else {}),
     }
     # What an earlier deploy recorded, or an interrupted one may have
@@ -2090,6 +2197,8 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
                        if climate_synced else Changes())
     appliances_changes = (sync(appliances_app, layout.appliances_app, installed["appliances_app"], dry_run)
                           if appliances_synced else Changes())
+    power_changes = (sync(power_app, layout.power_app, installed["power_app"], dry_run)
+                     if power_synced else Changes())
     metrics_changes = sync(tree, layout.metrics, installed["metrics"], dry_run) if synced else Changes()
     exporter_changes = (sync(exporter, layout.exporter_app, installed["exporter_app"], dry_run)
                         if synced else Changes())
@@ -2113,6 +2222,10 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
         record["appliances_app"] = {path: sha256(blob.data) for path, blob in appliances_app.items()}
     elif with_appliances and "appliances_app" in previous:
         record["appliances_app"] = previous["appliances_app"]
+    if power_synced:
+        record["power_app"] = {path: sha256(blob.data) for path, blob in power_app.items()}
+    elif with_power and "power_app" in previous:
+        record["power_app"] = previous["power_app"]
     if synced:
         record["metrics"] = {path: sha256(blob.data) for path, blob in tree.items()}
         record["exporter_app"] = {path: sha256(blob.data) for path, blob in exporter.items()}
@@ -2123,6 +2236,7 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
     changes = {"conf": conf_changes, "atv_app": app_changes,
                **({"climate_app": climate_changes} if climate_synced else {}),
                **({"appliances_app": appliances_changes} if appliances_synced else {}),
+               **({"power_app": power_changes} if power_synced else {}),
                **({"metrics": metrics_changes, "exporter_app": exporter_changes} if synced else {})}
     entry = history_entry(record, how, changes, outcomes, metrics_kept=kept)
     if not dry_run:
@@ -2142,7 +2256,7 @@ def install(files: dict[str, Blob], commit: str, title: str, layout: State, var:
             deploy_metrics(layout, how)
     return Deployed(commit, record["subject"], conf_changes, app_changes, record, dry_run, with_metrics,
                     metrics_changes, exporter_changes, reloads, kept, entry, with_climate, climate_changes,
-                    with_appliances, appliances_changes)
+                    with_appliances, appliances_changes, with_power, power_changes)
 
 
 def _touched(changes: Changes) -> list[str]:

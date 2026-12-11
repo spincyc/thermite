@@ -55,6 +55,7 @@ RESTARTS = {
     deploy.ATV_QUADLET: "thermite-atv.service",
     deploy.CLIMATE_QUADLET: oh_units.CLIMATE,
     deploy.APPLIANCES_QUADLET: oh_units.APPLIANCES,
+    deploy.POWER_QUADLET: oh_units.POWER,
 }
 METRICS_RESTARTS = {quadlet: unit for unit, quadlet in deploy.METRICS_QUADLETS.items()}
 MUSIC_RESTARTS = {deploy.MUSIC_QUADLET: oh_units.MUSIC}
@@ -214,6 +215,10 @@ class Context:
         return deploy.needs_appliances(self.house)
 
     @property
+    def needs_power(self) -> bool:
+        return deploy.needs_power(self.house)
+
+    @property
     def var(self) -> Path:
         return self.area / "var"
 
@@ -290,6 +295,7 @@ class Context:
                 **({oh_units.ATV: [deploy.HELPER_PORT]} if self.needs_atv else {}),
                 **({oh_units.CLIMATE: [deploy.CLIMATE_PORT]} if self.needs_climate else {}),
                 **({oh_units.APPLIANCES: [deploy.APPLIANCES_PORT]} if self.needs_appliances else {}),
+                **({oh_units.POWER: [deploy.POWER_PORT]} if self.needs_power else {}),
                 **{service.unit: [int(service.listen.rsplit(":", 1)[1])] for service in metrics.services(self.host)},
                 **({oh_units.MUSIC: [ports["music"], ports["music_stream"]]} if music.enabled(self.host) else {})}
 
@@ -824,6 +830,21 @@ def appliances_state(context: Context, system: System) -> bool:
     return installed is not None and any(item["path"] == str(path) for item in installed["items"])
 
 
+def power_state(context: Context, system: System) -> bool:
+    """Whether the host has power helper secrets: the house uses power plugs,
+    or an earlier version left runtime/power/secrets, as found or recorded."""
+    if context.needs_power:
+        return True
+    path = context.layout.power_secrets
+    if system.stat(path) is not None:
+        return True
+    try:
+        installed = manifest.installed(system, context.installation.root)
+    except manifest.ManifestError:
+        return False
+    return installed is not None and any(item["path"] == str(path) for item in installed["items"])
+
+
 class StateDirectories(Step):
     title = "Service state directories"
     #: What the details call the directories once made.
@@ -890,12 +911,14 @@ class StateDirectories(Step):
         left = not music.enabled(self.context.host) and music_state(self.context, system)
         left_climate = not self.context.needs_climate and climate_state(self.context, system)
         left_appliances = not self.context.needs_appliances and appliances_state(self.context, system)
+        left_power = not self.context.needs_power and power_state(self.context, system)
         return [*(manifest.Item(path, "tree") for path in (layout.atv_venv, layout.atv_secrets, layout.secrets)),
                 *(manifest.Item(path, "shared") for path in (
                     layout.logs, layout.backups,
                     *([layout.music] if left else []),
                     *([layout.climate_secrets] if left_climate else []),
                     *([layout.appliances_secrets] if left_appliances else []),
+                    *([layout.power_secrets] if left_power else []),
                 ))]
 
 
@@ -1006,6 +1029,26 @@ class AppliancesDirectories(StateDirectories):
 
     def desired(self, system: System) -> list[manifest.Item]:
         return [manifest.Item(self.context.layout.appliances_secrets, "tree")]
+
+
+class PowerDirectories(StateDirectories):
+    """Localhost power helper directories, when the house uses a
+    power/smart-plug helper integration (StateDirectories preserves secrets if removed)."""
+    title = "Power helper directories"
+    made = "power helper directories"
+
+    def directories(self) -> list[tuple[int, list[Path]]]:
+        return self.context.layout.power_directories()
+
+    @property
+    def top(self) -> Path:
+        return self.context.layout.root
+
+    def found(self) -> str:
+        return f"{', '.join(str(p.relative_to(self.top)) for _, paths in self.directories() for p in paths)}, owned by {NAME}"
+
+    def desired(self, system: System) -> list[manifest.Item]:
+        return [manifest.Item(self.context.layout.power_secrets, "tree")]
 
 
 class BootTest(Step):
@@ -1178,7 +1221,8 @@ class Deploy(Step):
         layout = self.context.layout
         trees = (layout.conf, layout.metrics, layout.exporter_app, layout.atv_app,
                  *((layout.climate_app,) if self.context.needs_climate else ()),
-                 *((layout.appliances_app,) if self.context.needs_appliances else ()))
+                 *((layout.appliances_app,) if self.context.needs_appliances else ()),
+                 *((layout.power_app,) if self.context.needs_power else ()))
         return [*(manifest.Item(path, "tree") for path in trees),
                 *(manifest.Item(path, "file") for path in (layout.record, layout.pending)),
                 manifest.Item(layout.history, "shared")]
@@ -1255,6 +1299,8 @@ class Services(Step):
             excluded.add(oh_units.CLIMATE)
         if not self.context.needs_appliances:
             excluded.add(oh_units.APPLIANCES)
+        if not self.context.needs_power:
+            excluded.add(oh_units.POWER)
         if not excluded:
             return self.restarts
         return {name: unit for name, unit in self.restarts.items() if unit not in excluded}
@@ -1316,7 +1362,7 @@ class Services(Step):
     def prefetch(self, system: System, units: list[str]) -> list[Action]:
         """Download sequentially before systemd starts any service's timer."""
         names = {"thermite-openhab.service": "openhab", "thermite-atv.service": "atv_helper",
-                 oh_units.CLIMATE: "atv_helper",
+                 oh_units.CLIMATE: "atv_helper", oh_units.APPLIANCES: "atv_helper", oh_units.POWER: "atv_helper",
                  **{service.unit: service.image for service in metrics.services(self.context.host)},
                  oh_units.MUSIC: "music_assistant"}
         images = list(dict.fromkeys(deploy.image(self.context.versions, names[unit])
@@ -1391,7 +1437,7 @@ def state_owned(context: Context, system: System) -> bool:
         return True
     allowed = {path for _, paths in (*context.layout.directories(), *context.layout.metrics_directories(),
                                      *context.layout.music_directories(), *context.layout.climate_directories(),
-                                     *context.layout.appliances_directories())
+                                     *context.layout.appliances_directories(), *context.layout.power_directories())
                for path in paths}
     pending = [root]
     while pending:
@@ -1432,6 +1478,7 @@ class NativePreparation(Step):
                     or music.enabled(self.context.host) and MusicDirectories(self.context).wrong(system)
                     or self.context.needs_climate and ClimateDirectories(self.context).wrong(system)
                     or self.context.needs_appliances and AppliancesDirectories(self.context).wrong(system)
+                    or self.context.needs_power and PowerDirectories(self.context).wrong(system)
                     or Account(self.context).missing(system))
 
     def _openhab_image_changed(self, system: System) -> bool:

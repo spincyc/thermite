@@ -21,6 +21,7 @@ const Topology = require("./topology");
 const Access = require("./administration");
 const ClimateScreen = require("./climate-screen");
 const AppliancesScreen = require("./appliances-screen");
+const PowerScreen = require("./power-screen");
 const Navigation = require("../../web/remote/navigation");
 
 const TOAST_MS = 1900;
@@ -168,6 +169,23 @@ function create(options) {
     }
   }
 
+  // Dedicated Power screen session: active only while Power is shown.
+  const powerSession = options.powerSession || null;
+  const powerState = {};
+  let powerRunning = false;
+  function syncPower() {
+    if (!powerSession) return;
+    const wanted = !stopped && ui.ready && ui.screen === "power";
+    if (wanted === powerRunning) return;
+    powerRunning = wanted;
+    if (wanted) {
+      powerSession.setActive(true);
+      powerSession.start().then(changed).catch(() => {});
+    } else {
+      powerSession.setActive(false);
+    }
+  }
+
   // Listen's sessions read the speakers, and Music Assistant's stream is
   // held, only while a room list can show what they play.
   function syncListen() {
@@ -202,7 +220,7 @@ function create(options) {
   function context() {
     return {
       session: session, Session: Session, Remote: options.Remote, layouts: options.layouts, house: options.house,
-      Pairing: Pairing, hints: hints, ui: ui, access, alerts, climateSession, climateState, appliancesSession, appliancesState, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
+      Pairing: Pairing, hints: hints, ui: ui, access, alerts, climateSession, climateState, appliancesSession, appliancesState, powerSession, powerState, pairing: pairing, cameras: cameras, topology: topology, system, day, listen, music, look: options.look || null,
       now: now(), still: ui.still, animate: undefined, onChange: changed
     };
   }
@@ -248,6 +266,14 @@ function create(options) {
         changed();
       });
     }
+    if (powerSession && typeof powerSession.subscribe === "function") {
+      powerSession.subscribe((event) => {
+        if (!event) return;
+        if (event.type === "toast") return toast(event.title, event.body, event.tone);
+        if (event.type === "announce") ui.announce = event.message;
+        changed();
+      });
+    }
     if (options.access && typeof options.access.subscribe === "function") {
       options.access.subscribe((event) => {
         if (!event || stopped) return;
@@ -256,6 +282,9 @@ function create(options) {
         }
         if (event.type === "change" && appliancesSession && appliancesRunning) {
           appliancesSession.refresh().catch(() => {});
+        }
+        if (event.type === "change" && powerSession && powerRunning) {
+          powerSession.refresh().catch(() => {});
         }
         changed();
       });
@@ -288,6 +317,7 @@ function create(options) {
         syncAlerts();
         syncClimate();
         syncAppliances();
+        syncPower();
         if (ui.screen === "cameras") openCameras();
         if (ui.screen === "topology") openTopology();
         if (ui.screen === "system") system.backend?.open().then(changed);
@@ -318,6 +348,8 @@ function create(options) {
     climateRunning = false;
     if (appliancesSession) appliancesSession.stop();
     appliancesRunning = false;
+    if (powerSession) powerSession.stop();
+    powerRunning = false;
     syncListen();
     if (listen) listen.stop();
     system.backend?.close();
@@ -380,6 +412,8 @@ function create(options) {
       climateRunning = false;
       if (appliancesSession) appliancesSession.setActive(false);
       appliancesRunning = false;
+      if (powerSession) powerSession.setActive(false);
+      powerRunning = false;
       music.typed = null;
       system.backend?.close(); system.expanded = false; system.link = null;
       access.cancel(); access.state.users = []; access.state.policy = null;
@@ -888,6 +922,7 @@ function create(options) {
     syncAlerts();
     syncClimate();
     syncAppliances();
+    syncPower();
     if (name === "pairing") openPairing();
     if (name === "cameras") openCameras();
     if (name === "topology") openTopology();
@@ -946,6 +981,13 @@ function create(options) {
         if (res.openSheet) { ui.overlay = null; openSheet(res.openSheet, res.title); }
         else if (res.closeSheet) closeSheet();
         else if (res.changed) changed();
+      }
+      return;
+    }
+    if (ui.screen === "power" && hit.kind && hit.kind.startsWith("power-")) {
+      const res = PowerScreen.handleHit(hit, context());
+      if (res && res.handled) {
+        if (res.changed) changed();
       }
       return;
     }
@@ -1735,7 +1777,26 @@ function create(options) {
     if (ui.screen === "remote") return remoteKey(ch, keyEvent);
     if (ui.screen === "climate") return climateKey(ch, keyEvent);
     if (ui.screen === "appliances") return appliancesKey(ch, keyEvent);
+    if (ui.screen === "power") return powerKey(ch, keyEvent);
     return pageKey(ch, keyEvent);
+  }
+
+  function powerKey(ch, event) {
+    const name = event.name;
+    if (name === "escape") return setScreen("home");
+    if (name === "pageup" || name === "pagedown") return pageScroll(name === "pageup" ? -1 : 1);
+    if (ch === "t" || ch === "T") return toggleTheme();
+    if (ch === "a" || ch === "A") return toggleStill();
+    const token = ch && ch.length === 1 && !["\r", "\n", "\x1b"].includes(ch) ? ch : name;
+    const res = PowerScreen.handleKey(token, context());
+    if (res && res.handled) {
+      if (res.changed) changed();
+      return;
+    }
+    if (name === "enter" || name === "space") {
+      const hit = focusedHit();
+      if (hit) activate(hit);
+    }
   }
 
   function appliancesKey(ch, event) {

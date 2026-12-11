@@ -444,6 +444,75 @@
                 },
                 "additionalProperties": false
               },
+              "tuya_local": {
+                "description": "tuya_local integration settings",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "description": "Tuya Local protocol version ('3.1', '3.3', '3.4', or '3.5')",
+                    "type": "string",
+                    "enum": [
+                      "3.1",
+                      "3.3",
+                      "3.4",
+                      "3.5"
+                    ]
+                  },
+                  "product_key": {
+                    "description": "optional non-secret Tuya product key (PID) from LAN discovery",
+                    "type": "string"
+                  },
+                  "switch_dp": {
+                    "description": "main relay Data Point (DP) id (default: 1)",
+                    "type": "number"
+                  },
+                  "current_dp": {
+                    "description": "optional current-draw DP id (default: 18)",
+                    "type": "number"
+                  },
+                  "power_dp": {
+                    "description": "optional active-power DP id (default: 19)",
+                    "type": "number"
+                  },
+                  "voltage_dp": {
+                    "description": "optional line-voltage DP id (default: 20)",
+                    "type": "number"
+                  },
+                  "energy_dp": {
+                    "description": "optional cumulative-energy DP id (default: 17)",
+                    "type": "number"
+                  },
+                  "current_scale": {
+                    "description": "divisor converting raw current DP to amperes (default: 1000)",
+                    "type": "number"
+                  },
+                  "power_scale": {
+                    "description": "divisor converting raw power DP to watts (default: 10)",
+                    "type": "number"
+                  },
+                  "voltage_scale": {
+                    "description": "divisor converting raw voltage DP to volts (default: 10)",
+                    "type": "number"
+                  },
+                  "energy_scale": {
+                    "description": "divisor converting raw energy DP to kWh (default: 100)",
+                    "type": "number"
+                  },
+                  "expected_min_watts": {
+                    "description": "optional minimum expected load in watts while ON",
+                    "type": "number"
+                  },
+                  "expected_max_watts": {
+                    "description": "optional maximum expected load in watts while ON",
+                    "type": "number"
+                  },
+                  "poll_interval_s": {
+                    "description": "optional local LAN poll interval override in seconds (10..300)",
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
               "yoke_ywp": {
                 "description": "yoke_ywp integration settings",
                 "type": "object",
@@ -1043,6 +1112,75 @@
                   },
                   "poll_interval_s": {
                     "description": "optional cloud poll interval override in seconds (60..900)",
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "tuya_local": {
+                "description": "tuya_local integration settings",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "description": "Tuya Local protocol version ('3.1', '3.3', '3.4', or '3.5')",
+                    "type": "string",
+                    "enum": [
+                      "3.1",
+                      "3.3",
+                      "3.4",
+                      "3.5"
+                    ]
+                  },
+                  "product_key": {
+                    "description": "optional non-secret Tuya product key (PID) from LAN discovery",
+                    "type": "string"
+                  },
+                  "switch_dp": {
+                    "description": "main relay Data Point (DP) id (default: 1)",
+                    "type": "number"
+                  },
+                  "current_dp": {
+                    "description": "optional current-draw DP id (default: 18)",
+                    "type": "number"
+                  },
+                  "power_dp": {
+                    "description": "optional active-power DP id (default: 19)",
+                    "type": "number"
+                  },
+                  "voltage_dp": {
+                    "description": "optional line-voltage DP id (default: 20)",
+                    "type": "number"
+                  },
+                  "energy_dp": {
+                    "description": "optional cumulative-energy DP id (default: 17)",
+                    "type": "number"
+                  },
+                  "current_scale": {
+                    "description": "divisor converting raw current DP to amperes (default: 1000)",
+                    "type": "number"
+                  },
+                  "power_scale": {
+                    "description": "divisor converting raw power DP to watts (default: 10)",
+                    "type": "number"
+                  },
+                  "voltage_scale": {
+                    "description": "divisor converting raw voltage DP to volts (default: 10)",
+                    "type": "number"
+                  },
+                  "energy_scale": {
+                    "description": "divisor converting raw energy DP to kWh (default: 100)",
+                    "type": "number"
+                  },
+                  "expected_min_watts": {
+                    "description": "optional minimum expected load in watts while ON",
+                    "type": "number"
+                  },
+                  "expected_max_watts": {
+                    "description": "optional maximum expected load in watts while ON",
+                    "type": "number"
+                  },
+                  "poll_interval_s": {
+                    "description": "optional local LAN poll interval override in seconds (10..300)",
                     "type": "number"
                   }
                 },

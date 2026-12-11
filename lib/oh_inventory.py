@@ -239,6 +239,23 @@ class LiebherrCloudConfig(TypedDict, total=False):
     poll_interval_s: int | float
 
 
+class TuyaLocalConfig(TypedDict, total=False):
+    version: Literal["3.1", "3.3", "3.4", "3.5"]
+    product_key: str
+    switch_dp: int | float
+    current_dp: int | float
+    power_dp: int | float
+    voltage_dp: int | float
+    energy_dp: int | float
+    current_scale: int | float
+    power_scale: int | float
+    voltage_scale: int | float
+    energy_scale: int | float
+    expected_min_watts: int | float
+    expected_max_watts: int | float
+    poll_interval_s: int | float
+
+
 class DeviceConfig(TypedDict, total=False):
     sony_ip_control: TvConfig
     androidtv_googletv: AndroidTvConfig
@@ -256,6 +273,7 @@ class DeviceConfig(TypedDict, total=False):
     nuheat_http: NuheatConfig
     tekmar_cloud: TekmarCloudConfig
     liebherr_cloud: LiebherrCloudConfig
+    tuya_local: TuyaLocalConfig
     yoke_ywp: YokeYwpConfig
 
 

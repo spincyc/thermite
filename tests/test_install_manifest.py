@@ -39,7 +39,8 @@ def system(*, apparmor=True, present=()):
     found.lexists.side_effect = lambda path: Path(path) in present
     # Optional helper/music state dirs are found only where present names them.
     found.stat.side_effect = lambda path: None if Path(path) in (
-        ROOT / "runtime/music", ROOT / "runtime/climate/secrets", ROOT / "runtime/appliances/secrets"
+        ROOT / "runtime/music", ROOT / "runtime/climate/secrets", ROOT / "runtime/appliances/secrets",
+        ROOT / "runtime/power/secrets",
     ) and Path(path) not in present else DEFAULT
     return found
 

@@ -40,9 +40,9 @@ from django.utils import timezone
 from .models import SecurityState, User
 from .services import Problem, admin_actor, audit
 
-GUEST = ("site.read", "room.control", "climate.read", "appliance.read")
-MEMBER = (*GUEST, "camera.view", "climate.control", "appliance.control")
-ADMIN = (*MEMBER, "settings.manage", "users.manage", "pairing.manage", "climate.manage", "appliance.manage")
+GUEST = ("site.read", "room.control", "climate.read", "appliance.read", "power.read")
+MEMBER = (*GUEST, "camera.view", "climate.control", "appliance.control", "power.control")
+ADMIN = (*MEMBER, "settings.manage", "users.manage", "pairing.manage", "climate.manage", "appliance.manage", "power.manage")
 #: The settings an Admin changes on the Security page.
 GUEST_SETTINGS = ("guest_text", "guest_cameras")
 

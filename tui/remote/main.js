@@ -183,8 +183,16 @@ function assemble(args, env) {
   const appliancesSession = appliancesBackend && shared.AppliancesSession
     ? shared.AppliancesSession.create(Object.assign({ backend: appliancesBackend, access, store }, later, clock))
     : null;
+  const powerBackend = shared.PowerBackend && !args.native
+    ? shared.PowerBackend.create(Object.assign(args.mock
+        ? { backend: "mock", latency: args.latency != null ? Number(args.latency) : undefined, guest }
+        : { backend: "gateway", access, base: args.url, fetch: request, EventSource: Events, active: false }, later))
+    : null;
+  const powerSession = powerBackend && shared.PowerSession
+    ? shared.PowerSession.create(Object.assign({ backend: powerBackend, access, store }, later, clock))
+    : null;
   const controller = Controller.create(Object.assign({
-    session: session, Session: shared.Session, Pairing: shared.Pairing, Remote: shared.Remote, access, alerts, climateSession, appliancesSession,
+    session: session, Session: shared.Session, Pairing: shared.Pairing, Remote: shared.Remote, access, alerts, climateSession, appliancesSession, powerSession,
     layouts: shared.layouts, house: shared.house, store: store, backend: backend, createPairing,
     createCameras: () => Cameras.create({ base: args.url || "", mock: args.mock, fetch: request, ...timers }),
     createTopology: () => Topology.create({ base: args.url || "", mock: args.mock, fetch: request,
@@ -218,7 +226,7 @@ function assemble(args, env) {
     onChange: options.onChange,
     onQuit: options.onQuit
   }, timers));
-  return { access, shared: shared, store: store, backend: backend, session: session, audio, music, listen, climateBackend, climateSession, appliancesBackend, appliancesSession, controller: controller };
+  return { access, shared: shared, store: store, backend: backend, session: session, audio, music, listen, climateBackend, climateSession, appliancesBackend, appliancesSession, powerBackend, powerSession, controller: controller };
 }
 
 function main(argv) {

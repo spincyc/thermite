@@ -45,6 +45,8 @@ KEEP_EXISTING_UUID = "__KEEP_EXISTING__"
 #: Finite appliances secret filenames and subdirectory contract names.
 APPLIANCES_TOP_FILES = frozenset({"liebherr.json"})
 APPLIANCES_SUBDIRS = frozenset({"devices"})
+#: Finite power secret subdirectory contract names.
+POWER_SUBDIRS = frozenset({"devices"})
 
 
 class SecretError(ValueError):
@@ -758,6 +760,131 @@ def install_appliances(runtime, *, source, uid, gid):
         return {"installed": True, "files": installed_files, "changed": changed_files}
 
 
+def power_status(runtime, *, uid, gid):
+    """Report non-secret commissioned power device metadata from <runtime>/power/secrets.
+    Never returns Tuya local keys or raw gwIds.
+    """
+    if type(uid) is not int or type(gid) is not int or uid <= 0 or gid <= 0:
+        raise SecretError("choose a non-root service identity")
+    root = _path(runtime)
+    if root == Path("/"):
+        raise SecretError("the filesystem root cannot be the runtime state")
+    if os.geteuid() != 0 and (uid != os.geteuid() or gid != os.getegid()):
+        raise SecretError("an administrative command is required to inspect service power secrets")
+    with ExitStack() as stack:
+        root_fd = _directory(root, stack)
+        power_fd = _child(root_fd, "power", stack)
+        secrets_fd = _child(power_fd, "secrets", stack) if power_fd is not None else None
+        if secrets_fd is None:
+            return {"devices": {}}
+        devices: dict[str, dict] = {}
+        ddir = _child(secrets_fd, "devices", stack)
+        if ddir is not None:
+            for entry in sorted(os.listdir(ddir)):
+                if not CLIMATE_ITEM_FILE.fullmatch(entry):
+                    continue
+                _, parsed = _read_existing_json(ddir, entry, stack)
+                if not isinstance(parsed, dict):
+                    continue
+                d_id = entry[:-5]
+                gw_id = parsed.get("gw_id")
+                lkey = parsed.get("local_key")
+                devices[d_id] = {
+                    "has_gw_id": isinstance(gw_id, str) and bool(gw_id.strip()),
+                    "has_local_key": isinstance(lkey, str) and bool(lkey.strip()),
+                    "version": parsed.get("version") or "3.5",
+                }
+        return {"devices": devices}
+
+
+def install_power(runtime, *, source, uid, gid):
+    """Install finite operator-staged power JSON secrets into <runtime>/power/secrets
+    owned by uid:gid (0700 dirs, 0600 files)."""
+    if type(uid) is not int or type(gid) is not int or uid <= 0 or gid <= 0:
+        raise SecretError("choose a non-root service identity")
+    root = _path(runtime)
+    if root == Path("/"):
+        raise SecretError("the filesystem root cannot be the runtime state")
+    if os.geteuid() != 0 and (uid != os.geteuid() or gid != os.getegid()):
+        raise SecretError("an administrative command is required to install service power secrets")
+    try:
+        source_uid = int(os.environ.get("SUDO_UID", str(os.getuid())))
+    except ValueError:
+        raise SecretError("invalid invoking administrator identity") from None
+    if source_uid < 0:
+        raise SecretError("invalid invoking administrator identity")
+
+    source_root = _path(source)
+    with ExitStack() as stack:
+        src_fd = _directory(source_root, stack)
+        src_info = os.fstat(src_fd)
+        if src_info.st_uid != source_uid or stat.S_IMODE(src_info.st_mode) != 0o700:
+            raise SecretError("power staging directory must be mode 0700 and owned by the invoking administrator")
+
+        staged: list[tuple[str, str, dict]] = []
+        for entry in sorted(os.listdir(src_fd)):
+            if entry in POWER_SUBDIRS:
+                sub_fd = _keep(stack, os.open(entry, DIRECTORY, dir_fd=src_fd))
+                sub_info = os.fstat(sub_fd)
+                if sub_info.st_uid != source_uid or sub_info.st_mode & 0o077:
+                    raise SecretError(f"staged {entry}/ must be private and owned by the invoking administrator")
+                for child_name in sorted(os.listdir(sub_fd)):
+                    if not CLIMATE_ITEM_FILE.fullmatch(child_name):
+                        raise SecretError(f"unsupported power secret file: {entry}/{child_name}")
+                    file_fd = _keep(stack, os.open(child_name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=sub_fd))
+                    _regular(file_fd, source_uid=source_uid)
+                    raw = _read(file_fd)
+                    try:
+                        parsed = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, ValueError):
+                        raise SecretError(f"{entry}/{child_name} must be valid JSON") from None
+                    if not isinstance(parsed, dict):
+                        raise SecretError(f"{entry}/{child_name} must be a JSON object")
+                    staged.append((entry, child_name, parsed))
+            else:
+                raise SecretError(f"unsupported power staging entry: {entry}")
+
+        if not staged:
+            raise SecretError("power staging directory contains no secret files")
+
+        root_fd = _directory(root, stack)
+        power_fd = _child(root_fd, "power", stack, create=True)
+        secrets_fd = _child(power_fd, "secrets", stack, create=True)
+        for fd, mode in ((power_fd, 0o750), (secrets_fd, 0o700)):
+            os.fchown(fd, uid, gid)
+            os.fchmod(fd, mode)
+
+        installed_files: list[str] = []
+        changed_files: list[str] = []
+        for subdir, filename, payload in staged:
+            dest_fd = _child(secrets_fd, subdir, stack, create=True)
+            os.fchown(dest_fd, uid, gid)
+            os.fchmod(dest_fd, 0o700)
+            rel = f"{subdir}/{filename}"
+
+            existing_raw, existing_parsed = _read_existing_json(dest_fd, filename, stack)
+            final_payload = dict(payload)
+            if isinstance(existing_parsed, dict):
+                for preserved in ("gw_id", "local_key"):
+                    cur_val = final_payload.get(preserved)
+                    if not isinstance(cur_val, str) or not cur_val.strip() or cur_val == KEEP_EXISTING_UUID:
+                        kept = existing_parsed.get(preserved)
+                        if isinstance(kept, str) and kept.strip():
+                            final_payload[preserved] = kept
+            encoded = (json.dumps(final_payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+            changed = existing_raw != encoded
+            if not changed:
+                fd_keep = _keep(stack, os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dest_fd))
+                os.fchown(fd_keep, uid, gid)
+                os.fchmod(fd_keep, 0o600)
+            else:
+                _write_atomic(dest_fd, filename, encoded, uid, gid)
+                changed_files.append(rel)
+            installed_files.append(rel)
+
+        return {"installed": True, "files": installed_files, "changed": changed_files}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runtime", type=Path, nargs="?")
@@ -767,7 +894,9 @@ def main(argv=None):
     parser.add_argument("--climate-status", action="store_true", help="report non-secret commissioned climate building metadata")
     parser.add_argument("--appliances", action="store_true", help="install staged appliances JSON secrets into <runtime>/appliances/secrets")
     parser.add_argument("--appliances-status", action="store_true", help="report non-secret commissioned appliances metadata")
-    parser.add_argument("--source", type=Path, help="invoking administrator's private mode-0600 copy (or mode-0700 dir for --climate/--appliances)")
+    parser.add_argument("--power", action="store_true", help="install staged power JSON secrets into <runtime>/power/secrets")
+    parser.add_argument("--power-status", action="store_true", help="report non-secret commissioned power metadata")
+    parser.add_argument("--source", type=Path, help="invoking administrator's private mode-0600 copy (or mode-0700 dir for --climate/--appliances/--power)")
     parser.add_argument("--uid", type=int, help="the service account's (not with --share: root's)")
     parser.add_argument("--gid", type=int)
     parser.add_argument("--preserve-existing", action="store_true")
@@ -779,7 +908,7 @@ def main(argv=None):
         if args.climate:
             if (args.runtime is None or args.source is None or args.uid is None or args.gid is None
                     or args.name is not None or args.share is not None or args.climate_status
-                    or args.appliances or args.appliances_status
+                    or args.appliances or args.appliances_status or args.power or args.power_status
                     or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
                     or args.runtime_url is not None):
                 raise SecretError("invalid climate credential arguments")
@@ -787,7 +916,7 @@ def main(argv=None):
         elif args.climate_status:
             if (args.runtime is None or args.uid is None or args.gid is None
                     or args.name is not None or args.share is not None or args.source is not None
-                    or args.appliances or args.appliances_status
+                    or args.appliances or args.appliances_status or args.power or args.power_status
                     or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
                     or args.runtime_url is not None):
                 raise SecretError("invalid climate status arguments")
@@ -795,6 +924,7 @@ def main(argv=None):
         elif args.appliances:
             if (args.runtime is None or args.source is None or args.uid is None or args.gid is None
                     or args.name is not None or args.share is not None or args.appliances_status
+                    or args.power or args.power_status
                     or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
                     or args.runtime_url is not None):
                 raise SecretError("invalid appliances credential arguments")
@@ -802,10 +932,25 @@ def main(argv=None):
         elif args.appliances_status:
             if (args.runtime is None or args.uid is None or args.gid is None
                     or args.name is not None or args.share is not None or args.source is not None
+                    or args.power or args.power_status
                     or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
                     or args.runtime_url is not None):
                 raise SecretError("invalid appliances status arguments")
             result = appliances_status(args.runtime, uid=args.uid, gid=args.gid)
+        elif args.power:
+            if (args.runtime is None or args.source is None or args.uid is None or args.gid is None
+                    or args.name is not None or args.share is not None or args.power_status
+                    or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
+                    or args.runtime_url is not None):
+                raise SecretError("invalid power credential arguments")
+            result = install_power(args.runtime, source=args.source, uid=args.uid, gid=args.gid)
+        elif args.power_status:
+            if (args.runtime is None or args.uid is None or args.gid is None
+                    or args.name is not None or args.share is not None or args.source is not None
+                    or args.preserve_existing or args.generate_if_missing or args.recover_runtime_token
+                    or args.runtime_url is not None):
+                raise SecretError("invalid power status arguments")
+            result = power_status(args.runtime, uid=args.uid, gid=args.gid)
         elif args.share is not None:
             if (args.runtime is not None or args.name is not None or args.source is None or args.preserve_existing
                     or args.generate_if_missing or args.recover_runtime_token or args.runtime_url is not None
@@ -829,6 +974,8 @@ def main(argv=None):
             values.pop("climate_status")
             values.pop("appliances")
             values.pop("appliances_status")
+            values.pop("power")
+            values.pop("power_status")
             result = install(**values)
     except SecretError as exc:
         print(f"thermite credential: operation refused: {exc}", file=sys.stderr)

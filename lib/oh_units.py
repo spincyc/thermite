@@ -8,6 +8,8 @@ ATV = "thermite-atv.service"
 CLIMATE = "thermite-climate.service"
 #: Localhost appliances helper, on a house whose devices use an appliances helper integration.
 APPLIANCES = "thermite-appliances.service"
+#: Localhost power helper, on a house whose devices use a smart-plug / power helper integration.
+POWER = "thermite-power.service"
 PROMETHEUS = "thermite-prometheus.service"
 NODE_EXPORTER = "thermite-node-exporter.service"
 BLACKBOX = "thermite-blackbox.service"
@@ -31,7 +33,7 @@ ACCESS_CALLBACKS = "thermite-access-callbacks.service"
 METRICS = (PROMETHEUS, NODE_EXPORTER, BLACKBOX, EXPORTER, GRAFANA)
 ACCESS_UNITS = (ACCESS, ACCESS_WORKER, ACCESS_CALLBACKS)
 #: The units that run in containers (Quadlet).
-CONTAINED = (RUNTIME, ATV, CLIMATE, APPLIANCES, *METRICS, MUSIC)
+CONTAINED = (RUNTIME, ATV, CLIMATE, APPLIANCES, POWER, *METRICS, MUSIC)
 #: Every long-running Thermite service a host may have.
 DAEMONS = (*CONTAINED, *ACCESS_UNITS)
 CONTAINERS = {unit: unit.removesuffix(".service") for unit in CONTAINED}
@@ -100,6 +102,7 @@ BOUNDS = {
     ATV: Bounds(STATE_USER, "256M", "512M", HOST_NETWORK, ("atv/secrets",)),
     CLIMATE: Bounds(STATE_USER, "128M", "256M", HOST_NETWORK, ("climate/secrets",)),
     APPLIANCES: Bounds(STATE_USER, "128M", "256M", HOST_NETWORK, ("appliances/secrets",)),
+    POWER: Bounds(STATE_USER, "128M", "256M", HOST_NETWORK, ("power/secrets",)),
     MUSIC: Bounds(STATE_USER, "1536M", "2560M", HOST_NETWORK, ("music",)),
     ACCESS: Bounds(STATE_USER, "256M", "512M", HOST_NETWORK, ACCESS_SECRETS),
     ACCESS_WORKER: Bounds(STATE_USER, "256M", "512M", HOST_NETWORK, (ACCESS_STATE, ACCESS_RUNTIME_TOKEN)),

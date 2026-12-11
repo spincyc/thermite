@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#120e0c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="thermite">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Power · thermite</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="power-page.css">
+  <link rel="thermite-mock" href="access-mock.js"><link rel="thermite-mock" href="power-backend-mock.js"><script src="navigation.js"></script><script src="appearance.js"></script><script src="access-config.js"></script><script src="access.js"></script>
+  <script defer src="dom.js"></script>
+  <script defer src="sse.js"></script>
+  <script defer src="hold.js"></script>
+  <script defer src="shell.js"></script>
+  <script defer src="power-backend.js"></script>
+  <script defer src="power-session.js"></script>
+  <script defer src="power-page.js"></script>
+</head>
+<body data-thermite-page="power">
+  <svg class="power-sprite" aria-hidden="true" focusable="false">
+    <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+    <symbol id="ic-power" viewBox="0 0 24 24"><path d="M12 3v9M6.8 6.4a7.5 7.5 0 1 0 10.4 0"/></symbol>
+    <symbol id="ic-chart" viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 15.5l4-4 3.5 2.5 5.5-7"/></symbol>
+    <symbol id="ic-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12z"/></symbol>
+  </svg>
+
+  <main class="power-page" data-power-app>
+    <header class="ui-page-head power-header" data-thermite-bar-host>
+      <div class="ui-page-head__lead">
+        <span class="power-bar-title" data-thermite-bar="title" data-power-bar-title>Power</span>
+        <h1>Power</h1>
+        <p class="ui-page-head__meta" data-power-summary role="status">Reading smart plugs…</p>
+      </div>
+      <div class="ui-page-head__actions">
+        <button type="button" class="ui-btn ui-btn--ghost" data-power-tuya-admin hidden>
+          <span>Tuya Local</span>
+        </button>
+        <button type="button" class="ui-btn ui-btn--ghost" data-power-refresh aria-label="Refresh smart plugs">
+          <svg class="power-icon" aria-hidden="true" focusable="false"><use href="#ic-refresh"></use></svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </header>
+
+    <p class="ui-notice" data-tone="info" data-power-readonly role="status" hidden>Read-only · Sign in on HTTPS to switch smart plugs</p>
+    <p class="ui-notice" data-tone="bad" data-power-alert role="status" hidden></p>
+    <div class="ui-notice power-provider-banner" data-tone="warn" data-power-provider-banner role="status" hidden></div>
+
+    <section class="power-grid" data-power-list aria-label="Smart plugs"></section>
+
+    <dialog id="power-tuya-dialog" class="power-dialog" aria-labelledby="power-tuya-title" data-power-tuya-dialog>
+      <header class="power-dialog__head">
+        <h2 id="power-tuya-title">Tuya Local Commissioning</h2>
+        <button type="button" class="power-icon-btn" data-dialog-close aria-label="Close Tuya Local dialog">
+          <svg class="power-icon" aria-hidden="true" focusable="false"><use href="#ic-close"></use></svg>
+        </button>
+      </header>
+      <div class="power-dialog__body" data-power-tuya-body></div>
+    </dialog>
+
+    <div class="power-toast" data-power-toast role="status" aria-live="polite" hidden></div>
+    <p class="power-sr" data-power-announce aria-live="polite"></p>
+  </main>
+  <noscript><p>The power view needs JavaScript.</p></noscript>
+</body>
+</html>

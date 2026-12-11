@@ -2,7 +2,7 @@ from django.urls import path, register_converter
 
 from oh_routes import ALIASES, ROUTES
 
-from . import appliances_api, climate_api, music_api, telemetry, views
+from . import appliances_api, climate_api, music_api, power_api, telemetry, views
 from .addresses import RoomConverter
 from .streams import events
 from .topics import VIEWS
@@ -25,6 +25,7 @@ urlpatterns = [
     path("api/v1/history/rooms", views.room_history),
     path("api/v1/history/climate", climate_api.climate_history_view),
     path("api/v1/history/appliances", appliances_api.appliances_history_view),
+    path("api/v1/history/power", power_api.power_history_view),
     path("api/v1/alerts", views.alerts),
     # Climate overview, per-zone control, named presets, schedules, calendar events and zone policies.
     path("api/v1/climate", climate_api.overview),
@@ -45,6 +46,13 @@ urlpatterns = [
     path("api/v1/appliances/providers/liebherr/auth", appliances_api.liebherr_auth_view),
     path("api/v1/appliances/providers/liebherr/discover", appliances_api.liebherr_discover_view),
     path("api/v1/appliances/providers/liebherr/sync", appliances_api.liebherr_sync_view),
+    # Power overview, switch control, refresh, and Tuya Local discovery/commissioning/sync.
+    path("api/v1/power", power_api.overview),
+    path("api/v1/power/<slug:device>/command", power_api.device_command),
+    path("api/v1/power/<slug:device>/refresh", power_api.device_refresh),
+    path("api/v1/power/providers/tuya/discover", power_api.tuya_discover_view),
+    path("api/v1/power/providers/tuya/commission", power_api.tuya_commission_view),
+    path("api/v1/power/providers/tuya/sync", power_api.tuya_sync_view),
     path("api/v1/rooms/<room:room>/policy", views.room_policy),
     path("api/v1/rooms/<room:room>/lock", views.room_lock),
     path("api/v1/rooms/<room:room>/commands", views.command),
@@ -68,6 +76,7 @@ urlpatterns = [
     path("api/v1/events/music", music_api.events),
     path("api/v1/events/climate", climate_api.events_stream),
     path("api/v1/events/appliances", appliances_api.events_stream),
+    path("api/v1/events/power", power_api.events_stream),
     path("unifi/media/<path:resource>", views.media),
     path("static/remote/", views.asset, {"name": "index.html"}),
     path("static/remote/<str:name>", views.asset),

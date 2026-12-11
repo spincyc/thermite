@@ -94,4 +94,5 @@ KINDS = {
     "refrigerator": "Refrigerator",
     "freezer": "Freezer",
     "wine_cooler": "Refrigerator",
+    "smart_plug": "PowerOutlet",
 }

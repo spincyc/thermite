@@ -45,7 +45,7 @@
 <h2 id="production">Production runtime on this host</h2>
 <table class="verbs"><tbody><tr><td><a href="#install"><code>thermite install</code></a></td><td>install thermite on this host, with one approval for the whole run</td></tr><tr><td><a href="#upgrade"><code>thermite upgrade</code></a></td><td>update the application, native services and HTTPS gateway together</td></tr><tr><td><a href="#uninstall"><code>thermite uninstall</code></a></td><td>stop thermite here and remove its units; --purge deletes its state</td></tr><tr><td><a href="#rollback"><code>thermite rollback</code></a></td><td>install the commit deployed before the current one, or another</td></tr><tr><td><a href="#status"><code>thermite status</code></a></td><td>what is deployed and running here, against this checkout</td></tr><tr><td><a href="#history"><code>thermite history</code></a></td><td>this host&#x27;s deploys, numbered, the latest last</td></tr><tr><td><a href="#logs"><code>thermite logs</code></a></td><td>every Thermite service&#x27;s log, merged by time; --since and --until pick a range</td></tr><tr><td><a href="#bugreport"><code>thermite bugreport</code></a></td><td>collect versions, status, history, logs and system facts into one archive</td></tr></tbody></table>
 <h2 id="devices">The house&#x27;s devices</h2>
-<table class="verbs"><tbody><tr><td><a href="#dhcp-reservations"><code>thermite dhcp-reservations</code></a></td><td>list the UniFi DHCP reservations the house file needs</td></tr><tr><td><a href="#matrix-settings"><code>thermite matrix-settings</code></a></td><td>show matrix settings that differ from the house file; --apply sets them</td></tr><tr><td><a href="#control4"><code>thermite control4</code></a></td><td>export the Control4 project read-only and compare it</td></tr><tr><td><a href="#discover"><code>thermite discover</code></a></td><td>scan the LAN read-only and compare it with the house file</td></tr><tr><td><a href="#pair"><code>thermite pair</code></a></td><td>pair a TV with runtime, or check the Sony TVs&#x27; pairing</td></tr><tr><td><a href="#device"><code>thermite device</code></a></td><td>everything about one device: what it is, what watches it, what holds now</td></tr><tr><td><a href="#reboot"><code>thermite reboot</code></a></td><td>restart a device now as the nightly reboots do, or list how each went</td></tr><tr><td><a href="#cameras"><code>thermite cameras</code></a></td><td>read camera status, or configure native Protect bridges privately</td></tr><tr><td><a href="#apple-tv"><code>thermite apple-tv</code></a></td><td>run the Apple TV helper runtime calls</td></tr><tr><td><a href="#climate"><code>thermite climate</code></a></td><td>manage the climate helper, credentials, house sync and status</td></tr><tr><td><a href="#appliances"><code>thermite appliances</code></a></td><td>manage the appliances helper, Liebherr HomeAPI key, sync and status</td></tr><tr><td><a href="#ir-profile"><code>thermite ir-profile</code></a></td><td>validate verified IR keys or print an iTach packet without transmitting</td></tr></tbody></table>
+<table class="verbs"><tbody><tr><td><a href="#dhcp-reservations"><code>thermite dhcp-reservations</code></a></td><td>list the UniFi DHCP reservations the house file needs</td></tr><tr><td><a href="#matrix-settings"><code>thermite matrix-settings</code></a></td><td>show matrix settings that differ from the house file; --apply sets them</td></tr><tr><td><a href="#control4"><code>thermite control4</code></a></td><td>export the Control4 project read-only and compare it</td></tr><tr><td><a href="#discover"><code>thermite discover</code></a></td><td>scan the LAN read-only and compare it with the house file</td></tr><tr><td><a href="#pair"><code>thermite pair</code></a></td><td>pair a TV with runtime, or check the Sony TVs&#x27; pairing</td></tr><tr><td><a href="#device"><code>thermite device</code></a></td><td>everything about one device: what it is, what watches it, what holds now</td></tr><tr><td><a href="#reboot"><code>thermite reboot</code></a></td><td>restart a device now as the nightly reboots do, or list how each went</td></tr><tr><td><a href="#cameras"><code>thermite cameras</code></a></td><td>read camera status, or configure native Protect bridges privately</td></tr><tr><td><a href="#apple-tv"><code>thermite apple-tv</code></a></td><td>run the Apple TV helper runtime calls</td></tr><tr><td><a href="#climate"><code>thermite climate</code></a></td><td>manage the climate helper, credentials, house sync and status</td></tr><tr><td><a href="#appliances"><code>thermite appliances</code></a></td><td>manage the appliances helper, Liebherr HomeAPI key, sync and status</td></tr><tr><td><a href="#power"><code>thermite power</code></a></td><td>manage the power helper, Tuya Local smart plugs, keys, status and control</td></tr><tr><td><a href="#ir-profile"><code>thermite ir-profile</code></a></td><td>validate verified IR keys or print an iTach packet without transmitting</td></tr></tbody></table>
 <h2 id="use">Front ends, themes and docs</h2>
 <table class="verbs"><tbody><tr><td><a href="#remote"><code>thermite remote</code></a></td><td>the house remote in a terminal</td></tr><tr><td><a href="#tui"><code>thermite tui</code></a></td><td>the house remote in a terminal on any computer, from its HTTPS gateway</td></tr><tr><td><a href="#handheld"><code>thermite handheld</code></a></td><td>handheld remotes: the bridge to the house, enrolling and forgetting them</td></tr><tr><td><a href="#access"><code>thermite access</code></a></td><td>site login, local identity bootstrap, HTTPS service and room policies</td></tr><tr><td><a href="#theme"><code>thermite theme</code></a></td><td>the flaming bowl mark and color themes: show, check, export</td></tr><tr><td><a href="#docs"><code>thermite docs</code></a></td><td>build the docs site, or export it to the thermite repository</td></tr></tbody></table>
 <h2 id="program">This program</h2>
@@ -88,6 +88,7 @@ the house&#x27;s devices:
   apple-tv             run the Apple TV helper runtime calls
   climate              manage the climate helper, credentials, house sync and status
   appliances           manage the appliances helper, Liebherr HomeAPI key, sync and status
+  power                manage the power helper, Tuya Local smart plugs, keys, status and control
   ir-profile           validate verified IR keys or print an iTach packet without transmitting
 
 front ends, themes and docs:
@@ -1346,8 +1347,8 @@ Name components to read only those (default: all but events):
   events            openHAB&#x27;s events.log: every Item&#x27;s changes (only when named)
   gateway, worker, callbacks
                     the HTTPS gateway, its room policy worker, its callback relay
-  atv, climate, appliances, music
-                    the Apple TV helper, climate helper, appliances helper, Music Assistant
+  atv, climate, appliances, power, music
+                    the Apple TV helper, climate helper, appliances helper, power helper, Music Assistant
   prometheus, grafana, blackbox, node-exporter, metrics-exporter
                     the monitoring services
   boundary, share-gate
@@ -1378,9 +1379,9 @@ that of a sandbox started with thermite sandbox start --userdata DIR.
 
 positional arguments:
   COMPONENT        read only these: runtime, events, gateway, worker, callbacks, atv,
-                   climate, appliances, music, prometheus, grafana, blackbox, node-
-                   exporter, metrics-exporter, boundary, share-gate (default: all but
-                   events)
+                   climate, appliances, power, music, prometheus, grafana, blackbox,
+                   node-exporter, metrics-exporter, boundary, share-gate (default: all
+                   but events)
 
 options:
   -h, --help       show this help message and exit
@@ -2839,6 +2840,260 @@ examples:
   thermite appliances status        query health and every commissioned Liebherr appliance
   thermite appliances status kitchen_fridge --json
                                     print one appliance&#x27;s status as JSON
+</pre></details>
+</section>
+<section class="verb" id="power"><h3><code>thermite power</code></h3><p>Manage the power helper, Tuya Local smart plugs, keys, status and control.</p><pre class="help">usage: thermite power [-h] [--config DIR] ACTION ...
+
+Manage the localhost power helper (lib/oh_power/daemon.py): discover Tuya Local
+smart plugs on the LAN (UDP 6666/6667/7000), run guided setup into
+instance/devices.yaml, commission per-device 16-byte local keys into private
+0600 service state, sync tuya_local devices, serve the loopback HTTP API and
+Prometheus /metrics endpoint, or inspect and switch plugs.
+
+options:
+  -h, --help     show this help message and exit
+  --config DIR   use this private configuration directory
+
+actions:
+  ACTION
+    setup        discover LAN plugs and add them to devices.yaml
+    discover     discover Tuya Local smart plugs on the LAN
+    commission   store a plug&#x27;s private 0600 Tuya local key
+    fetch-key    one-time Tuya Cloud OpenAPI lookup for a plug&#x27;s local_key
+    sync         sync tuya_local devices from devices.yaml to the helper
+    status       inspect smart plug status and electrical telemetry
+    set          turn a commissioned smart plug on or off
+    serve        run the localhost power helper daemon
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+
+private state:
+  Tuya 16-byte local keys and raw device IDs live strictly in private 0700/0600
+  service state (or --secrets DIR for local staging) and are never written to
+  devices.yaml, Git, logs, or normal HTTP responses.
+
+examples:
+  thermite power discover           discover Tuya smart plugs on the local LAN
+  thermite power discover --ip 192.0.2.50 --show-ids
+                                    query one plug directly and print its gwId
+  thermite power setup --ip 192.0.2.50 --id dock_pump --name &#x27;Dock Pump&#x27; --room exterior
+                                    add a discovered plug to devices.yaml
+  thermite power commission dock_pump --verify
+                                    prompt for a local key, verify TCP 6668, and store in 0600 custody
+  thermite power sync               sync tuya_local devices from devices.yaml and hot-refresh
+  thermite power status             query switch state, metering, and health for all plugs
+  thermite power set dock_pump on   turn a commissioned smart plug on
+  thermite power serve              run the localhost helper on 127.0.0.1:13631
+</pre>
+<details id="power-setup"><summary><code>thermite power setup</code></summary><pre class="help">usage: thermite power setup [-h] [--house FILE] [--ip IP] [--id ID] [--name NAME]
+                            [--room ROOM] [--read-only] [--timeout SECONDS] [-n] [--yes]
+                            [--json]
+
+Discover LAN plugs and add them to devices.yaml.
+
+`setup` discovers Tuya Local smart plugs on the local LAN (including active
+v3.5 UDP 7000 solicitation), adds matching entries to instance/devices.yaml
+while preserving comments and formatting, and validates the house file.
+Private local keys never enter devices.yaml.
+
+options:
+  -h, --help         show this help message and exit
+  --house FILE       the house file (default: instance/devices.yaml)
+  --ip IP            probe one plug IPv4 address directly
+  --id ID            device id for a single discovered plug
+  --name NAME        display name for a single discovered plug
+  --room ROOM        room id for new plugs (default: exterior)
+  --read-only        omit controls.control so the plug is observe-only
+  --timeout SECONDS  seconds to wait for LAN UDP discovery (default: 4)
+  -n, --dry-run      report what it would do; change nothing
+  --yes              approve updating devices.yaml up front, unattended: nothing reads
+                     standard input
+  --json             print the report as JSON
+
+switches every verb takes:
+  -q, --quiet        print only errors
+  -v, --verbose      also print, on stderr, the commands and HTTP requests it runs
+  --no-color         no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-discover"><summary><code>thermite power discover</code></summary><pre class="help">usage: thermite power discover [-h] [--ip IP] [--timeout SECONDS] [--show-ids] [--json]
+
+Discover Tuya Local smart plugs on the LAN.
+
+`discover` performs read-only LAN UDP discovery on ports 6666, 6667, and 7000
+(sending a Tuya v3.5 REQ_DEVINFO solicitation) and lists every answering plug&#x27;s
+IP, protocol version, product key, and redacted device ID hint (pass
+--show-ids to print full gwId values).
+
+options:
+  -h, --help         show this help message and exit
+  --ip IP            probe one plug IPv4 address directly
+  --timeout SECONDS  seconds to wait for LAN UDP discovery (default: 4)
+  --show-ids         include full gwId values in output
+  --json             print the report as JSON
+
+switches every verb takes:
+  -q, --quiet        print only errors
+  -v, --verbose      also print, on stderr, the commands and HTTP requests it runs
+  --no-color         no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-commission"><summary><code>thermite power commission</code></summary><pre class="help">usage: thermite power commission [-h] [--house FILE] [--ip IP] [--gw-id GW_ID]
+                                 [--version {3.1,3.3,3.4,3.5}] [--local-key-file FILE |
+                                 --local-key-stdin | --from-env] [--verify]
+                                 [--secrets DIR] [--url URL] [--json]
+                                 device
+
+Store a plug&#x27;s private 0600 Tuya local key.
+
+`commission` stores a smart plug&#x27;s private 16-byte Tuya local_key and gwId in
+0600 service custody (`power/secrets/devices/&lt;id&gt;.json`). On a host with an
+installed power helper, omitting --secrets installs atomically via
+oh_install.secrets (`--power`). Supply the key via --local-key-file,
+--local-key-stdin, --from-env (TUYA_LOCAL_KEY), or an interactive prompt.
+
+positional arguments:
+  device                       device id from instance/devices.yaml
+
+options:
+  -h, --help                   show this help message and exit
+  --house FILE                 the house file (default: instance/devices.yaml)
+  --ip IP                      plug IPv4 address (defaults to devices.yaml)
+  --gw-id GW_ID                Tuya gwId / device ID (auto-discovered over UDP if
+                               omitted)
+  --version {3.1,3.3,3.4,3.5}  Tuya protocol version (default: auto/3.5)
+  --local-key-file FILE        read 16-char local key from FILE
+  --local-key-stdin            read 16-char local key from stdin
+  --from-env                   read 16-char local key from TUYA_LOCAL_KEY
+  --verify                     verify live TCP 6668 status query before saving
+  --secrets DIR                write into local staging DIR instead of service custody
+  --url URL                    post directly to a running helper URL
+  --json                       print the report as JSON
+
+switches every verb takes:
+  -q, --quiet                  print only errors
+  -v, --verbose                also print, on stderr, the commands and HTTP requests it
+                               runs
+  --no-color                   no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-fetch-key"><summary><code>thermite power fetch-key</code></summary><pre class="help">usage: thermite power fetch-key [-h] --gw-id GW_ID [--region {cn,eu,eu-w,in,us,us-e}]
+                                [--access-id ACCESS_ID] [--access-secret-file FILE |
+                                --access-secret-stdin | --from-env]
+                                [--commission DEVICE] [--ip IP]
+                                [--version {3.1,3.3,3.4,3.5}] [--secrets DIR] [--json]
+
+One-time Tuya Cloud OpenAPI lookup for a plug&#x27;s local_key.
+
+`fetch-key` makes a one-time read-only call to the Tuya IoT OpenAPI v2.0 to
+retrieve a device&#x27;s 16-byte local_key by its discovered gwId. Cloud credentials
+are never stored on disk; pass --commission DEVICE --ip IP to store only the
+resulting local_key in 0600 custody so runtime control stays 100% local LAN.
+
+options:
+  -h, --help                    show this help message and exit
+  --gw-id GW_ID                 Tuya device ID (gwId) from `thermite power discover
+                                --show-ids`
+  --region {cn,eu,eu-w,in,us,us-e}
+                                Tuya IoT cloud region (default: us)
+  --access-id ACCESS_ID         Tuya IoT Access ID (or set TUYA_ACCESS_ID)
+  --access-secret-file FILE     read Tuya IoT Access Secret from FILE
+  --access-secret-stdin         read Tuya IoT Access Secret from stdin
+  --from-env                    read Tuya IoT Access Secret from TUYA_ACCESS_SECRET
+  --commission DEVICE           immediately store fetched local_key for DEVICE in 0600
+                                custody
+  --ip IP                       plug IPv4 address when using --commission
+  --version {3.1,3.3,3.4,3.5}   Tuya protocol version (default: 3.5)
+  --secrets DIR                 local staging DIR when using --commission
+  --json                        print the report as JSON
+
+switches every verb takes:
+  -q, --quiet                   print only errors
+  -v, --verbose                 also print, on stderr, the commands and HTTP requests it
+                                runs
+  --no-color                    no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-sync"><summary><code>thermite power sync</code></summary><pre class="help">usage: thermite power sync [-h] [--house FILE] [--secrets DIR] [--url URL] [-n] [--json]
+
+Sync tuya_local devices from devices.yaml to the helper.
+
+`sync` reads every `tuya_local` device in instance/devices.yaml, preserves
+existing commissioned local keys and gwIds in private 0600 custody, updates
+non-secret specs (IP, version, DP mappings, load bounds), and hot-refreshes
+the running helper.
+
+options:
+  -h, --help     show this help message and exit
+  --house FILE   the house file (default: instance/devices.yaml)
+  --secrets DIR  sync directly into local secrets DIR
+  --url URL      helper URL (default: http://127.0.0.1:13631)
+  -n, --dry-run  report what it would do; change nothing
+  --json         print the report as JSON
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-status"><summary><code>thermite power status</code></summary><pre class="help">usage: thermite power status [-h] [--url URL] [--json] [device]
+
+Inspect smart plug status and electrical telemetry.
+
+`status` queries the localhost power helper over loopback HTTP and prints each
+plug&#x27;s switch state, real-time watts/amps/volts/kWh (when metered), online
+status, freshness, and write state.
+
+positional arguments:
+  device         optional single device id
+
+options:
+  -h, --help     show this help message and exit
+  --url URL      helper URL (default: http://127.0.0.1:13631)
+  --json         print the report as JSON
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-set"><summary><code>thermite power set</code></summary><pre class="help">usage: thermite power set [-h] [--url URL] [--json] device {on,off}
+
+Turn a commissioned smart plug on or off.
+
+`set` commands a commissioned, writable smart plug ON or OFF through the
+localhost power helper and reports the confirmed write state.
+
+positional arguments:
+  device         device id
+  {on,off}       target relay state
+
+options:
+  -h, --help     show this help message and exit
+  --url URL      helper URL (default: http://127.0.0.1:13631)
+  --json         print the report as JSON
+
+switches every verb takes:
+  -q, --quiet    print only errors
+  -v, --verbose  also print, on stderr, the commands and HTTP requests it runs
+  --no-color     no color in what it prints (as NO_COLOR=1 does)
+</pre></details>
+<details id="power-serve"><summary><code>thermite power serve</code></summary><pre class="help">usage: thermite power serve [-h] [--listen LISTEN] [--secrets SECRETS] [--allow-remote]
+
+Run the localhost power helper daemon.
+
+`serve` runs the localhost power helper daemon on 127.0.0.1:13631 until
+SIGTERM or Ctrl-C, refusing non-loopback addresses without --allow-remote.
+
+options:
+  -h, --help         show this help message and exit
+  --listen LISTEN    listen address (default: 127.0.0.1:13631)
+  --secrets SECRETS  private 0600 secrets directory
+  --allow-remote     allow binding a non-loopback address
+
+switches every verb takes:
+  -q, --quiet        print only errors
+  -v, --verbose      also print, on stderr, the commands and HTTP requests it runs
+  --no-color         no color in what it prints (as NO_COLOR=1 does)
 </pre></details>
 </section>
 <section class="verb" id="ir-profile"><h3><code>thermite ir-profile</code></h3><p>Validate verified IR keys or print an iTach packet without transmitting.</p><pre class="help">usage: thermite ir-profile [-h] [--config DIR] [--json] [-n]

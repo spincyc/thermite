@@ -202,6 +202,32 @@ def valid_appliances(appliances):
     return appliances
 
 
+def valid_power(power):
+    """The compiled power contract: power helper loopback port, known smart
+    plug devices and optional Prometheus power history."""
+    def text(value, limit=200):
+        return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+
+    try:
+        port = power["port"]
+        devices = power["devices"]
+        history = power.get("history")
+        ok = (set(power) <= {"port", "devices", "history"}
+              and type(port) is int and 1024 <= port <= 65535
+              and isinstance(devices, dict)
+              and all(NAME.fullmatch(ident) and isinstance(spec, dict) and text(spec.get("label"))
+                      and isinstance(spec.get("room"), str) and ROOM_ID.fullmatch(spec["room"])
+                      for ident, spec in devices.items())
+              and (history is None or (isinstance(history, dict)
+                                       and type(history.get("port")) is int
+                                       and 1024 <= history["port"] <= 65535)))
+    except (KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise ValueError("Invalid runtime power contract")
+    return power
+
+
 class RuntimeContract:
     """Compiled server-side facts, independent of browser-provided manifests.
 
@@ -224,7 +250,7 @@ class RuntimeContract:
 
     def __init__(self, rooms, states=None, routing=None, house=None, assets=None, asset_root=None,
                  pairings=None, groups=None, media=None, views=None, history=None, devices=None, music=None,
-                 climate=None, appliances=None, build=None):
+                 climate=None, appliances=None, power=None, build=None):
         data = copy.deepcopy(dict(rooms))
         reads = copy.deepcopy(states or {})
         for ident, room in data.items():
@@ -264,6 +290,7 @@ class RuntimeContract:
         self.music = frozen(valid_music(copy.deepcopy(music), data)) if music is not None else None
         self.climate = frozen(valid_climate(copy.deepcopy(climate))) if climate is not None else None
         self.appliances = frozen(valid_appliances(copy.deepcopy(appliances))) if appliances is not None else None
+        self.power = frozen(valid_power(copy.deepcopy(power))) if power is not None else None
         # Pre-compute plain views once at contract construction instead of
         # recursively deep-copying the whole house on every command or poll.
         self._plain_routing = plain(self.routing)

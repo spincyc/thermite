@@ -48,14 +48,14 @@ CALLBACKS = CollectorRegistry(auto_describe=True)
 
 #: The HTTPS listener, and the opt-in plain-HTTP Guest listener (oh_access.guest).
 LISTENERS = ("https", "guest")
-ROUTES = ("command", "policy", "locks", "history", "alerts", "items", "events", "media", "music", "climate", "appliances", "telemetry", "asset", "auth", "admin", "other")
+ROUTES = ("command", "policy", "locks", "history", "alerts", "items", "events", "media", "music", "climate", "appliances", "power", "telemetry", "asset", "auth", "admin", "other")
 CODE_CLASSES = ("2xx", "3xx", "4xx", "5xx", "aborted")
 REQUEST_BUCKETS = (.01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 15, 20)
 UPSTREAM_KINDS = ("read", "command", "group", "media")
 UPSTREAM_OUTCOMES = ("ok", "http_error", "timeout", "pool_timeout", "error")
 HTTP_VERSIONS = ("1.1", "2")
-#: The event-stream views (oh_identity.streams.VIEWS, plus music, climate and appliances streams).
-VIEWS = ("remote", "home", "pair", "music", "climate", "appliances")
+#: The event-stream views (oh_identity.streams.VIEWS, plus music, climate, appliances and power streams).
+VIEWS = ("remote", "home", "pair", "music", "climate", "appliances", "power")
 SSE_LIMITS = ("peer", "total")
 #: How an event stream ended (oh_identity.streams.closed): its client went
 #: away or the gateway stopped, its credential was revoked, or it failed.
@@ -143,12 +143,14 @@ def route_class(path):
         return "command"
     if path == "/api/v1/locks":
         return "locks"
-    if path in ("/api/v1/history/rooms", "/api/v1/history/climate", "/api/v1/history/appliances"):
+    if path in ("/api/v1/history/rooms", "/api/v1/history/climate", "/api/v1/history/appliances", "/api/v1/history/power"):
         return "history"
     if path == "/api/v1/climate" or path.startswith("/api/v1/climate/"):
         return "climate"
     if path == "/api/v1/appliances" or path.startswith("/api/v1/appliances/"):
         return "appliances"
+    if path == "/api/v1/power" or path.startswith("/api/v1/power/"):
+        return "power"
     if path == "/api/v1/alerts":
         return "alerts"
     if path == "/rest/items" or path.startswith("/rest/items/"):
@@ -289,7 +291,7 @@ class Hub:
     def collect(self):
         # Never imported here: a process that has not loaded it has no hub.
         totals, states, hubs = {}, set(), []
-        for module_name in ("oh_identity.hub", "oh_identity.music_hub", "oh_identity.climate_hub", "oh_identity.appliances_hub"):
+        for module_name in ("oh_identity.hub", "oh_identity.music_hub", "oh_identity.climate_hub", "oh_identity.appliances_hub", "oh_identity.power_hub"):
             module = sys.modules.get(module_name)
             if module is None:
                 continue

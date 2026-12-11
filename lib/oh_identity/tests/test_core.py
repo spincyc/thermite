@@ -90,18 +90,19 @@ class Core(TestCase):
         me = self.request("get", "/api/v1/me").json()
         self.assertEqual(set(me), {"id", "username", "active", "admin", "is_guest", "can_edit", "site", "permissions"})
         self.assertEqual((me["id"], me["username"], me["admin"], me["is_guest"], me["can_edit"]), (0, "Guest", False, True, False))
-        self.assertEqual(me["permissions"], ["appliance.read", "climate.read", "room.control", "site.read"])
+        self.assertEqual(me["permissions"], ["appliance.read", "climate.read", "power.read", "room.control", "site.read"])
         self.signin("operator")
         member = self.request("get", "/api/v1/me").json()
         self.assertEqual((member["admin"], member["is_guest"], member["can_edit"]), (False, False, False))
         self.assertEqual(member["permissions"], ["appliance.control", "appliance.read", "camera.view", "climate.control",
-                                                 "climate.read", "room.control", "site.read"])
+                                                 "climate.read", "power.control", "power.read", "room.control", "site.read"])
         self.signin("owner")
         admin = self.request("get", "/api/v1/me").json()
         self.assertEqual((admin["admin"], admin["can_edit"]), (True, True))
         self.assertEqual(admin["permissions"], ["appliance.control", "appliance.manage", "appliance.read", "camera.view",
                                                 "climate.control", "climate.manage", "climate.read",
-                                                "pairing.manage", "room.control", "settings.manage",
+                                                "pairing.manage", "power.control", "power.manage", "power.read",
+                                                "room.control", "settings.manage",
                                                 "site.read", "users.manage"])
 
     def test_member_controls_unlocked_but_cannot_administer(self):

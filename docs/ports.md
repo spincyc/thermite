@@ -1,6 +1,6 @@
 # Thermite listening ports
 
-Thermite's default TCP listeners occupy **13600–13630**: the optional
+Thermite's default TCP listeners occupy **13600–13631**: the optional
 plain-HTTP Guest controls on **13600**, the HTTPS application on **13601**,
 and every other listener after them, in the order below. `lib/oh_ports.py`
 owns the allocation.
@@ -51,6 +51,7 @@ fails before starting them starts `thermite.target`, and so every service.
 | 13628 | Music Assistant audio streams (`music:` hosts only) | Every address: the speakers fetch what they play from it |
 | 13629 | Climate helper HTTP (houses with climate integrations) | 127.0.0.1 only |
 | 13630 | Appliances helper HTTP (houses with appliance integrations) | 127.0.0.1 only |
+| 13631 | Power helper HTTP (houses with smart plug / power integrations) | 127.0.0.1 only |
 
 HTTPS is the application entry point whether or not an account exists.
 [Moving the HTTPS application](#moving-the-https-application) explains its
@@ -165,7 +166,7 @@ ports, the usual application defaults displaced above, and Kubernetes' default
 [Prysm's QUIC listener](https://github.com/OffchainLabs/prysm/discussions/14728)
 and the [AgentTeams dashboard](https://github.com/agentteams-group/agentteams-dashboard).
 Targeted searches found no known open-source default allocation for
-13600–13625, the run first chosen; 13626–13630, added later, lie in the same
+13600–13625, the run first chosen; 13626–13631, added later, lie in the same
 unassigned block. This is a local convention,
 not an IANA reservation or a promise that no other program uses those
 numbers. Startup preconditions still check whether required ports are

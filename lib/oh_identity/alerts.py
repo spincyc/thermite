@@ -55,7 +55,7 @@ from datetime import datetime
 import httpx
 
 import oh_units
-from oh_metrics import alerts as catalogue, appliances as appliances_metrics, climate as climate_metrics
+from oh_metrics import alerts as catalogue, appliances as appliances_metrics, climate as climate_metrics, power as power_metrics
 from oh_metrics.exporter import HOUSE_ROOM
 
 LOG = logging.getLogger(__name__)
@@ -86,6 +86,7 @@ ABOUT = {
     "ThermiteServiceMetricsStale": ("name", UNITS, None),
     **climate_metrics.ALERT_ABOUT,
     **appliances_metrics.ALERT_ABOUT,
+    **power_metrics.ALERT_ABOUT,
 }
 #: The labels that make an alert one of a part of the house.
 PLACES = ("room", "zone", "device")

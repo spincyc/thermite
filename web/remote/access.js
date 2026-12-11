@@ -69,7 +69,13 @@
     unknown_appliance: "thermite does not know that appliance.",
     liebherr_auth_failed: "Liebherr SmartDevice HomeAPI rejected that API key. Check the key and try again.",
     liebherr_auth_required: "Enter a Liebherr SmartDevice HomeAPI key before syncing appliances.",
-    liebherr_sync_conflict: "Could not match a Liebherr appliance automatically. Pick the cloud device or sync from CLI."
+    liebherr_sync_conflict: "Could not match a Liebherr appliance automatically. Pick the cloud device or sync from CLI.",
+    power_forbidden: "Sign in with an account that can control smart plugs.",
+    power_unavailable: "Smart plug control is unavailable right now. Try again in a moment.",
+    power_not_configured: "This thermite host has no configured smart plugs.",
+    unknown_power_device: "thermite does not know that smart plug.",
+    tuya_auth_failed: "The smart plug rejected the Tuya local key. Check the 16-character local key and protocol version.",
+    tuya_commission_failed: "Smart plug commissioning failed. Check IP, Device ID, and 16-character local key."
   };
   // The gateway sends a stream frame at least this often: a heartbeat,
   // {"type":"heartbeat"}, while it has nothing else (oh_identity.streams.HEARTBEAT).
@@ -126,9 +132,9 @@
   // Everyone reads the site and controls unlocked rooms; climate and appliances are read-only
   // for LAN Guests; accounts add camera media and climate/appliance control; admins manage the site.
   const PERMISSIONS = [
-    "site.read", "room.control", "climate.read", "appliance.read",
-    "camera.view", "climate.control", "appliance.control",
-    "settings.manage", "users.manage", "pairing.manage", "climate.manage", "appliance.manage"
+    "site.read", "room.control", "climate.read", "appliance.read", "power.read",
+    "camera.view", "climate.control", "appliance.control", "power.control",
+    "settings.manage", "users.manage", "pairing.manage", "climate.manage", "appliance.manage", "power.manage"
   ];
   // An https: origin and nothing more, or null.
   function secureOrigin(value) {

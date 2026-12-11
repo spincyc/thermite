@@ -38,7 +38,7 @@ COMMAND_RULES = {
     "globalcache_ir.js": 1, "heos.js": 2, "liebherr_cloud/liebherr_cloud.js": 1,
     "nuheat_http/nuheat_http.js": 1, "pyatv_http/pyatv_http.js": 1,
     "sonos_control.js": 1, "sony_adcp/sony_adcp.js": 1, "sony_ip_control/sony_ip_control.js": 1,
-    "tekmar_cloud/tekmar_cloud.js": 2, "vrroom_telnet/vrroom_telnet.js": 1, "yoke_ywp/yoke_ywp.js": 1}
+    "tekmar_cloud/tekmar_cloud.js": 2, "tuya_local/tuya_local.js": 1, "vrroom_telnet/vrroom_telnet.js": 1, "yoke_ywp/yoke_ywp.js": 1}
 
 
 def scripts():
@@ -274,7 +274,7 @@ class Tally(unittest.TestCase):
         polling = {module.NAME for module in integrations.REGISTRY if "SOURCE" in vars(module)
                    and concludes.search(Path(module.SOURCE).read_text(encoding="utf-8"))}
         self.assertEqual(polling, {"avpro_telnet", "liebherr_cloud", "nuheat_http", "pyatv_http", "sony_adcp", "sony_ip_control",
-                                   "tekmar_cloud", "vrroom_telnet", "yoke_ywp"})
+                                   "tekmar_cloud", "tuya_local", "vrroom_telnet", "yoke_ywp"})
         self.assertEqual({module.NAME for module in integrations.REGISTRY if module.READS}, polling)
         for device, check in ((check["device"], check) for check in oh_metrics.exporter_map(House(EXAMPLE))["health_checks"]):
             if check["check"] == "reads":

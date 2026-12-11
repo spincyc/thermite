@@ -16,13 +16,15 @@
       detail: "Zones, schedules and hydronic plant", note: "Named presets, time-of-day schedules and boiler plant", compact: "Zones, presets & plant" },
     { id: "appliances", screen: "appliances", key: "F12", label: "Appliances", href: "appliances.html", top: true, module: true, guest: true,
       detail: "Refrigeration and kitchen appliances", note: "Zones, SuperCool/SuperFrost, IceMaker and modes", compact: "Fridges, freezers & modes" },
+    { id: "power", screen: "power", key: "W", label: "Power", href: "power.html", top: true, module: true, guest: true,
+      detail: "Smart plugs and electrical loads", note: "Local switches, metering and load checks", compact: "Smart plugs & loads" },
     { id: "system", screen: "system", key: "F10", label: "System", href: "system.html", top: true, system: true },
     { id: "settings", screen: "settings", key: "F7", label: "Room settings", href: "settings.html", account: true, auth: true },
     { id: "users", screen: "users", key: "F8", label: "Users", href: "users.html", parent: "system", admin: true, account: true },
     { id: "access", screen: "account", key: "F9", label: "Account", href: "access.html", account: true }
   ].map(entry => Object.freeze({ ...entry, path: {
     home: "/", remotes: "/remotes/", pairing: "/pairing/", security: "/security/",
-    cameras: "/cameras/", site: "/site/", climate: "/climate/", appliances: "/appliances/",
+    cameras: "/cameras/", site: "/site/", climate: "/climate/", appliances: "/appliances/", power: "/power/",
     system: "/system/", settings: "/room-settings/", users: "/users/", access: "/account/"
   }[entry.id] }));
   // Generated pages carry this marker. Source previews keep relative links.

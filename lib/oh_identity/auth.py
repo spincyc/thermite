@@ -87,12 +87,14 @@ PROBLEMS = frozenset({
     "liebherr_sync_conflict", "login_required", "login_throttled",
     "invalid_query", "invalid_ref", "media_unavailable", "method_not_allowed", "missing_field", "mixed_authentication",
     "music_failed", "music_not_configured", "music_unavailable", "music_unclaimed", "not_found",
-    "policy_unavailable", "revision_conflict", "room_locked", "room_state_changed", "room_state_unavailable",
+    "policy_unavailable", "power_forbidden", "power_not_configured", "power_unavailable",
+    "revision_conflict", "room_locked", "room_state_changed", "room_state_unavailable",
     "runtime_busy", "runtime_not_configured", "runtime_unavailable", "secure_connection_required",
     "security_unavailable", "session_expired", "session_required", "tekmar_auth_failed", "tekmar_auth_required",
     "tekmar_sync_conflict", "telemetry_throttled", "tidal_not_started",
-    "too_many_streams", "unknown_action", "unknown_appliance", "unknown_building", "unknown_event", "unknown_field",
-    "unknown_preset", "unknown_room", "unknown_speaker", "unknown_zone", "zone_locked", "other"})
+    "too_many_streams", "tuya_auth_failed", "tuya_commission_failed",
+    "unknown_action", "unknown_appliance", "unknown_building", "unknown_event", "unknown_field",
+    "unknown_power_device", "unknown_preset", "unknown_room", "unknown_speaker", "unknown_zone", "zone_locked", "other"})
 for _code in PROBLEMS:
     metrics.PROBLEMS.labels(_code)
 

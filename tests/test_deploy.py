@@ -50,10 +50,18 @@ APPLIANCES_HOUSE = House({
          "controls": {"observe": ["liebherr_cloud"], "control": ["liebherr_cloud"]}},
     ],
 })
+POWER_HOUSE = House({
+    "version": 2,
+    "rooms": {"dock": {"label": "Dock", "tag": "Outdoor"}},
+    "devices": [
+        {"id": "dock_plug", "room": "dock", "kind": "smart_plug", "make": "Tuya", "model": "Smart Plug",
+         "ip": "192.0.2.41", "controls": {"observe": ["tuya_local"], "control": ["tuya_local"]}},
+    ],
+})
 ALL_HELPERS_HOUSE = House({
     "version": 2,
     "rooms": {"den": {"label": "Den", "tag": "Room"}, "bath": {"label": "Bath", "tag": "Bathroom"},
-              "kitchen": {"label": "Kitchen", "tag": "Kitchen"}},
+              "kitchen": {"label": "Kitchen", "tag": "Kitchen"}, "dock": {"label": "Dock", "tag": "Outdoor"}},
     "devices": [
         {"id": "den_atv", "room": "den", "kind": "streamer", "make": "Apple", "model": "AppleTV14,1",
          "ip": "192.0.2.40", "controls": {"control": ["pyatv_http"]}},
@@ -61,6 +69,8 @@ ALL_HELPERS_HOUSE = House({
          "controls": {"control": ["nuheat_http"]}},
         {"id": "kitchen_fridge", "room": "kitchen", "kind": "refrigerator", "make": "Liebherr", "model": "CS 2092",
          "controls": {"observe": ["liebherr_cloud"], "control": ["liebherr_cloud"]}},
+        {"id": "dock_plug", "room": "dock", "kind": "smart_plug", "make": "Tuya", "model": "Smart Plug",
+         "ip": "192.0.2.41", "controls": {"observe": ["tuya_local"], "control": ["tuya_local"]}},
     ],
 })
 
@@ -161,7 +171,7 @@ class Units(unittest.TestCase):
     def test_every_payload_renderer_refuses_root_or_invalid_numeric_identity(self):
         service = deploy.metrics.services(HOST)[0]
         renderers = (deploy.render_units, deploy.render_quadlet, deploy.render_atv_quadlet,
-                     deploy.render_climate_quadlet, deploy.render_appliances_quadlet,
+                     deploy.render_climate_quadlet, deploy.render_appliances_quadlet, deploy.render_power_quadlet,
                      lambda versions, host: deploy.render_metrics_quadlet(versions, host, service),
                      deploy.render_music_quadlet, deploy.prepare_openhab_argv)
         for uid, gid in ((0, 9001), (9001, 0), (-1, 9001), (9001, -1), (True, 9001),
@@ -299,6 +309,15 @@ class Units(unittest.TestCase):
         self.assertNotIn(deploy.ATV_QUADLET, with_appliances)
         self.assertIn(f"127.0.0.1:{oh_ports.APPLIANCES_PORT}", with_appliances[deploy.APPLIANCES_QUADLET])
         self.assertNotIn(deploy.APPLIANCES_QUADLET, deploy.render_units(VERSIONS, HOST))
+        # Power unit is emitted only when a house declares a power helper.
+        self.assertFalse(deploy.needs_power(None))
+        self.assertTrue(deploy.needs_power(POWER_HOUSE))
+        with_power = deploy.render_units(VERSIONS, HOST, POWER_HOUSE)
+        self.assertIn(deploy.POWER_QUADLET, with_power)
+        self.assertIn(deploy.CONTAINER_DROPINS[oh_units.POWER], with_power)
+        self.assertNotIn(deploy.ATV_QUADLET, with_power)
+        self.assertIn(f"127.0.0.1:{oh_ports.POWER_PORT}", with_power[deploy.POWER_QUADLET])
+        self.assertNotIn(deploy.POWER_QUADLET, deploy.render_units(VERSIONS, HOST))
 
     def test_target_groups_only_thermite_members_and_services_share_the_slice(self):
         rendered = deploy.render_units(VERSIONS, MUSIC_HOST)
@@ -349,7 +368,8 @@ class Units(unittest.TestCase):
                     if "Container" in parsed:
                         containers.add(parsed["Container"]["ContainerName"])
         self.assertEqual(containers, set(oh_units.CONTAINERS.values()) - {
-            oh_units.CONTAINERS[oh_units.CLIMATE], oh_units.CONTAINERS[oh_units.APPLIANCES]})
+            oh_units.CONTAINERS[oh_units.CLIMATE], oh_units.CONTAINERS[oh_units.APPLIANCES],
+            oh_units.CONTAINERS[oh_units.POWER]})
 
     def test_runtime_heap_is_bounded_alike_in_the_unit_and_the_sandbox(self):
         self.assertEqual(deploy.JAVA_HEAP_OPTS.split(), ["-Xmx1536m", "-XX:+ExitOnOutOfMemoryError"])

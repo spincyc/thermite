@@ -59,7 +59,7 @@ import re
 
 import oh_units
 
-from . import alerts, appliances as appliances_metrics, climate as climate_metrics
+from . import alerts, appliances as appliances_metrics, climate as climate_metrics, power as power_metrics
 from .builders import (
     BUILDERS as BUILDERS,
     DATASOURCE as DATASOURCE,
@@ -111,18 +111,19 @@ from .exporter import (FAILURE_REASONS, HOUSE_LABEL, HOUSE_ROOM, OPERATION_OUTCO
                        ROUND_SECONDS, ROUTE_BUCKETS)
 from .yoke import JOB as YOKE_JOB
 
-HOUSE, SWITCHING, DEVICES, OPENHAB, HOST, USAGE, YOKE, CLIMATE, APPLIANCES = (
-    "house", "switching", "devices", "openhab", "host", "usage", "yoke", "climate", "appliances")
+HOUSE, SWITCHING, DEVICES, OPENHAB, HOST, USAGE, YOKE, CLIMATE, APPLIANCES, POWER = (
+    "house", "switching", "devices", "openhab", "host", "usage", "yoke", "climate", "appliances", "power")
 #: Fixed for good: Grafana's file provisioning ties a board's internal id to
 #: its file and may not delete (disableDeletion), so a new uid for a file it
 #: already provisioned can never be saved ("deprecatedInternalID ... is
 #: already in use"), and that board stops updating.
 UIDS = {HOUSE: "thermite-house", SWITCHING: "thermite-switching", DEVICES: "thermite-devices",
         OPENHAB: "thermite-openhab", HOST: "thermite-host", USAGE: "thermite-usage", YOKE: "thermite-yoke",
-        CLIMATE: climate_metrics.DASHBOARD_UID, APPLIANCES: appliances_metrics.DASHBOARD_UID}
+        CLIMATE: climate_metrics.DASHBOARD_UID, APPLIANCES: appliances_metrics.DASHBOARD_UID,
+        POWER: power_metrics.DASHBOARD_UID}
 TITLES = {HOUSE: "House health", SWITCHING: "Switching & remotes", DEVICES: "Devices", OPENHAB: "openHAB runtime",
           HOST: "Host", USAGE: "Usage", YOKE: "Yoke", CLIMATE: climate_metrics.DASHBOARD_TITLE,
-          APPLIANCES: appliances_metrics.DASHBOARD_TITLE}
+          APPLIANCES: appliances_metrics.DASHBOARD_TITLE, POWER: power_metrics.DASHBOARD_TITLE}
 
 #: The openHAB Metrics add-on's series, as openHAB 5.2.3 serves them at
 #: /rest/metrics/prometheus (read from a booted test openHAB; thermite test
@@ -586,7 +587,8 @@ def _known(expr: str, valid: str) -> str:
     return f"(({expr}) and on() {valid}) or vector(NaN)"
 
 
-def house(mapping: dict, probes: list[dict], *, appliances_enabled: bool = False, appliances_count: int = 0) -> dict:
+def house(mapping: dict, probes: list[dict], *, appliances_enabled: bool = False, appliances_count: int = 0,
+          power_enabled: bool = False, power_count: int = 0) -> dict:
     board = Board()
     zones = _zones(mapping)
     required_speakers = [row for row in _speakers(mapping) if not _optional_device(mapping, row[1])]
@@ -647,7 +649,8 @@ def house(mapping: dict, probes: list[dict], *, appliances_enabled: bool = False
                                "or the gateway's metrics file is missing. A click opens Switching & remotes.",
                    to=link(SWITCHING)), wide, TILE)
     board.add(_attention(mapping), 24, 6)
-    lower_wide = 8 if appliances_enabled else 12
+    lower_count = 2 + (1 if appliances_enabled else 0) + (1 if power_enabled else 0)
+    lower_wide = 24 // lower_count
     board.add(stat("Alerts firing", 'count(ALERTS{alertstate="firing"}) or vector(0)',
                    steps=((OK, None), (WARN, 1)),
                    description="Alerts firing now, every one Prometheus has: the table below lists them. The "
@@ -664,6 +667,17 @@ def house(mapping: dict, probes: list[dict], *, appliances_enabled: bool = False
                        description="Monitored refrigeration appliances reporting online. Reads Unknown when the "
                                    "appliances helper is down. A click opens Appliances.",
                        to=link(APPLIANCES)), lower_wide, TILE)
+    if power_enabled:
+        pwr_job = f'job="{power_metrics.JOB}"'
+        pwr_up = f"(max(thermite_power_helper_up{{{pwr_job}}}) == 1)"
+        pwr_unit = f"suffix: of {power_count}" if power_count > 0 else "suffix: online"
+        pwr_ok = power_count if power_count > 0 else 1
+        board.add(stat("Power",
+                       f"(sum(thermite_power_device_online{{{pwr_job}}} == 1) or vector(0)) and on() {pwr_up}",
+                       pwr_unit, steps=((WARN, None), (OK, pwr_ok)),
+                       description="Commissioned smart plugs reporting online. Reads Unknown when the power helper "
+                                   "is down. A click opens Power.",
+                       to=link(POWER)), lower_wide, TILE)
     daemons = _units(alerts.active_daemons(mapping))
     problems = " + ".join((
         f'(count(up{{job!="{YOKE_JOB}"}} == 0) or vector(0))',
@@ -1528,13 +1542,18 @@ def yoke() -> dict:
 
 
 def render(mapping: dict, probes: list[dict], *, yoke_enabled: bool = False, climate_enabled: bool = False,
-           climate_house=None, appliances_enabled: bool = False, appliances_house=None, targets: int = 0) -> dict[str, dict]:
+           climate_house=None, appliances_enabled: bool = False, appliances_house=None,
+           power_enabled: bool = False, power_house=None, targets: int = 0) -> dict[str, dict]:
     """{name: dashboard} for the exporter map and the device probes; `targets`
     is how many scrape targets prometheus.yml has."""
     appliances_count = len(appliances_metrics._template_labels(
         appliances_house if appliances_house is not None else mapping
     )) if appliances_enabled else 0
-    result = {HOUSE: house(mapping, probes, appliances_enabled=appliances_enabled, appliances_count=appliances_count),
+    power_count = len(power_metrics._template_labels(
+        power_house if power_house is not None else mapping
+    )) if power_enabled else 0
+    result = {HOUSE: house(mapping, probes, appliances_enabled=appliances_enabled, appliances_count=appliances_count,
+                           power_enabled=power_enabled, power_count=power_count),
               SWITCHING: switching(mapping), DEVICES: devices(mapping, probes),
               OPENHAB: openhab(mapping), HOST: host(targets, mapping), USAGE: usage(mapping)}
     if yoke_enabled:
@@ -1543,4 +1562,6 @@ def render(mapping: dict, probes: list[dict], *, yoke_enabled: bool = False, cli
         result[CLIMATE] = climate_metrics.dashboard(climate_house if climate_house is not None else mapping)
     if appliances_enabled:
         result[APPLIANCES] = appliances_metrics.dashboard(appliances_house if appliances_house is not None else mapping)
+    if power_enabled:
+        result[POWER] = power_metrics.dashboard(power_house if power_house is not None else mapping)
     return result

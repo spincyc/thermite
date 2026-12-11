@@ -37,11 +37,12 @@ from oh_install import ingress  # noqa: E402
 from tests import test_generated_output  # noqa: E402
 from tests.test_deploy import MUSIC_HOST, VERSIONS  # noqa: E402
 
-#: A fictional house using every optional helper service (ATV + climate + appliances).
+#: A fictional house using every optional helper service (ATV + climate + appliances + power).
 ALL_HELPERS_HOUSE = House({
     "version": 2,
     "rooms": {"den": {"label": "Den", "tag": "Room"}, "bath": {"label": "Bath", "tag": "Bathroom"},
-              "kitchen": {"label": "Kitchen", "tag": "Kitchen"}},
+              "kitchen": {"label": "Kitchen", "tag": "Kitchen"},
+              "dock": {"label": "Dock", "tag": "Outdoor"}},
     "devices": [
         {"id": "den_atv", "room": "den", "kind": "streamer", "make": "Apple", "model": "AppleTV14,1",
          "ip": "192.0.2.40", "controls": {"control": ["pyatv_http"]}},
@@ -49,6 +50,8 @@ ALL_HELPERS_HOUSE = House({
          "controls": {"control": ["nuheat_http"]}},
         {"id": "kitchen_fridge", "room": "kitchen", "kind": "refrigerator", "make": "Liebherr", "model": "CS 2092",
          "controls": {"observe": ["liebherr_cloud"], "control": ["liebherr_cloud"]}},
+        {"id": "dock_plug", "room": "dock", "kind": "smart_plug", "make": "Tuya", "model": "Smart Plug",
+         "ip": "192.0.2.41", "controls": {"observe": ["tuya_local"], "control": ["tuya_local"]}},
     ],
 })
 

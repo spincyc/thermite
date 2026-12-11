@@ -233,6 +233,53 @@ def appliances(house: House, conf: Conf, metrics_port: int | None = None) -> dic
     }
 
 
+def power(house: House, conf: Conf, metrics_port: int | None = None) -> dict | None:
+    """The compiled power contract (oh_identity.power_api): loopback helper
+    port, smart plug devices (from the power() integration hook), and
+    Prometheus port for switch/power history. None when the house has none."""
+    import oh_ports
+
+    devices: dict[str, dict] = {}
+    for device in house.devices:
+        desc = remote_model.power_device(device)
+        if not desc:
+            continue
+        room_id = device["room"]
+        provider = str(desc.get("provider") or "power")
+        entry: dict = {
+            "id": device["id"],
+            "room": room_id,
+            "room_label": house.room_label(room_id),
+            "label": str(device.get("name") or house.room_label(room_id) or device["id"]),
+            "kind": str(device.get("kind") or "smart_plug"),
+            "model": str(device.get("model") or ""),
+            "provider": provider,
+            "version": str(desc.get("version") or "3.5"),
+            "poll_interval_s": int(desc.get("poll_interval_s") or 30),
+            "control": bool(desc.get("control", False)),
+            "items": dict(desc.get("items") or {}),
+        }
+        if device.get("ip"):
+            entry["ip"] = str(device["ip"])
+        if desc.get("product_key"):
+            entry["product_key"] = str(desc["product_key"])
+        for opt in (
+            "switch_dp", "current_dp", "power_dp", "voltage_dp", "energy_dp",
+            "current_scale", "power_scale", "voltage_scale", "energy_scale",
+            "expected_min_watts", "expected_max_watts",
+        ):
+            if opt in desc and desc[opt] is not None:
+                entry[opt] = desc[opt]
+        devices[device["id"]] = entry
+    if not devices:
+        return None
+    return {
+        "port": oh_ports.POWER_PORT,
+        "devices": devices,
+        "history": {"port": oh_ports.checked("prometheus", metrics_port or oh_ports.DEFAULTS["prometheus"])},
+    }
+
+
 def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics_port: int | None = None,
             music_host: dict | None = None) -> dict:
     """Serializable RuntimeContract kwargs, derived only from server-side facts.
@@ -490,13 +537,15 @@ def compile(house: House, conf: Conf, *, asset_root: Path | None = None, metrics
                     **({"admin": True} if name in remote_system.ADMIN_ASSETS else {})} for name in remote.FILES}
     compiled_climate = climate(house, conf, metrics_port)
     compiled_appliances = appliances(house, conf, metrics_port)
+    compiled_power = power(house, conf, metrics_port)
     return {"rooms": rooms, "devices": contract_devices, "states": states, "routing": table,
             "house": copy.deepcopy(house.data), "assets": assets, "build": build,
             "asset_root": str(Path(asset_root).resolve()) if asset_root else None, "pairings": pairings, "groups": groups, "media": media,
             "views": views(house, rooms, activity, pairings), "history": history(house, conf, rooms, metrics_port),
             **({"music": music(house, guards, music_host)} if music_host is not None else {}),
             **({"climate": compiled_climate} if compiled_climate is not None else {}),
-            **({"appliances": compiled_appliances} if compiled_appliances is not None else {})}
+            **({"appliances": compiled_appliances} if compiled_appliances is not None else {}),
+            **({"power": compiled_power} if compiled_power is not None else {})}
 
 
 def views(house: House, rooms: dict, activity: dict, pairings: dict) -> dict:

@@ -385,6 +385,8 @@ def show(args, host: dict) -> int:
             trees.insert(2, ("climate", layout.climate_app, "climate_app"))
         if "appliances_app" in record or (getattr(layout, "appliances_app", None) is not None and layout.appliances_app.is_dir()):
             trees.insert(2, ("appliances", layout.appliances_app, "appliances_app"))
+        if "power_app" in record or (getattr(layout, "power_app", None) is not None and layout.power_app.is_dir()):
+            trees.insert(2, ("power", layout.power_app, "power_app"))
         for label, target, key in trees:
             if key not in record and not target.is_dir():
                 report["trees"][label] = None
@@ -418,6 +420,8 @@ def show(args, host: dict) -> int:
         services = (*services, oh_units.CLIMATE)
     if any(name == deploy.APPLIANCES_QUADLET and how != "unwanted" for name, _, how in units) and oh_units.APPLIANCES not in services:
         services = (*services, oh_units.APPLIANCES)
+    if any(name == deploy.POWER_QUADLET and how != "unwanted" for name, _, how in units) and oh_units.POWER not in services:
+        services = (*services, oh_units.POWER)
     for service, active in deploy.service_states(services).items():
         report["services"][service] = active
         if active != "active":

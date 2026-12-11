@@ -147,6 +147,12 @@ def appliance_device(device: dict) -> dict | None:
     return next((desc for module in integrations.defining("appliance") if (desc := module.appliance(device))), None)
 
 
+def power_device(device: dict) -> dict | None:
+    """The first integration's (in power()'s order) power descriptor
+    for the device (oh_integrations power()); None without one."""
+    return next((desc for module in integrations.defining("power") if (desc := module.power(device))), None)
+
+
 def quiet_routes(house: House, ident: str) -> list[dict]:
     """The routes that feed a device and can carry it no sound: for each
     routed room whose `audio` it is and whose sources include some that
