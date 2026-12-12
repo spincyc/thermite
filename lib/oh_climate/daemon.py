@@ -43,7 +43,7 @@ import tempfile
 import threading
 import urllib.parse
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -609,6 +609,7 @@ class _TekmarBuildingState:
         self.snapshot: tekmar_api.TekmarBuildingSnapshot | None = None
         self.last_attempt: datetime | None = None
         self.error: str | None = None
+        self.null_status_streak: int = 0
         self.scene_write = _TekmarWriteTrack()
         self.zone_writes: dict[str, _TekmarWriteTrack] = {}
         self.lock = asyncio.Lock()
@@ -1037,6 +1038,37 @@ class ClimateService:
             state.error = err.code
             self.log(f"{contract.building_id}: tekmar poll failed ({err.code})")
             return False, err.code
+        prev = state.snapshot
+        if snap.online:
+            state.null_status_streak = 0
+        elif snap.status is None:
+            gw_age_s = (
+                (snap.received_at - snap.gateway_updated_at).total_seconds()
+                if snap.gateway_updated_at is not None
+                else None
+            )
+            gw_fresh = gw_age_s is not None and -60.0 <= gw_age_s <= self.tekmar_stale_after_s
+            if (
+                prev is not None
+                and prev.online
+                and state.null_status_streak < 1
+                and gw_fresh
+                and (snap.system is not None or bool(snap.zones))
+            ):
+                # Tekmar's /buildings summary intermittently returns status: null for
+                # a single poll while the gateway is still updating seconds ago; hold
+                # online through one fresh blip and flip offline if it persists.
+                state.null_status_streak += 1
+                snap = replace(
+                    snap,
+                    online=True,
+                    status=prev.status,
+                    zones=tuple(replace(z, online=True) for z in snap.zones),
+                )
+            else:
+                state.null_status_streak += 1
+        else:
+            state.null_status_streak = 0
         state.snapshot = snap
         state.error = None
         self._reconcile_tekmar_readback(contract, state, snap)

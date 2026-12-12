@@ -577,6 +577,9 @@
         ? shown.unconfirmed + " was not confirmed: " + room.label + " did not report it. Check the room before choosing again" : null;
       if (unconfirmed) shown.spoken += ". " + shown.unconfirmed + " was not confirmed";
       const problems = [shown.problem, unconfirmed].concat(room.devices.map((device) => {
+        // Climate devices live on the Climate page and their problem Items are
+        // not part of AV activity.json; never surface them in Watch room alerts.
+        if (house && house.devices && house.devices[device.id] && house.devices[device.id].climate) return null;
         const problem = backend.problemOf(device.id);
         return problem ? device.label + " " + problem : null;
       })).filter(Boolean);

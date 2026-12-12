@@ -185,6 +185,39 @@ const all = frame => frame.grid.rows.map(row => row.map(cell => cell.ch).join(""
                                 timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_climate_device_problems_never_surface_in_watch_room_view(self):
+        script = r'''
+const assert = require("node:assert/strict");
+const Main = require("./tui/remote/main"), Shared = require("./tui/remote/shared");
+console.info = console.log = () => {};
+(async () => {
+  const shared = Shared.load();
+  const house = JSON.parse(JSON.stringify(shared.house));
+  house.devices.first_floor_thermostat = {
+    label: "First Floor", short: "First Floor", kind: "thermostat", model: "553",
+    problem: "first_floor_thermostat_problem",
+    climate: { items: { problem: "first_floor_thermostat_problem" } },
+  };
+  house.rooms[0].devices.push("first_floor_thermostat");
+  const customShared = Object.assign({}, shared, { house });
+  const parts = Main.assemble(Main.parse(["--mock", "--still", "--latency", "0"]), { shared: customShared, setInterval: () => 0, clearInterval() {} });
+  const { session, backend, controller } = parts;
+  await controller.start(house.rooms[0].id);
+  const room = session.room(house.rooms[0].id);
+  backend.simulateProblem("first_floor_thermostat", "unreachable");
+  assert.equal(session.view(room, session.state(room.id)).problem, undefined, "climate problem must not appear in Watch room view");
+  const avDev = room.devices.find(d => house.devices[d.id].problem && !house.devices[d.id].climate);
+  assert(avDev, "expected an AV device with a problem item");
+  backend.simulateProblem(avDev.id, "unreachable");
+  assert(session.view(room, session.state(room.id)).problem.includes(avDev.label), "AV device problem must still surface");
+  controller.stop();
+})().then(() => process.exit(0), (error) => { console.error(error); process.exit(1); });
+'''
+        env = {key: value for key, value in os.environ.items() if key != "THERMITE_REMOTE_HOUSE_FILE"}
+        result = subprocess.run([shutil.which("node"), "-e", script], cwd=AREA, env=env, capture_output=True, text=True,
+                                timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

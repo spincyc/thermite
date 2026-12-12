@@ -1319,6 +1319,62 @@ class TekmarCliCommands(unittest.TestCase):
                 self.assertEqual(installed_b.building_uuid, "00000000-0000-4000-8000-000000000101")
                 self.assertTrue(installed_b.writes_enabled)
 
+    def test_transient_null_status_blip_holds_online_when_gateway_fresh_and_drops_if_persisting(self):
+        clock = [datetime(2026, 12, 12, 1, 0, 20, tzinfo=timezone.utc)]
+        buildings = oh_climate_sim.default_tekmar_buildings()
+        buildings["main_house"].updated = "2026-12-12T01:00:10Z"
+        with oh_climate_sim.TekmarServer(buildings, now=lambda: clock[0]) as server:
+            # 1. Healthy baseline poll.
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house")
+            self.assertEqual(code, 200)
+            self.assertTrue(bldg["online"])
+            self.assertEqual(bldg["status"], "Okay")
+
+            # 2. Single transient status=None poll while gateway_updated_at is fresh (10s old) holds online=True.
+            clock[0] = datetime(2026, 12, 12, 1, 1, 20, tzinfo=timezone.utc)
+            server.cloud.buildings["main_house"].status = None
+            server.cloud.buildings["main_house"].updated = "2026-12-12T01:01:10Z"
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST")
+            self.assertEqual(code, 200)
+            self.assertTrue(bldg["online"])
+            self.assertEqual(bldg["status"], "Okay")
+            self.assertTrue(bldg["zones"]["great_room_stat"]["online"])
+            _, _, mtext = _http_text(f"{server.url}/metrics")
+            _, series = _parse_prom(mtext)
+            self.assertEqual(_find_metric(series, "thermite_climate_building_up", building="main_house")[0][1], 1.0)
+
+            # 3. Persisting status=None on a 2nd consecutive poll transitions to online=False.
+            clock[0] = datetime(2026, 12, 12, 1, 2, 20, tzinfo=timezone.utc)
+            server.cloud.buildings["main_house"].updated = "2026-12-12T01:02:10Z"
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST")
+            self.assertEqual(code, 200)
+            self.assertFalse(bldg["online"])
+            self.assertIsNone(bldg["status"])
+            self.assertFalse(bldg["zones"]["great_room_stat"]["online"])
+
+            # 4. Recovery resets streak; explicit offline status drops immediately on 1st poll.
+            clock[0] = datetime(2026, 12, 12, 1, 3, 20, tzinfo=timezone.utc)
+            server.cloud.buildings["main_house"].status = "Okay"
+            server.cloud.buildings["main_house"].updated = "2026-12-12T01:03:10Z"
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST")
+            self.assertTrue(bldg["online"])
+            clock[0] = datetime(2026, 12, 12, 1, 4, 20, tzinfo=timezone.utc)
+            server.cloud.buildings["main_house"].status = "Offline"
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST")
+            self.assertFalse(bldg["online"])
+            self.assertEqual(bldg["status"], "Offline")
+
+            # 5. Recovery again, then status=None with stale gateway_updated_at drops immediately.
+            clock[0] = datetime(2026, 12, 12, 1, 5, 20, tzinfo=timezone.utc)
+            server.cloud.buildings["main_house"].status = "Okay"
+            server.cloud.buildings["main_house"].updated = "2026-12-12T01:05:10Z"
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST")
+            self.assertTrue(bldg["online"])
+            clock[0] = datetime(2026, 12, 12, 1, 10, 20, tzinfo=timezone.utc)
+            server.cloud.buildings["main_house"].status = None
+            code, bldg = _http_json(f"{server.url}/tekmar/buildings/main_house/refresh", method="POST")
+            self.assertFalse(bldg["online"])
+
 
 if __name__ == "__main__":
     unittest.main()
