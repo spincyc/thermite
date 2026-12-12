@@ -121,7 +121,7 @@ function load(options = {}) {
     options.clock.now = due.at - beforeMs;
     due.fn();
   };
-  return { sent, posted, logs, calls, routes, observed, command, context, item, rules, advance, dispose, fireNextEarly,
+  return { sent, posted, logs, calls, routes, observed, command, context, item, rules, advance, dispose, fireNextEarly, executor,
     pending: () => timers.length, deps: () => deps, legacy: event => onLegacy(event), planner: () => real };
 }
 
@@ -873,6 +873,82 @@ test('per-room holdMs holds a fast room for 15 s while a slow room holds for 25 
   assert(!r.posted.some(([name]) => name === 'loc_office_source'), 'slow room hold should still be active at 15 s');
   r.advance(10000);
   assert(r.posted.some(([name]) => name === 'loc_office_source'), 'slow room hold should expire at 25 s');
+});
+
+test('one missed poll on a stage power or input Item holds the room Source and clears on a second miss', () => {
+  const clock = { now: 1000000 };
+  const den = {
+    ...room('den', 'Den', 'matrix_output1_input'),
+    stages: [{ role: 'display', power: 'den_tv_power', input: 'den_tv_input', feed: 'hdmi1', readback: {} }],
+  };
+  const r = load({
+    clock,
+    initial: { matrix_output1_input: '1', den_tv_power: 'ON', den_tv_input: 'hdmi1' },
+    table: { ...TABLE, rooms: { den }, reads: { den_tv_power: 22500, den_tv_input: 22500 } },
+  });
+  assert.equal(r.item('loc_den_source').state, 'tv');
+  // 1st UNDEF blip on stage input -> holds 'tv'.
+  r.item('den_tv_input').state = 'UNDEF';
+  r.rules.routing_reads.execute({ itemName: 'den_tv_input' });
+  r.rules.routing_den_devices_readback.execute({ itemName: 'den_tv_input', oldState: 'hdmi1', newState: 'UNDEF' });
+  assert.equal(r.item('loc_den_source').state, 'tv');
+  // 2nd consecutive UNDEF -> goes UNDEF.
+  clock.now += 15000;
+  r.rules.routing_reads.execute({ itemName: 'den_tv_input' });
+  assert.equal(r.item('loc_den_source').state, 'UNDEF');
+});
+
+test('give() does not cache EDID when executor.command refuses to enqueue it', () => {
+  let allowed = false, attempts = 0;
+  const r = load({ clock: { now: 1000 } });
+  r.executor.hasField = (item) => item === 'matrix_input1_edid';
+  r.executor.command = () => { attempts += 1; return allowed; };
+  r.context.give('1', '5', false);
+  assert.equal(attempts, 1);
+  // Because the first call returned false, a retry with always=false must still run!
+  allowed = true;
+  r.context.give('1', '5', false);
+  assert.equal(attempts, 2);
+});
+
+test('yieldRooms() cancels open route telemetry so a yielded room never counts as a deadline', () => {
+  const clock = { now: 1000 };
+  const realTable = { ...REAL, lifecycle: { ...REAL.lifecycle, deadlineMs: 10000,
+    endpoints: {
+      den: { choices: {
+        tv: { requirements: { matrix_output1_input: '1' }, uses: [] },
+        off: { off: true, release: { matrix_output1_input: '9' } },
+      } },
+      office: { choices: { tv: { requirements: { matrix_output2_input: '1' }, uses: [] }, off: { off: true } } },
+    } } };
+  const r = load({ real: true, clock, table: realTable });
+  const metricsItem = r.item('house_routing_metrics', 'NULL');
+  r.command('den', 'tv');
+  // Manual takeover yields den before deadline.
+  const y = ['legacy', 'y'].join('-');
+  r.legacy({ type: 'legacy', token: y, key: 'matrix', resource: 'matrix_output1_input', value: '9',
+    managed: true, independent: true, origin: 'web', effectResources: [] });
+  clock.now += 60000;
+  r.rules.routing_den_readback.execute({ itemName: 'matrix_output1_input', newState: '9' });
+  r.advance(20000);
+  const metrics = JSON.parse(metricsItem.state);
+  assert.equal(metrics.route.den && metrics.route.den.deadline, undefined, 'yielded route must not log deadline');
+});
+
+test('whole-device retired proof releases stale uncertain manual holds without touching active proposals', () => {
+  const lost = ['legacy', 'lost'].join('-'), live = ['legacy', 'live'].join('-');
+  const holds = {
+    [lost]: { resources: ['matrix_output1_input'], sources: [] },
+    [live]: { resources: ['matrix_output2_input'], sources: [] },
+  };
+  const g = load({ holds });
+  g.legacy({ type: 'legacy', token: lost, key: 'matrix', resource: 'matrix_output1_input', value: '1', managed: true, effectResources: [] });
+  g.legacy({ type: 'legacy', token: live, key: 'matrix', resource: 'matrix_output2_input', value: '1', managed: true, effectResources: [] });
+  g.legacy({ type: 'uncertain', token: lost, key: 'matrix', reason: 'provider_outcome_unknown' });
+  // Whole-device retired proof with null token (e.g. after actor reload) clears stale uncertain lost hold, keeps live.
+  g.legacy({ type: 'retired', legacy: true, recovered: true, key: 'matrix', token: null });
+  assert(g.calls.includes('release legacy-lost'));
+  assert(!g.calls.includes('release legacy-live'));
 });
 
 process.stdout.write(JSON.stringify({ passed: tests.length, tests }));

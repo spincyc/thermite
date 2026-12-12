@@ -237,6 +237,15 @@ class EventHub(Fanout):
         super().__init__(self.views, queue=queue, linger=linger, backoff=backoff)
         self.values, self.version, self._snapshots = {}, 0, {}
         self.touched = None
+        self.down = False
+
+    def join(self, view, meta=None):
+        if self.task is None or self.task.done():
+            self.down = False
+        subscriber = super().join(view, meta)
+        if self.down and not self.ready:
+            subscriber.push(UNAVAILABLE)
+        return subscriber
 
     def needs_upstream(self):
         return bool(self.filters)
@@ -300,6 +309,7 @@ class EventHub(Fanout):
         self.touched = None
         self.version += 1
         self.ready = True
+        self.down = False
         self.counters["resyncs"] += 1
         self._broadcast(self.snapshot)
 
@@ -344,6 +354,14 @@ class EventHub(Fanout):
             self._synced(values)
             notify("resync", {"items": len(values), "seconds": round(time.monotonic() - started, 3)})
             await reader
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            if self.task is owner:
+                if not self.ready and not self.down:
+                    self._broadcast(lambda view: UNAVAILABLE)
+                self.down = True
+            raise
         finally:
             for task in (reader, reading):
                 if task and not task.done():

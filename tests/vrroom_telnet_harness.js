@@ -590,4 +590,33 @@ test('matrix mode read-only copy logs set inseltx<n> and sends nothing', () => {
   ]);
 });
 
+test('collectSignals bounds consecutive unanswered optional queries and fences without dropping the kept link', () => {
+  const r = vrroom({ interrupts: true });
+  r.tick();
+  r.vr.answers['get opmode'] = 'opmode 0';
+  r.vr.unanswered.add('get status rx0');
+  r.vr.unanswered.add('get status tx0');
+  r.rules.vrroom_telnet_switch_signal.execute();
+  // Stopped after two consecutive misses, ran fence (get opmode + get insel), and kept socket alive!
+  assert.equal(r.vr.links[0].closed, false, 'kept link must remain open after fenced optional misses');
+  assert.equal(r.vr.requests.filter(req => req.startsWith('get status ')).length, 2);
+  assert.deepEqual(r.vr.requests.slice(-2), ['get opmode', 'get insel']);
+});
+
+test('routingProvider.probe retries once on a fresh connection when a kept telnet socket hangs up', () => {
+  const r = vrroom({ interrupts: true }), provider = r.context.routingProvider();
+  r.tick();
+  const openedBefore = r.vr.opened.length;
+  // Simulate half-open kept socket: next get insel fails once, fresh socket answers.
+  let failedOnce = false;
+  const origWrite = r.context.thermiteIO.write;
+  r.context.thermiteIO.write = (link, text) => {
+    if (!failedOnce && text === 'get insel\n') { failedOnce = true; link.peerClosed = true; return; }
+    return origWrite(link, text);
+  };
+  const sample = provider.probe('switch_input');
+  assert.equal(sample.value, '0');
+  assert.equal(r.vr.opened.length, openedBefore + 1);
+});
+
 process.stdout.write(JSON.stringify({ passed: tests.length, tests }));

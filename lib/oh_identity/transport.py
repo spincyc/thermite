@@ -35,11 +35,10 @@ URL_BYTES = 6000
 #: Bytes of one read of every Item's state.
 STATES_BYTES = 8 * 1024 * 1024
 #: Seconds an upstream subscription may go without a byte before it is
-#: treated as dead and reconnected. A wildcard filter carries every Item's
-#: updates and openHAB sends periodic ALIVE events, so a live connection is
-#: rarely this quiet; a silently dropped one would otherwise freeze every
-#: client stream the hub serves.
-QUIET_SECONDS = 60
+#: treated as dead and reconnected. Wildcard filters on openhab/items/* do
+#: not receive openhab/alive heartbeats, so allow enough headroom for brief
+#: quiet periods or rule reloads while still detecting a silently dead link.
+QUIET_SECONDS = 180
 
 def timed(kind):
     """Observe a runtime request in thermite_gateway_upstream_request_seconds."""
@@ -125,12 +124,22 @@ class LoopbackTransport:
                 capacity = {"read": 8, "command": 16, "media": 8}[kind]
                 self._clients[kind] = httpx.Client(
                     trust_env=False, follow_redirects=False, timeout=15 if kind == "media" else self.timeout,
-                    limits=httpx.Limits(max_connections=capacity, max_keepalive_connections=capacity))
+                    limits=httpx.Limits(max_connections=capacity, max_keepalive_connections=capacity,
+                                        keepalive_expiry=5.0))
             return self._clients[kind]
+
+    def _get(self, url, **kwargs):
+        """Idempotent read with one retry on a stale keep-alive connection."""
+        for attempt in range(2):
+            try:
+                return self._client("read").get(url, headers=self.headers, **kwargs)
+            except httpx.RemoteProtocolError:
+                if attempt:
+                    raise
 
     @timed("read")
     def read(self, item):
-        response = self._client("read").get(self.base + "/rest/items/" + quote(item, safe="") + "/state", headers=self.headers)
+        response = self._get(self.base + "/rest/items/" + quote(item, safe="") + "/state")
         response.raise_for_status()
         if len(response.content) > 65536:
             raise ValueError("Oversize runtime state")
@@ -161,8 +170,7 @@ class LoopbackTransport:
         lists every Item; only the named ones are kept, the rest never leave
         this method."""
         wanted = set(names)
-        response = self._client("read").get(self.base + "/rest/items", params={"fields": "name,state"},
-                                            headers=self.headers, timeout=15)
+        response = self._get(self.base + "/rest/items", params={"fields": "name,state"}, timeout=15)
         response.raise_for_status()
         if len(response.content) > STATES_BYTES:
             raise ValueError("Oversize runtime states")
@@ -174,7 +182,7 @@ class LoopbackTransport:
 
     @timed("group")
     def group(self, item):
-        response = self._client("read").get(self.base + "/rest/items/" + quote(item, safe=""), params={"fields": "members(name,state)"}, headers=self.headers)
+        response = self._get(self.base + "/rest/items/" + quote(item, safe=""), params={"fields": "members(name,state)"})
         response.raise_for_status()
         if len(response.content) > 262144:
             raise ValueError("Oversize runtime group")

@@ -354,6 +354,8 @@ rule_path, files = _script.per_device(RULE, rule)
 #: The longest the TV's content API is taken to boot after it comes on
 #: (fields()).
 BOOT_MS = 30000
+#: The longest standby shutdown can lag before getPowerStatus reports standby.
+OFF_SETTLE_MS = 15000
 
 
 def manual_items(device: dict) -> int:
@@ -375,7 +377,7 @@ def fields(device: dict) -> dict[str, dict]:
     return {
         sony_rest.power_item(device): {
             "kind": "sony", "values": ["ON", "OFF"], "power": "absolute",
-            "settle": {"ON": BOOT_MS}, "feedback": feedback,
+            "settle": {"ON": BOOT_MS, "OFF": OFF_SETTLE_MS}, "feedback": feedback,
             "reports": {"active": {"value": "ON", "transition": False},
                         "standby": {"value": "OFF", "transition": False}},
         },

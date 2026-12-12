@@ -10,7 +10,7 @@
     device_locked: "A locked room is using this device or route, so it cannot change now.",
     room_state_unavailable: "Wait until the room reports a current source or Off before locking it.",
     room_state_changed: "The room changed before it could be locked. Check what it shows and try again.",
-    runtime_unavailable: "The room could not be read. Try again when it is connected.",
+    runtime_unavailable: "Could not reach the room right now. Try again in a moment.",
     // Refused before anything ran: another command held the room or its devices for 8 s (oh_access.service).
     runtime_busy: "Another command was still running there, so this one was not sent. Try again.",
     // The gateway's front door, which answers in plain text: one address's 41st request at once, and a request whose body was overdue.
@@ -416,7 +416,7 @@
     // A Guest asking for an account-only resource has lost nothing; any other
     // 401 means the credential changed, or accounts exist where none did.
     const guestRefusal = (value) => Boolean(user && user.is_guest && value && value.error === "login_required");
-    async function data(path, init, check, publicRequest, clientOverride) {
+    async function data(path, init, check, publicRequest, clientOverride, csrfRetried) {
       const revision = authRevision;
       const response = await raw(path, init, publicRequest, clientOverride);
       if (check) stale(revision);
@@ -425,6 +425,18 @@
       if (check) stale(revision);
       if (check && response.status === 401 && !guestRefusal(value)) lost("session_expired");
       if (value === null) throw problem(response.status === 401 ? "session_expired" : REFUSALS[response.status] || "invalid_response", response.status);
+      // A rotated or expired CSRF token on a cookie-authenticated write can be
+      // refreshed once from /api/v1/session without making the user reload.
+      const method = ((init && init.method) || "GET").toUpperCase();
+      if (!response.ok && response.status === 403 && value.error === "csrf_failed"
+          && !csrfRetried && !publicRequest && !token && !guestOnly && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+        const refreshed = await firstRead("/api/v1/session").catch(() => null);
+        if (check) stale(revision);
+        if (refreshed && refreshed.csrf) {
+          csrf = refreshed.csrf;
+          return data(path, init, check, publicRequest, clientOverride, true);
+        }
+      }
       if (!response.ok) throw problem(response.status === 404 && ["/api/v1/session", "/api/v1/security"].includes(path) ? "access_not_configured" : value.error, response.status);
       return value;
     }
@@ -523,7 +535,8 @@
     // A JSON request that gives up after ms: its fetch is aborted, it rejects
     // with code and status 0 (no server answer), and kind, when given, is
     // counted. Nothing waits on it longer than ms, however the gateway fares.
-    function bounded(path, method, value, ms, code, kind, clientOverride) {
+    async function bounded(path, method, value, ms, code, kind, clientOverride) {
+      await ready();
       const controller = typeof AbortController === "function" ? new AbortController() : null, started = now();
       let timer;
       const sendJson = clientOverride ? makeJson(clientOverride) : json;
@@ -901,11 +914,14 @@
               record(event?.status === 429 ? "stream_refused" : "stream_error",
                 opened || event?.status === 429 ? undefined : (now() - started) / 1000, url, source.protocol);
               started = now(); opened = false;
-              // A stream closed for good is its listener's to reopen; one reconnecting is watched.
+              // A stream closed for good is its listener's to reopen; one
+              // reconnecting resets the watchdog from this error so it does not
+              // immediately clobber the underlying EventSource's backoff.
               if (source.readyState === 2) { clearTimeout(this.timer); this.timer = null; }
+              else { this.heard = stamp(); this.watch(); }
               if (event && [401, 403].includes(event.status)) lost("session_expired");
               // One credential probe per outage, however many streams report it.
-              else if (!token && !probing) probing = firstRead("/api/v1/me", true).catch(() => {}).finally(() => { probing = null; });
+              else if (active && !token && !probing) probing = firstRead("/api/v1/me", true).catch(() => {}).finally(() => { probing = null; });
               if (this.onerror) this.onerror(event);
             };
           }
@@ -972,6 +988,7 @@
     client.setActive(document.visibilityState !== "hidden");
     if (document.visibilityState === "hidden") client.flushTelemetry(true).catch(() => {});
   });
+  global.addEventListener("beforeunload", () => client.setActive(false));
   global.addEventListener("pagehide", () => client.setActive(false));
   global.addEventListener("pageshow", () => client.setActive(document.visibilityState !== "hidden"));
 })(globalThis);

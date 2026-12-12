@@ -1633,6 +1633,59 @@ test('the shared _device.js primitives sanitize text, validate scales, normalize
   assert.equal(link.closed, true);
 });
 
+test('Sony TV keeps transition during transient avContent errors, retries readPower once, and marks unreachable unsent transient', () => {
+  const r = sonyTv(), provider = r.context.routingProvider({ tv_power: { settle: { ON: 30000, OFF: 15000 } } });
+  r.tv.power = 'standby';
+  assert.equal(provider.probe('tv_power').value, 'OFF');
+  // Wake the TV while avContent returns HTTP 503: contentBooting() must treat transient
+  // transport/5xx errors as still booting rather than prematurely clearing transition.
+  r.tv.power = 'active';
+  const origHttp = r.context.thermiteIO.http;
+  let avFail = true;
+  r.context.thermiteIO.http = (url, method, body, headers, timeout, connect) => {
+    if (avFail && url.endsWith('/avContent')) return { getStatus: () => 503, getContentAsString: () => '', getHeaders: () => ({ getValuesList: () => ({ size: () => 0, get: () => null }) }) };
+    return origHttp(url, method, body, headers, timeout, connect);
+  };
+  assert.equal(provider.probe('tv_power').transition, true);
+  avFail = false;
+  assert.equal(provider.probe('tv_power').transition, undefined);
+  // Transient 1-shot failure on getPowerStatus retries once and succeeds without UNDEF.
+  let powerFlake = 1;
+  r.context.thermiteIO.http = (url, method, body, headers, timeout, connect) => {
+    if (url.endsWith('/sony/system') && body && body.includes('getPowerStatus') && powerFlake-- > 0) throw Error('stale keepalive EOF');
+    return origHttp(url, method, body, headers, timeout, connect);
+  };
+  assert.equal(provider.probe('tv_power').value, 'ON');
+  assert.equal(r.items.tv_power, 'ON');
+  // Unreachable unsent write returns transient:true for bounded planner retry.
+  r.context.thermiteIO.http = origHttp;
+  r.tv.down = 'unreached';
+  assert.deepEqual(provider.execute('tv_power', 'OFF'), { outcome: 'unsent', code: 'unreachable', transient: true, retryAfterMs: 1500 });
+});
+
+test('AVPro drops connection on partial routes reply and marks unreachable unsent writes transient', () => {
+  const r = avpro(), provider = r.context.routingProvider();
+  r.poll();
+  const origWrite = r.context.thermiteIO.write;
+  r.context.thermiteIO.write = (link, text) => {
+    if (text === 'GET OUT0 VS\r\n') { link.lines.push('OUT1 VS IN1'); return; }
+    return origWrite(link, text);
+  };
+  r.poll();
+  assert(r.matrix.links[0].closed, 'partial routes reply must drop connection to prevent desync');
+  r.context.thermiteIO.write = origWrite;
+  r.matrix.down = true;
+  assert.deepEqual(provider.execute('matrix_output1_input', '2'), { outcome: 'unsent', code: 'unreachable', transient: true, retryAfterMs: 1500 });
+});
+
+test('Android TV deliver() catches binding handleCommand exceptions instead of throwing uncaught', () => {
+  const r = android({ status: 'ONLINE', description: '' });
+  r.tv.handler.handleCommand = () => { throw Error('binding disconnected'); };
+  r.key('home');
+  assert.deepEqual(r.recorded(), [['warn', 'tv_key', 'home', 'unknown', 'other']]);
+  assert.deepEqual(r.posted.filter(([n]) => n === 'tv_problem').pop(), ['tv_problem', 'other']);
+});
+
 test('in every scenario above, a problem Item held only a code of the table or UNDEF, and every record was of the table', () => {
   const states = [VOCABULARY.clear, ...VOCABULARY.problems];
   let problems = 0, recorded = 0;

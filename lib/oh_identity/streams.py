@@ -148,12 +148,44 @@ def _db_stamp():
     return tuple(parts)
 
 
-def _check_valid(snapshot):
+_VALID_GUARD = threading.Lock()
+# Coalesce identical credential rechecks triggered across concurrent streams by
+# unrelated SQLite WAL writes (e.g. policy worker heartbeat) within REVALIDATE.
+_VALID_CACHE: dict[tuple, tuple[float, bool]] = {}
+_VALID_STAMP: tuple | None = None
+
+
+def _snapshot_key(snapshot):
+    if snapshot.get("guest"):
+        return ("guest", bool(snapshot.get("guest_text", True)))
+    return ("user", snapshot.get("user"), snapshot.get("revision"), snapshot.get("token"), snapshot.get("session"))
+
+
+def _check_valid(snapshot, auth_ver=None, db_stamp=None):
+    cacheable = REVALIDATE > 0 and db_stamp is not None and auth_ver is not None
+    now = clock() if cacheable else 0.0
+    key = (_snapshot_key(snapshot), auth_ver, db_stamp) if cacheable else None
+    if cacheable:
+        global _VALID_STAMP
+        with _VALID_GUARD:
+            if _VALID_STAMP != (auth_ver, db_stamp):
+                _VALID_CACHE.clear()
+                _VALID_STAMP = (auth_ver, db_stamp)
+            cached = _VALID_CACHE.get(key)
+            if cached is not None and now - cached[0] < REVALIDATE:
+                return cached[1]
     try:
-        return valid(snapshot)
+        outcome = valid(snapshot)
     finally:
         if not connection.in_atomic_block:
             close_old_connections()
+    if cacheable:
+        with _VALID_GUARD:
+            if _VALID_STAMP == (auth_ver, db_stamp):
+                if len(_VALID_CACHE) >= 256:
+                    _VALID_CACHE.clear()
+                _VALID_CACHE[key] = (now, outcome)
+    return outcome
 
 
 def opened(meta):
@@ -181,7 +213,7 @@ async def stream(adapter, view, snapshot, release=None, meta=None, hub=None):
     try:
         last_auth_ver = auth_revocation_version()
         last_db_stamp = _db_stamp()
-        if not await sync_to_async(_check_valid)(snapshot):
+        if not await sync_to_async(_check_valid)(snapshot, last_auth_ver, last_db_stamp):
             reason = "revoked"
             return
         subscriber = (hub() if hub else hub_for(adapter)).join(view, meta)
@@ -201,7 +233,7 @@ async def stream(adapter, view, snapshot, release=None, meta=None, hub=None):
                 REVALIDATE <= 0 or db_changed or now - last_db_check >= REVALIDATE_DB
             )
             if auth_changed or periodic:
-                if not await sync_to_async(_check_valid)(snapshot):
+                if not await sync_to_async(_check_valid)(snapshot, auth_ver, db_stamp):
                     reason = "revoked"
                     return
                 last_auth_ver = auth_revocation_version()

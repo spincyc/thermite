@@ -214,4 +214,53 @@ test('the rule routes explicit commands to its fields through the actor',()=>{
  assert.equal(f.rules.length,1);assert.equal(f.rules[0].id,'thermite_routing_legacy_avr');
  assert.deepEqual(f.rules[0].triggers.map(t=>t.name),Object.keys(FIELDS));
 });
+test('an unreachable HTTP write marks itself transient for bounded retry',()=>{
+ const f=rig({fail:{unreached:true}});const report=f.write('avr_main_power','OFF');
+ assert.equal(report.type,'terminal');assert.equal(report.reason,'device_not_reached');
+ assert.equal(report.transient,true);assert.equal(report.retryAfterMs,1500);
+});
+test('the stuck-OFFLINE watchdog restarts a Thing that stays OFFLINE while its HTTP API answers, with cooldown',()=>{
+ let now=1000000;
+ const state={main:{power:'OFF',input:'SAT/CBL'},zone2:{power:'OFF',input:'SOURCE'},commands:[],fail:null};
+ const device=receiver(state),parsers=[],updates=[],rules=[],said=[],enabled=[],record={};
+ const broker={states:new NativeMap(),events:new Queue(),active:number(),eventWake:{value:false,set(v){this.value=v;},compareAndSet(b,a){if(this.value!==b)return false;this.value=a;return true;}},
+  overflow:{value:false,get(){return this.value;},set(v){this.value=v;}},lock:{lock(){},unlock(){}}};
+ let serial=0;
+ const env={broker,noRules:true,wake:()=>true,now:()=>now,id:()=>String(++serial),sleep(){},log:{error(){},warn(){},info(){}},journal:{load:()=>null,save(){}}};
+ const thingObj={status:'ONLINE',rawThing:{getConfiguration:()=>new NativeMap([['host','192.0.2.1'],['httpPort',8080]])},setEnabled(v){enabled.push(v);}};
+ const item=name=>/_problem$|_commands$/.test(name)?{get state(){return name in record?record[name]:'NULL';},postUpdate:v=>{record[name]=String(v);}}
+  :{postUpdate:v=>updates.push([name,v])};
+ const openhab={things:{getThing:uid=>uid==='avr_thing'?thingObj:null},items:{getItem:item},
+  rules:{JSRule:row=>rules.push(row)},triggers:{ItemCommandTrigger:name=>({name}),GenericCronTrigger:cron=>({cron})}};
+ const shared={Java:java(parsers),thermiteIO:{http:device.answer,unreached:e=>!!e&&e.unreached===true},Date:{now:()=>now},JSON,Map,Object,String,Error,Number,encodeURIComponent,decodeURIComponent};
+ const io=vm.createContext({...shared,module:{exports:{}},require(){return openhab;}});
+ vm.runInContext(executor,io);
+ const mod=io.module.exports;
+ const desc={io:{epoch:'denon-w',wake:'events',actors:{avr:{wake:'avr_wake',resources:Object.keys(FIELDS)}}}};
+ mod.create(desc,env);
+ const routingIO={...mod,actor:(c,p,g)=>mod.actor(c,p,{...env,...g}),explicitControls:(c,a)=>mod.explicitControls(c,a,{})};
+ const script=rule.replace('const ROUTING_EXECUTOR = null;','const ROUTING_EXECUTOR = '+JSON.stringify({key:'avr',io:desc.io,fields:FIELDS})+';');
+ vm.runInContext(script,vm.createContext({...shared,console:{info:m=>said.push(['info',m]),warn:m=>said.push(['warn',m])},
+  require(name){return name==='openhab'?openhab:routingIO;}}));
+ const watchdog=rules.find(r=>r.id==='denonmarantz_http_avr_recover');
+ assert(watchdog,'watchdog rule must register when GenericCronTrigger exists');
+ // ONLINE -> zero HTTP traffic and no restart.
+ watchdog.execute();watchdog.execute();
+ assert.equal(device.requests.length,0);assert.deepEqual(enabled,[]);
+ // 1st OFFLINE poll waits for a 2nd consecutive poll.
+ thingObj.status='OFFLINE';watchdog.execute();
+ assert.equal(device.requests.length,0);assert.deepEqual(enabled,[]);
+ // 2nd OFFLINE poll while genuinely unreachable does not restart Thing.
+ state.fail=Error('down');watchdog.execute();
+ assert.equal(device.requests.length,1);assert.deepEqual(enabled,[]);
+ // Next OFFLINE poll once HTTP API answers restarts Thing (false then true).
+ state.fail=null;watchdog.execute();
+ assert.deepEqual(enabled,[false,true]);
+ assert(said.some(([lvl,msg])=>lvl==='warn'&&/restarting the Thing/.test(msg)));
+ // Cooldown prevents restarting again within 5 minutes.
+ now+=60000;watchdog.execute();watchdog.execute();
+ assert.deepEqual(enabled,[false,true]);
+ now+=250000;watchdog.execute();watchdog.execute();
+ assert.deepEqual(enabled,[false,true,false,true]);
+});
 process.stdout.write(JSON.stringify({passed:tests.length,tests}));

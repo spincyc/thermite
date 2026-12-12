@@ -642,6 +642,8 @@ class EventEndpoints(TransactionTestCase):
         from oh_identity.services import save_user
 
         self.assertTrue(asyncio.iscoroutinefunction(streams.events))
+        from oh_identity import music_api
+        self.assertTrue(asyncio.iscoroutinefunction(music_api.events))
         # Token stream revoked immediately via POST /api/v1/logout without REVALIDATE=0.
         _, raw_token = issue_token(self.admin, "instant-logout")
         token_obj = PersonalToken.objects.get(name="instant-logout")
@@ -672,3 +674,33 @@ class EventEndpoints(TransactionTestCase):
                 await frame(frames2)
 
         async_to_sync(check_logout_and_user_update)()
+
+    def test_cold_start_upstream_failure_notifies_waiting_and_late_subscribers_unavailable(self):
+        async def run():
+            class FailingThenUp(Upstream):
+                def __init__(self):
+                    super().__init__()
+                    self.fail_first = True
+
+                async def subscribe(self, filters, *, project, opened=None):
+                    if self.fail_first:
+                        self.fail_first = False
+                        raise ConnectionError("openhab starting")
+                    async for item in super().subscribe(filters, project=project, opened=opened):
+                        yield item
+
+            upstream = FailingThenUp()
+            adapter = RuntimeAdapter(contract(), upstream)
+            hub = hubs.EventHub(adapter, backoff=(0.05,))
+            first = hub.join("remote")
+            self.assertEqual(decode(await asyncio.wait_for(first.next(2), 2)), {"type": "unavailable"})
+            # A subscriber joining while down hears unavailable immediately too.
+            second = hub.join("remote")
+            self.assertEqual(decode(await asyncio.wait_for(second.next(2), 2)), {"type": "unavailable"})
+            # Once upstream comes up, both receive their snapshot cleanly.
+            self.assertEqual(decode(await asyncio.wait_for(first.next(2), 2))["type"], "snapshot")
+            self.assertEqual(decode(await asyncio.wait_for(second.next(2), 2))["type"], "snapshot")
+            hub.leave(first)
+            hub.leave(second)
+            hub._close_if_idle()
+        async_to_sync(run)()

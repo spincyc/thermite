@@ -1442,7 +1442,7 @@
     box.setAttribute("data-tone", tone || "");
     box.classList.add("is-visible");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => box.classList.remove("is-visible"), 1900);
+    toastTimer = setTimeout(() => box.classList.remove("is-visible"), tone === "bad" ? 6000 : 1900);
   }
 
   function announce(message) {

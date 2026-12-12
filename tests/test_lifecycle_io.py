@@ -65,9 +65,11 @@ class Rendering(unittest.TestCase):
         from oh_features import routing
         resources=routing.table(House(data))['lifecycle']['resources']
         self.assertEqual(resources['example_projector_power']['settleMs'],{'ON':60000,'OFF':30000})
-        # Only the fields that declare one: the projector's, and the Sony TV's boot.
-        self.assertEqual(sorted(name for name,row in resources.items() if 'settleMs' in row),['example_projector_power','example_screen_power'])
-        self.assertEqual(resources['example_screen_power']['settleMs'],{'ON':sony_ip_control.BOOT_MS})
+        # Only the fields that declare one: the projector's, the receiver's power, and the Sony TV's power.
+        self.assertEqual(sorted(name for name,row in resources.items() if 'settleMs' in row),
+                         ['example_avr_main_power','example_avr_zone2_power','example_projector_power','example_screen_power'])
+        self.assertEqual(resources['example_screen_power']['settleMs'],{'ON':sony_ip_control.BOOT_MS,'OFF':sony_ip_control.OFF_SETTLE_MS})
+        self.assertEqual(resources['example_avr_main_power']['settleMs'],denonmarantz_http.POWER_SETTLE_MS)
         declared=sony_adcp.fields
         for bad in ({'STANDBY':1000},{'ON':0},{'ON':300001},{'ON':1.5},{'ON':True}):
             def fields(device,bad=bad):
@@ -103,6 +105,24 @@ class Rendering(unittest.TestCase):
             with self.subTest(independent=bad),mock.patch.object(bk808_http,'fields',fields):
                 with self.assertRaisesRegex(ValueError,'bk808_http declares an invalid independent for example_matrix_'):
                     lifecycle_io.capabilities(data["devices"])
+
+    def test_legacy_power_source_wake_does_not_mark_route_incomplete(self):
+        from tests.test_zone_sync import CINEMA, HOUSE, device
+        import copy
+        from oh_features import routing
+        from oh_features.routing import lifecycle
+        data = copy.deepcopy(HOUSE)
+        data["devices"].append(device("example_streamer", CINEMA, "streamer", 40, make="NVIDIA", model="SHIELD",
+                                      controls={"control": ["androidtv_googletv"]}))
+        data["routing"]["sources"]["example_streamer"] = {"label": "Streamer", "hdmi_input": 5}
+        data["routing"]["rooms"][CINEMA]["sources"].append("example_streamer")
+        house = House(data)
+        base = routing.table(house)
+        caps = lifecycle_io.capabilities(data["devices"])
+        desc = lifecycle.compile_descriptor(house, base, caps)
+        choice = desc["endpoints"][CINEMA]["choices"]["example_streamer"]
+        self.assertTrue(choice["complete"])
+        self.assertEqual(choice["unmanaged"], [])
 
     def test_unsupported_resources_are_rejected_before_rendering(self):
         with self.assertRaisesRegex(ValueError,'no ordered executor'):
@@ -328,6 +348,7 @@ class Denon(unittest.TestCase):
                         **{k: field[k] for k in ('zone', 'point', 'values')}}
             if field['point'] == 'power':
                 expected['power'] = 'absolute'
+                expected['settle'] = denonmarantz_http.POWER_SETTLE_MS
             else:
                 expected['reports'] = {'GAME': {'value': 'GAME1', 'transition': False}}
             self.assertEqual(field, expected)
@@ -340,7 +361,7 @@ class Denon(unittest.TestCase):
             result = subprocess.run([shutil.which('node'), str(AREA / 'tests/denonmarantz_http_harness.js'), str(lifecycle_io.SOURCE), str(rule)],
                                     capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)['passed'], 13)
+        self.assertEqual(json.loads(result.stdout)['passed'], 15)
 
 
 @unittest.skipUnless(shutil.which('node'),'node required')
@@ -350,7 +371,7 @@ class Broker(unittest.TestCase):
             result=subprocess.run([shutil.which('node'),str(AREA/'tests/lifecycle_io_harness.js'),str(lifecycle_io.SOURCE),str(pyatv_http.SOURCE),
                                    str(scripts.shared(directory,[pyatv_http.NAME]))],capture_output=True,text=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(json.loads(result.stdout)['passed'],58)
+        self.assertEqual(json.loads(result.stdout)['passed'],61)
 
 
 class Quiescence(unittest.TestCase):

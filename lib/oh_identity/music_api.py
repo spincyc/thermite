@@ -6,6 +6,8 @@ see free text sees the speakers without titles or art, and is asked to sign
 in for search, browse, queues and art, which are all free text.
 """
 
+from asgiref.sync import sync_to_async
+from django.db import close_old_connections, connection
 from django.http import HttpResponse, JsonResponse
 
 from .auth import api, not_allowed, principal, problem_response
@@ -163,16 +165,25 @@ def tidal_finish(request):
     return JsonResponse(music_for(get_adapter()).tidal_finish())
 
 
-def events(request):
+def _authorize_music_events(request):
+    try:
+        user = principal(request)
+        adapter = get_adapter()
+        music = music_for(adapter)
+        return user, adapter, music
+    finally:
+        if not connection.in_atomic_block:
+            close_old_connections()
+
+
+async def events(request):
     """The music event stream (oh_identity.music_hub)."""
     if request.method != "GET":
         return not_allowed("GET")
     try:
         if request.GET:
             raise Problem("not_found", 404)
-        user = principal(request)
-        adapter = get_adapter()
-        music = music_for(adapter)
+        user, adapter, music = await sync_to_async(_authorize_music_events)(request)
         from . import music_hub, streams
         return streams.respond(request, user, adapter, music_hub.VIEW, lambda joined: len(music.spec["speakers"]),
                                hub=lambda: music_hub.hub_for(music))

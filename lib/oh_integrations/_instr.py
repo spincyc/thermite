@@ -35,10 +35,11 @@ REFRESH = 10
 #: It is also well below 6 s: a stuck matrix CGI sends its headers and no
 #: body, then closes at about 6 s, and openHAB's HTTP binding counts any 2xx
 #: as a success, so a longer timeout would show a dead matrix as an ONLINE
-#: Thing with UNDEF channels. Healthy units answer in about 0.1 s. The
-#: binding keeps polling at REFRESH while a Thing is OFFLINE; it has no
-#: back-off. tests/test_http_polling.py checks these limits.
-TIMEOUT = 2000
+#: Thing with UNDEF channels. Healthy units normally answer in 0.1-0.4 s but
+#: can pause over 2 s when busy. The binding keeps polling at REFRESH while a
+#: Thing is OFFLINE; it has no back-off. tests/test_http_polling.py checks
+#: these limits.
+TIMEOUT = 3500
 COMHEADS = frozenset({
     "get video status", "video switch", "get input status", "get output status",
     "set edid", "set video scaler", "set hdr conversion", "tx hdcp",
@@ -74,8 +75,9 @@ def thing(device: dict, house: House) -> dict:
             "baseURL": url(device["ip"]),
             "refresh": REFRESH,
             "timeout": TIMEOUT,
-            # Space requests 100 ms apart; the CGI serves one at a time.
-            "delay": 100,
+            # Space requests 500 ms apart so distinct stateContent POSTs never
+            # overlap on the single-threaded CGI (healthy replies take ~250-400 ms).
+            "delay": 500,
             "stateMethod": "POST",
             "commandMethod": "POST",
             "contentType": "application/json",

@@ -851,4 +851,64 @@ test('limitActive scales dynamically with house actor count and httpActor pre-co
  for(let n=0;n<5;n++){hBridge.dispatch({token:`t${n}`,key:'switch',resource:'D1',value:'3',phase:'acquire'},()=>{});hActor.drain();hBridge.events();}
  assert.equal(compiles,1,'zero additional Function compilations across 5 commands');
 });
+test('read-only probes skip durable journal writes and never quarantine on actor replacement or dispose',()=>{
+ const f=setup();
+ f.bridge.probe({token:String('pure-probe'),key:'switch',resource:'D1'},r=>f.events.push({...r}));
+ f.actor.drain();f.bridge.events();
+ assert(f.events.some(e=>e.token==='pure-probe'&&e.type==='sample'&&e.value==='3'));
+ assert.equal(f.journals.length,0,'probes must not fsync journal');
+ // Actor replacement while a probe is in flight emits owned_probe_failed without quarantining.
+ let frozen=null;
+ f.provider.probe=()=>{frozen={states:new Map(f.broker.states),active:f.broker.active.n};return {value:'3',fresh:true};};
+ f.bridge.probe({token:String('mid-probe'),key:'switch',resource:'D1'},r=>f.events.push({...r}));
+ f.actor.drain();
+ f.broker.states.clear();for(const [k,v] of frozen.states)f.broker.states.put(k,v);
+ f.broker.active.n=frozen.active;f.broker.events.rows.length=0;f.events.length=0;
+ f.module.actor({key:'switch',io:f.descriptor.io},f.provider,{...f.env,journal:f.journal});
+ const row=JSON.parse(f.broker.states.get('switch'));
+ assert.equal(row.quarantine,null,'in-flight probe on actor replacement must not quarantine');
+ assert.equal(row.flight,null);
+ f.bridge.events();
+ assert(f.events.some(e=>e.token==='mid-probe'&&e.type==='terminal'&&e.reason==='owned_probe_failed'));
+});
+test('httpActor.probe ignores missing openHAB Item during reload without failing the read',()=>{
+ const f=setup();
+ const nativeThing={getConfiguration:()=>new Map([['baseURL','http://owned'],['stateMethod','GET']]),
+  getChannel:()=>({getConfiguration:()=>new Map([['stateExtension','/s'],['stateTransformation',['JSONPATH($.v)']]])})};
+ const openhab={things:{getThing:()=>({rawThing:nativeThing})},items:{getItem:(name,nullable)=>{assert.equal(nullable,true);return null;}}};
+ const ctx=vm.createContext({module:{exports:{}},Date,JSON,Map,Object,String,Error,Array,Number,encodeURIComponent,
+  require(n){assert.equal(n,'openhab');return openhab;},
+  thermiteIO:{http:()=>({getStatus:()=>200,getContentAsString:()=>JSON.stringify({v:3})})}});
+ vm.runInContext(source,ctx);
+ const hm=ctx.module.exports,bridge=hm.create(f.descriptor,f.env),reports=[];
+ const actor=hm.httpActor({key:'switch',io:f.descriptor.io,fields:{D1:{kind:'http',thing:'t',channel:'c',ack:'readback',values:['1','2','3']}}},{...f.env,journal:{load:()=>null,save(){}}});
+ bridge.probe({token:String('p1'),key:'switch',resource:'D1'},e=>reports.push(e));actor.drain();bridge.events();
+ assert(reports.some(e=>e.type==='sample'&&e.value==='3'));
+});
+test('recoveryDelay resets to RECOVERY_MS after quarantine clears instead of leaking at RECOVERY_MAX_MS',()=>{
+ let now=1000,scheduled=[];
+ const ctx=vm.createContext({module:{exports:{}},Date,JSON,Map,Object,String,Error,Array,Number,
+  setTimeout:(fn,ms)=>{const id=scheduled.length+1;scheduled.push({id,fn,ms,cleared:false});return id;},
+  clearTimeout:id=>{const item=scheduled.find(x=>x.id===id);if(item)item.cleared=true;},
+  require(n){if(n==='openhab')return {rules:{JSRule(){}},triggers:{ItemCommandTrigger:x=>x}};if(n==='@runtime')return {lifecycleTracker:{addDisposeHook(){}}};assert.fail(n);}});
+ vm.runInContext(source,ctx);
+ const mod=ctx.module.exports,f=setup(null,source,{now:()=>now});
+ const bridge=mod.create(f.descriptor,f.env);
+ const actor=mod.actor({key:'switch',io:f.descriptor.io},f.provider,{...f.env,noRules:false,journal:f.journal});
+ f.provider.execute=()=>{throw Error('lost');};
+ bridge.dispatch({token:String('q1'),key:'switch',resource:'D1',value:'3',phase:'acquire',isCurrent:()=>true},()=>{});
+ actor.drain();
+ // 1st recovery fails -> delay doubles from 60s to 120s.
+ f.provider.probe=()=>{throw Error('still offline');};
+ now+=61000;scheduled.at(-1).fn();
+ assert.equal(scheduled.at(-1).ms,121000);
+ // Recovery succeeds externally; timer fires on non-quarantined key and resets recoveryDelay.
+ f.provider.probe=()=>({value:'3',fresh:true});
+ assert.equal(actor.recover(),true);
+ scheduled.at(-1).fn();
+ // A subsequent quarantine must start back at 60s (61000 ms), not 120s.
+ bridge.dispatch({token:String('q2'),key:'switch',resource:'D1',value:'3',phase:'acquire',isCurrent:()=>true},()=>{});
+ actor.drain();
+ assert.equal(scheduled.at(-1).ms,61000);
+});
 process.stdout.write(JSON.stringify({passed:tests.length,tests}));

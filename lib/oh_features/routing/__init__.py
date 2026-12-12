@@ -1584,7 +1584,8 @@ MISSED = 1.5
 
 def reads(house: House, rooms: dict, *, graph: hops.HopGraph | None = None) -> dict[str, int]:
     """routing.js's TABLE.reads: {Item: ms} of each room's HDMI output, audio
-    output and HDMI switch Item(s), derived from the compiled hop graph."""
+    output, HDMI switch and non-passive stage Item(s), derived from the
+    compiled hop graph."""
     compiled = hops.compile_house(house) if graph is None else graph
     out: dict[str, int] = {}
     for room in rooms:
@@ -1595,6 +1596,13 @@ def reads(house: House, rooms: dict, *, graph: hops.HopGraph | None = None) -> d
         for shop in off_path.switch_hops():
             if shop.item and shop.poll_s:
                 out[shop.item] = round(1000 * MISSED * shop.poll_s)
+        for stage in off_path.stage_hops():
+            if not stage.passive and stage.poll_s:
+                hold = round(1000 * MISSED * stage.poll_s)
+                if stage.power_item:
+                    out[stage.power_item] = hold
+                if stage.input_item:
+                    out[stage.input_item] = hold
     return out
 
 

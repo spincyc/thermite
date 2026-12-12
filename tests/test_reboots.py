@@ -231,7 +231,7 @@ class UsbMatrix(unittest.TestCase):
             "answers": ["example_usb_device1_host"], "things": ["http:url:example_usb"], "signs": [],
             "idle": [{"item": "loc_example_cinema_source", "is": "off"},
                      {"item": "loc_example_lounge_source", "is": "off"}],
-            "console": {"host": "192.0.2.21", "port": 8000, "ready": "initialization finished!", "polled": 12}}])
+            "console": {"host": "192.0.2.21", "port": 8000, "ready": "initialization finished!", "polled": 14}}])
 
     def test_a_usb_matrix_no_room_switches_cannot_restart_nightly(self):
         data = routed()

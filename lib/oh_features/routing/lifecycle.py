@@ -389,7 +389,10 @@ def compile_descriptor(house: House, base_table: dict, caps: dict) -> dict:
                     release[uhop.item] = str(uhop.park_value)
                 else:
                     preserve.append(uhop.item)
-            unmanaged = sorted({item for item in active if not supported(item)})
+            # Best-effort source-wake items (idle: preserve) are intentionally
+            # outside executor ownership (legacy_power); they must not mark an
+            # otherwise fully managed signal path incomplete.
+            unmanaged = sorted({item for item in active if not supported(item) and item not in legacy_power})
             deactivate_unknown = sorted(item for item in deactivation if not supported(item))
             choices[choice] = {
                 "requirements": {item: value for item, value in active.items() if supported(item)},

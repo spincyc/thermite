@@ -19,6 +19,8 @@ const CONNECTING = 0;
 const OPEN = 1;
 const CLOSED = 2;
 const RETRY_MS = 3000;
+const MAX_RETRY_MS = 30000;
+const CONNECT_TIMEOUT_MS = 10000;
 const LINE = /\r\n|\r|\n/;
 const RETRY_STATUS = new Set([404, 408, 425, 429]);
 
@@ -34,6 +36,7 @@ class EventSource {
     this.onmessage = null;
     this.onerror = null;
     this.retry = (init && init.retry) || EventSource.RETRY_MS;
+    this.failures = 0;
     this.lastEventId = "";
     this.listeners = {};
     this.request = null;
@@ -78,6 +81,7 @@ class EventSource {
       else this.lost();
     };
     const request = client.get(target, { headers: headers }, (response) => {
+      request.setTimeout(0);
       this.httpStatus = response.statusCode;
       const type = String(response.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
       if (response.statusCode !== 200 || type !== "text/event-stream") {
@@ -87,6 +91,7 @@ class EventSource {
         end(!retryable);
         return;
       }
+      this.failures = 0;
       this.readyState = OPEN;
       this.dispatch("open", { type: "open" });
       response.setEncoding("utf8");
@@ -95,6 +100,7 @@ class EventSource {
       response.on("close", () => end(false));
       response.on("error", () => end(false));
     });
+    request.setTimeout(CONNECT_TIMEOUT_MS, () => { request.destroy(); end(false); });
     request.on("socket", (socket) => socket.setKeepAlive(true, 30000));
     request.on("error", () => end(false));
     this.request = request;
@@ -136,9 +142,11 @@ class EventSource {
   lost() {
     if (this.readyState === CLOSED) return;
     this.readyState = CONNECTING;
+    this.failures += 1;
     this.dispatch("error", { type: "error", status: this.httpStatus });
     if (this.readyState === CLOSED) return;
-    this.timer = setTimeout(() => this.connect(), this.retry);
+    const delay = Math.min(MAX_RETRY_MS, this.retry * (2 ** Math.min(this.failures - 1, 4)));
+    this.timer = setTimeout(() => this.connect(), delay);
   }
 
   fail() {

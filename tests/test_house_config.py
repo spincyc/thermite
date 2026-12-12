@@ -647,7 +647,7 @@ class SchemaV2(Scratch):
         data["devices"][4]["timing"] = {"poll_s": 25}
         self.assertEqual(oh_render.validate(data), [])
         caps = lifecycle_io.capabilities(data["devices"])
-        self.assertEqual(caps["example_tv_power"]["field"]["settle"], {"ON": 18000})
+        self.assertEqual(caps["example_tv_power"]["field"]["settle"], {"ON": 18000, "OFF": 15000})
         self.assertEqual(caps["example_matrix_output1_input"]["field"]["feedback"]["interval_s"], 25)
         # Room policy plan max_age reflects the overridden poll_s (2 * 25 + 10 = 60.0, up from 30.0)
         plan = expected_plan(data, "example_east", "example_computer")

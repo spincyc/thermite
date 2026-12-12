@@ -1912,6 +1912,76 @@ test('bidirectional forbids with multi-input audio return (switch-local + matrix
   assert(vrIdx >= 0 && auxIdx > vrIdx, `expected Vrroom=0 before AvrInput=AUX2, got ${r.writes.join(', ')}`);
 });
 
+test('pre-write probe failures retry with exponential backoff and succeed on recovery', () => {
+  const r = rig({actual: {Display: 'OFF', D1: 'H3', BPower: 'ON'}});
+  r.coordinator.request('Desk', 'LocalComputer');
+  let failures = 0;
+  for (let step = 0; step < 30; step++) {
+    const entry = r.take();
+    if (!entry) { r.advance(2000); continue; }
+    if (!r.begin(entry)) continue;
+    if (entry.operation.resource === 'Display' && entry.operation.kind === 'probe' && failures < 2) {
+      failures += 1;
+      entry.report({type: 'terminal', token: entry.operation.token, admitted: true, reason: 'owned_probe_failed'});
+      assert.deepEqual(r.coordinator.snapshot().endpoints.Desk.failures, {}, 'must not fail route on transient pre-write probe failure');
+      continue;
+    }
+    r.complete(entry);
+    if (r.coordinator.snapshot().endpoints.Desk.pathReady) break;
+  }
+  assert.equal(failures, 2);
+  assert(r.coordinator.snapshot().endpoints.Desk.pathReady);
+  assert.deepEqual(r.coordinator.snapshot().endpoints.Desk.failures, {});
+});
+
+test('a failed recheck probe does not clear sampled or kill an active route', () => {
+  const r = rig(); r.seed();
+  r.coordinator.request('Desk', 'LocalComputer');
+  r.drain(op => op.resource === 'D1');
+  assert.equal(r.coordinator.snapshot().resources.Display.verified, 'ON');
+  r.coordinator.observe('Display', null);
+  const recheck = r.take(op => op.resource === 'Display' && op.phase === 'recheck');
+  assert(recheck, 'expected Display recheck');
+  assert(r.begin(recheck));
+  recheck.report({type: 'terminal', token: recheck.operation.token, admitted: true, reason: 'owned_probe_failed'});
+  // Must NOT queue a fatal acquire probe for Display while active route is still running.
+  assert.equal(r.pending.some(e => e.operation.resource === 'Display' && e.operation.phase === 'acquire'), false);
+  assert.deepEqual(r.coordinator.snapshot().endpoints.Desk.failures, {});
+});
+
+test('rechecks skip resources whose non-source power prerequisite is OFF and run once power verifies ON', () => {
+  const r = theater({lag: 0, phase: 0});
+  r.request('Movie'); r.run(10000);
+  assert(r.endpoint().pathReady);
+  r.device.status = 'standby';
+  r.coordinator.observe('Power', 'OFF');
+  r.coordinator.observe('Input', null);
+  r.run(10000);
+  // Power verified OFF, so Input recheck must not have fired while display is OFF.
+  const inputProbesAfter = r.sent.filter(line => line.includes('Input?'));
+  assert.equal(inputProbesAfter.length, 1, r.sent.join('\n'));
+  // Once Power comes back ON and verifies ON, the pending Input recheck runs cleanly.
+  r.device.status = 'on';
+  r.coordinator.observe('Power', 'ON');
+  r.run(10000);
+  assert.equal(r.sent.filter(line => line.includes('Input?')).length, 2, r.sent.join('\n'));
+});
+
+test('parked cleanup release recovers from UNDEF blip back to confirmed on non-null observation', () => {
+  const r = rig(); r.seed();
+  r.coordinator.request('Desk', 'LocalComputer');
+  r.drain();
+  assert.equal(r.coordinator.snapshot().endpoints.Desk.active, false);
+  assert.equal(r.coordinator.snapshot().endpoints.Desk.cleanup.UnusedHDMI, 'confirmed');
+  r.coordinator.observe('UnusedHDMI', null);
+  assert.equal(r.pending.length, 0, 'UNDEF blip on parked release does not probe offline device');
+  assert.equal(r.coordinator.snapshot().endpoints.Desk.cleanup.UnusedHDMI, 'degraded');
+  r.coordinator.observe('UnusedHDMI', '0');
+  assert.deepEqual(r.pending.map(e => `${e.operation.resource}:${e.operation.phase}`), ['UnusedHDMI:recheck']);
+  r.drain();
+  assert.equal(r.coordinator.snapshot().endpoints.Desk.cleanup.UnusedHDMI, 'confirmed');
+});
+
 let failed = 0;
 for (const [name, action] of tests) {
   try { action(); }

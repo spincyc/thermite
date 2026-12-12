@@ -70,6 +70,11 @@ DEVICE_KEYS = {
 #: Telnet would report at once, but Control4 may hold the receiver's one
 #: telnet connection.
 POLL = 15
+#: Standard polling interval hook (seconds) for routing missed-read holds.
+POLL_S = POLL
+#: Power transition settle windows (ms): waking from eco standby or entering
+#: standby can lag past the executor's 6 s immediate readback window.
+POWER_SETTLE_MS = {"ON": 12000, "OFF": 10000}
 #: The binding's next poll starts POLL s after the last one ended, and its
 #: requests, each a new connection, take a few seconds more.
 READ_BACK = POLL + 3
@@ -415,7 +420,7 @@ def fields(device: dict) -> dict[str, dict]:
         if staged:
             out[staged["power"]] = {"kind": "denon", "thing": thing_uid(device), "zone": zone or 1,
                                     "point": "power", "values": ["ON", "OFF"], "power": "absolute",
-                                    "feedback": feedback}
+                                    "settle": dict(POWER_SETTLE_MS), "feedback": feedback}
             out[staged["input"]] = {"kind": "denon", "thing": thing_uid(device), "zone": zone or 1,
                                     "point": "input", "values": list(staged["inputs"]),
                                     "feedback": feedback, "reports": dict(input_reports)}

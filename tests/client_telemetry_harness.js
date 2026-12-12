@@ -298,6 +298,45 @@ function page(options = {}) {
   }
   proof.quietModes = true;
 
+  // The terminal's EventSource backs off exponentially across repeated failures and resets on open.
+  {
+    const delays = [];
+    const errs = [];
+    let attempts = 0;
+    let streamRes = null;
+    const srv = http.createServer((req, res) => {
+      attempts += 1;
+      if (attempts <= 3) { res.writeHead(503); res.end(); return; }
+      streamRes = res;
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(": ok\n\n");
+    });
+    await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+    const origSetTimeout = global.setTimeout;
+    let es = null;
+    let opened = false;
+    global.setTimeout = function (fn, ms, ...args) {
+      if (es && errs.length > 0 && delays.length < 3 && ms >= 5) delays.push(ms);
+      return origSetTimeout.call(this, fn, ms, ...args);
+    };
+    try {
+      es = new EventSource("http://127.0.0.1:" + srv.address().port + "/api/v1/events/remote", { retry: 5 });
+      es.onerror = () => { errs.push(es.failures); };
+      es.onopen = () => { opened = true; };
+      for (let turn = 0; turn < 100 && !opened; turn++) await new Promise(r => origSetTimeout(r, 10));
+      assert.deepEqual(errs, [1, 2, 3]);
+      assert.deepEqual(delays, [5, 10, 20]);
+      assert.equal(opened, true);
+      assert.equal(es.failures, 0);
+    } finally {
+      global.setTimeout = origSetTimeout;
+      if (es) es.close();
+      if (streamRes) streamRes.end();
+      srv.close();
+    }
+    proof.terminalBackoff = true;
+  }
+
   // A labelled client (thermite tui, the handheld bridge) reports as its kind.
   site = gateway(); client = create(site, { client: "tui/handheld.example" }); await client.ready();
   client.record("command_timeout", 3); await client.loadLocks(); await tick();

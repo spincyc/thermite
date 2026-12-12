@@ -93,6 +93,7 @@ class StageHop:
     active: bool = False
     passive: bool = False
     read_back_s: int = 0
+    poll_s: int | float = 0
     follows: str | None = None
     sync_with: str | None = None
     index: int = 0
@@ -817,6 +818,8 @@ def compile_room_path_data(
         zone = int(raw_zone) if isinstance(raw_zone, int) and not isinstance(raw_zone, bool) else None
         info = mod.stage(dev, zone) if mod is not None else None
         read_back_s = int(mod.READ_BACK) if mod is not None else 0
+        raw_poll = mod.POLL_S if mod is not None else 0
+        poll_s = raw_poll if isinstance(raw_poll, (int, float)) and not isinstance(raw_poll, bool) and raw_poll > 0 else 0
         feed = spec.get("input") if isinstance(spec.get("input"), str) else None
         raw_by_src = spec.get("input_by_source")
         by_src_raw: dict[str, Any] = raw_by_src if isinstance(raw_by_src, dict) else {}
@@ -844,6 +847,7 @@ def compile_room_path_data(
             active=active,
             passive=passive,
             read_back_s=read_back_s,
+            poll_s=poll_s,
             follows=str(info["follows"]) if (info and "follows" in info) else None,
             sync_with=sync_target,
             index=index,

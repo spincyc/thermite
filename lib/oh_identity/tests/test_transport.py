@@ -282,3 +282,43 @@ class NativeTransport(SimpleTestCase):
                 self.assertTrue(client.exited)
         async_to_sync(check)(False)
         async_to_sync(check)(True)
+
+    def test_idempotent_reads_retry_once_on_stale_keepalive_and_commands_never_retry(self):
+        from oh_identity.transport import QUIET_SECONDS
+        self.assertEqual(QUIET_SECONDS, 180)
+        original = httpx.Client
+        attempts = {"read": 0, "states": 0, "group": 0, "command": 0}
+        keepalive = []
+
+        def reply(request):
+            if request.method == "POST":
+                attempts["command"] += 1
+                raise httpx.RemoteProtocolError("stale socket")
+            if request.url.path.endswith("/state"):
+                attempts["read"] += 1
+                if attempts["read"] == 1:
+                    raise httpx.RemoteProtocolError("stale socket")
+                return httpx.Response(200, text="ON")
+            if request.url.path == "/rest/items":
+                attempts["states"] += 1
+                if attempts["states"] == 1:
+                    raise httpx.RemoteProtocolError("stale socket")
+                return httpx.Response(200, json=[{"name": "power", "state": "ON"}])
+            attempts["group"] += 1
+            if attempts["group"] == 1:
+                raise httpx.RemoteProtocolError("stale socket")
+            return httpx.Response(200, json={"members": []})
+
+        def client(**options):
+            keepalive.append(options["limits"].keepalive_expiry)
+            return original(transport=httpx.MockTransport(reply), **options)
+
+        with patch("oh_identity.transport.httpx.Client", side_effect=client):
+            transport = self.transport()
+            self.assertEqual(transport.read("power"), "ON")
+            self.assertEqual(transport.states(["power"]), {"power": "ON"})
+            self.assertEqual(transport.group("g"), {"members": []})
+            with self.assertRaises(httpx.RemoteProtocolError):
+                transport.command("power", "ON")
+        self.assertEqual(attempts, {"read": 2, "states": 2, "group": 2, "command": 1})
+        self.assertEqual(keepalive, [5.0, 5.0])

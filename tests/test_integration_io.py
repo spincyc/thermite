@@ -336,6 +336,7 @@ class FakeHttpClient {
   }
   setExecutor() {} setScheduler() {} setByteBufferPool() {} setCookieStore() {}
   setFollowRedirects() {} setConnectTimeout(v) { this.connectTimeout = v; }
+  setIdleTimeout(v) { this.idleTimeout = v; }
   setMaxConnectionsPerDestination(v) { this.maxConn = v; }
   setMaxRequestsQueuedPerDestination(v) { this.maxQueued = v; }
   start() { this.started = true; }
@@ -383,12 +384,16 @@ assert.equal(created.length, 1);
 assert.equal(created[0].transport.selectors, 2);
 assert.equal(created[0].maxConn, 64);
 assert.equal(created[0].maxQueued, 128);
+assert.equal(created[0].idleTimeout, 5000);
+// A stopped shared client is cleanly reacquired instead of reusing a dead handle.
+created[0].stop();
+assert.equal(a.io.http('http://127.0.0.1/c', 'GET', null, {}, 1000, 500).getStatus(), 200);
+assert.equal(created.length, 2);
+assert.equal(created[1].started, true);
 a.dispose();
-assert.equal(created[0].stops, 0);
-assert.equal(created[0].started, true);
+assert.equal(created[1].stops, 1);
+assert.equal(created[1].started, false);
 b.dispose();
-assert.equal(created[0].stops, 1);
-assert.equal(created[0].started, false);
 assert.equal(commonStopped, false);
 """
         result = subprocess.run([shutil.which("node"), "-e", harness, str(_io.SOURCE)],

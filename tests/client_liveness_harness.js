@@ -302,5 +302,49 @@ function sources() {
     proof.alerts = { read_ms: 8000 };
   }
 
+  {
+    // A stale CSRF token on a cookie-authenticated write refreshes once from
+    // /api/v1/session and retries transparently instead of failing with csrf_failed.
+    const freshCsrf = "F".repeat(32);
+    let sessionCalls = 0, commandCalls = 0;
+    const base = gateway();
+    const { client } = accessClient({
+      fetch: async (url, init = {}) => {
+        const route = new URL(url).pathname;
+        if (route === "/api/v1/session") { sessionCalls += 1; return answer({ csrf: sessionCalls === 1 ? csrf : freshCsrf }); }
+        if (route === "/api/v1/rooms/den/commands") {
+          commandCalls += 1;
+          if (init.headers.get("X-CSRFToken") !== freshCsrf) return answer({ error: "csrf_failed" }, 403);
+          return answer({ accepted: true }, 202);
+        }
+        return base.fetch(url, init);
+      }
+    });
+    await client.ready(); await client.loadPolicy("den");
+    assert.deepEqual(await client.command("den", "source", "off"), { accepted: true });
+    assert.equal(sessionCalls, 2);
+    assert.equal(commandCalls, 2);
+    proof.csrfRetry = true;
+  }
+
+  {
+    // Underlying EventSource error while reconnecting resets the watchdog
+    // instead of immediately triggering a second stalled stream_error.
+    const { box, client, counted } = accessClient();
+    const { Source, opened } = sources(), Events = client.eventSource(Source);
+    const stream = new Events("/api/v1/events/remote"); stream.onerror = () => {};
+    for (let turn = 0; turn < 10 && !opened.length; turn++) await tick();
+    opened[0].open();
+    box.advance(10000);
+    opened[0].readyState = 0; opened[0].onerror({});
+    box.advance(10000);
+    assert.equal(opened.length, 1, "watchdog must not clobber an EventSource that just errored and is backing off");
+    box.advance(5000);
+    assert.equal(opened.length, 2, "watchdog still replaces a stream stuck silent for a full window");
+    stream.close();
+    assert.deepEqual(await counted(), { stream_error: { count: 2, waits: [] } });
+    proof.onerrorResetsWatchdog = true;
+  }
+
   process.stdout.write(JSON.stringify(proof));
 })().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; });
