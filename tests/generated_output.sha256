@@ -1338,43 +1338,43 @@ a56d6edb7d77b6c18652e9e597fdad5433f5d8ed392ebbe6b6ea9067c2eb50c0  routed/conf/au
 
 478410bbd071110fe0c7abc4ae99016510fe68fc6606333edfb0abe513194438  routed/conf/automation/js/thermite_routing_io_example_usb.js
 
-1be21d826595dc38ccf00acd8d98c3534ab208e917b55fad1b61fb9866760163  routed/conf/automation/js/vrroom_telnet_example_switch.js
+2141e44a4972538c3d124c72ebaff1098b99cc3b10af6b60455f4d56d6e78db2  routed/conf/automation/js/vrroom_telnet_example_switch.js
 
-0f91fd855de7864d5ccd5d99932389c34cfbcf4226b1c951e20d928a4f18c8ad  routed/conf/html/remote/access.html
+3ecb8f28f44883229cb553f2fcccbdf7f535aafa84b2d25e0303848201a570d5  routed/conf/html/remote/access.html
 
 610bd52c35823b3cf023e197920e683068feb5643bc8687b687bf9e5fe6c6905  routed/conf/html/remote/activity.json
 
-f70f8cb622a48a0828831550d24a20928eb4e1310db27c9e08e753bf47c71e43  routed/conf/html/remote/appliances.html
+95df1edfa9b601e6d17919a58ef22887b28fcaf95a53d363e38b4b8e9ac41d05  routed/conf/html/remote/appliances.html
 
-20dc320f138626fd3b01113abaddcc78e7f77342fce101d59a02a86689927691  routed/conf/html/remote/cameras.html
+ca64152647675aff5f8917b52681949e9ad8aaf056b9657b472745ce74a69e3b  routed/conf/html/remote/cameras.html
 
 f68d161739af5e5c638cb11e7519a527064c3abca4b6a165f059e117dc1ec96f  routed/conf/html/remote/cameras.json
 
-e41b0ad7b92acd8d596b22a3ea4509f0736727ad8b054b8dc21106f13c752501  routed/conf/html/remote/climate.html
+82f10efaab5f0c9671d58e31d9e819ecbfa2e6c665beedb84a83f8377c5dd0e6  routed/conf/html/remote/climate.html
 
-b4122c9c2c29143e90961431ddc30b41f10be114f220932bb9dfb1bb46555339  routed/conf/html/remote/diagnostics.json
+864c3a9ff05a36113e98849401073390291fb808a843fc0227ee78cb43f8548f  routed/conf/html/remote/diagnostics.json
 
-e958f9bbcf1c906d9b223202c21d4b1e2703067ab94847ed21c9f206052209b8  routed/conf/html/remote/home.html
+15d8c4565e69a3205aeebcf247faa1dff1f7c138e9ca5e6f7d5ed566645ec97a  routed/conf/html/remote/home.html
 
 214ef24d9cf1edb5ef7923e3e3473c370b51db45bbc84597dec5867b5ffe75f4  routed/conf/html/remote/house.js
 
-435e74e9af9542481c4b85e72139791ace9012bacab00fbd685554a20b27b89f  routed/conf/html/remote/index.html
+fe03cd611128162e2b8b9b27f346f88e650961c8e66ab0208a8cf8ddd4ba1e04  routed/conf/html/remote/index.html
 
-1f38274a35cf740e3a56ca712f1c114bc108a948103379cc603387a54e1a485b  routed/conf/html/remote/pair.html
+8b3db2c600d45e86373216dea6efa979bbd9f41ac7f1b4a8cb801489ee5d7a13  routed/conf/html/remote/pair.html
 
-ebb3ae221bb25fd253792a9208ea112b15b1d05e23d559b1a05ec2912da5444a  routed/conf/html/remote/power.html
+e5ae76152a5ff8a487c028cc20f797c593c436e667d15896d04a7b72fdf561b4  routed/conf/html/remote/power.html
 
-16ea82fbb1de33ccc3b8ee5ae26a91dcaf726925ab20a96106da6081fca29186  routed/conf/html/remote/security.html
+bfe908c62bd7fadfc1e264de0569f6e2ea52f83383abcac44a1e632817858496  routed/conf/html/remote/security.html
 
-2ca8cecc9c6e3b63f34aa3227074234fbfe5e37921b630843162289bb02ed945  routed/conf/html/remote/settings.html
+fb363b97df30afe98494f52da5cfb52d8e5cbbad986dfe6b056aca3d339f91a8  routed/conf/html/remote/settings.html
 
-a91f9e248b9293b5ed1e891356674b75f1241dcd29a2ca7a53865659398ad036  routed/conf/html/remote/system.html
+b5a332980ec3310020786403c8744b86901af49367e09a463f3f4e719cb12ef1  routed/conf/html/remote/system.html
 
-03cb0ef9da20b5ec800175855e3980f96ee68e6664a9c1b8e2fe3efd7dae94fa  routed/conf/html/remote/topology.html
+5f6a300414440a946662e03ebd920fc0befeda94d4a4e6625f2f180a33659515  routed/conf/html/remote/topology.html
 
 5b1fbaa02732c50715fdd3ed7f92580c36b023815401a1818a61433f387fd417  routed/conf/html/remote/topology.json
 
-3489bcb66f2c0ade363ddda96b3df7805791e06efb867652f197c34527e6f6c9  routed/conf/html/remote/users.html
+c9cf4f4359c9b03d3e1a8939c44b670bf32932f6ef962c08db7527617b1be5c3  routed/conf/html/remote/users.html
 
 6b36e4c1b80c597aae62203f1dcea9c3745dac25d63f8a86b426b87482e72a79  routed/conf/services/addons.cfg
 
@@ -1420,7 +1420,7 @@ a3f738e018d866dd8a4ea775050d7bac296b8579aedacc38eb4110391ed29a26  routed/conf/ya
 
 d287996f91b026c89229d2c67a89ed3154ba1e1be97a95e38c741ce0da6b9199  routed/conf/yaml/vrroom.yaml
 
-99640f71ba1c67290b2498f8d44382186c1efeec09c4ba32ed3617c658cc1ff0  routed/conf/yaml/vrroom_telnet.yaml
+73ead8cf7e7504ff80fdff84a3ffe2e354a0163c43d4b948dfeeda5f1cd4dba2  routed/conf/yaml/vrroom_telnet.yaml
 
 81b5dfef0fe3a17b1679243184a754b7cce977686fe71d3ed2f4c87d7406141a  routed/conf/yaml/wiim.yaml
 
@@ -1432,7 +1432,7 @@ c63b190047d74e68f631b78651b77b47317bed7e54c31b21ddf3f4e536cb50e2  routed/metrics
 
 a64fb800da6279ec4291de6f5e48f0c9a043ba16868838e5cfc5409c49c41ee8  routed/metrics/grafana/dashboards/devices.json
 
-d92e291ccf5bcc50104dce66ba8766130099b0d2e2e221d776cd277c34305885  routed/metrics/grafana/dashboards/host.json
+7d018921c0cd0a50a97497643a0cd12b8a20fbef2178edce5e40b0939f211285  routed/metrics/grafana/dashboards/host.json
 
 0764ccd898a615dffae9cffaae409ab14b9ec38ed42bfdc1048698f7e5a3d990  routed/metrics/grafana/dashboards/house.json
 
@@ -1444,7 +1444,7 @@ d92e291ccf5bcc50104dce66ba8766130099b0d2e2e221d776cd277c34305885  routed/metrics
 
 d15ff4513c7ad9793c3ec4a804803bd178cb4529eccaed98b14fed4707d25634  routed/metrics/prometheus/alerts.yml
 
-545f22480e6fbb6f92f59bfbba29646442335ccb6bfb2304d661d88becb1febc  routed/metrics/prometheus/prometheus.yml
+5e447dc34ce98c0c74380ba87cabca8cd346a62eece1831c8833d61f0438d12d  routed/metrics/prometheus/prometheus.yml
 
 5e224febf6db7ea4284ffe423a1a8d1cb3e43add0fd515645424aa6e848e1171  sonos.control/conf/automation/js/playing.js
 
@@ -2310,7 +2310,7 @@ a93b9935ef820cef3b3869b530302979bd2f0c98c17e28d9440fe06b3a8002fa  vrroom_http.ob
 
 da7d5cd015a5897ac5479023d3bdcb3d563402c22e115d2ae7e90500a3698de0  vrroom_http.observe/metrics/grafana/dashboards/devices.json
 
-1df10b8f5f4190b30c6cf560b0f908190126d1373bd0d71e7953ddd0fd2db091  vrroom_http.observe/metrics/grafana/dashboards/host.json
+02f74ae00cf659682eca3da3841b2e124728590558e41a38566f19047dac193e  vrroom_http.observe/metrics/grafana/dashboards/host.json
 
 e686733b2ec0de9ee33e0e1f9e3ec8dfbc6ce1102c59deccbf73eb7e5081d029  vrroom_http.observe/metrics/grafana/dashboards/house.json
 
@@ -2322,11 +2322,11 @@ e686733b2ec0de9ee33e0e1f9e3ec8dfbc6ce1102c59deccbf73eb7e5081d029  vrroom_http.ob
 
 ca485c955ac3eb5bdc489bbd6d089d8a843eea61180418d71d9c9ae331e23d73  vrroom_http.observe/metrics/prometheus/alerts.yml
 
-43fdd6e910e17c62fd0b58034f37ff64e832a4fa9ee31ac56e01fe7ca0d8f0ce  vrroom_http.observe/metrics/prometheus/prometheus.yml
+cb2fbe7d13fd34b63fea33fd3fa90b0a779e44600a7f5d9938e32b24cd98d88c  vrroom_http.observe/metrics/prometheus/prometheus.yml
 
 115bf88f7f39401c0a84dfd1823cfc19a3c5cd685ba981ea70b3b60b0f9c7247  vrroom_telnet.control/conf/automation/js/reboots.js
 
-d220af30b7067854614b500731bb92152789ca1c521a73b242b5af2e47d26a4c  vrroom_telnet.control/conf/automation/js/vrroom_telnet_den_device.js
+867b5d518f3046a954abda5a95adc0a81384e1ee2011ea4201eb590bc4cee7b3  vrroom_telnet.control/conf/automation/js/vrroom_telnet_den_device.js
 
 e785eabae900381c171788bf22dc0aa8921a8a55e5eb3322aebe8d80d706cf14  vrroom_telnet.control/conf/html/remote/access.html
 

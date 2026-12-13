@@ -22,6 +22,7 @@ sys.path.insert(0, str(AREA / "lib"))
 
 import oh_integrations as integrations  # noqa: E402
 import oh_matrix_sim as sim  # noqa: E402
+import oh_metrics as metrics  # noqa: E402
 import oh_render as render  # noqa: E402
 from oh_conf import RULE_SENDS, RULE_SILENT, Conf, House, YamlFile, unfilled  # noqa: E402
 from oh_features import routing  # noqa: E402
@@ -67,7 +68,7 @@ class Rule(unittest.TestCase):
                                      str(vrroom_telnet.SOURCE), str(scripts.shared(directory, [vrroom_telnet.NAME])),
                                      str(_io.SOURCE)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(result.stdout)["passed"], 22)
+        self.assertEqual(json.loads(result.stdout)["passed"], 23)
 
 
 class Rendering(unittest.TestCase):
@@ -87,7 +88,9 @@ class Rendering(unittest.TestCase):
 
     def test_the_web_api_is_a_read_only_snapshot_polled_about_once_a_minute(self):
         out = YamlFile(())
-        vrroom_http.render(SWITCH, House(house()), out)
+        built = House(house())
+        vrroom_http.render(SWITCH, built, out)
+        self.assertIs(vrroom_http.PROBED, False)
         self.assertEqual(set(out.items), {"example_switch_signal"})
         (thing,) = out.things.values()
         self.assertEqual(thing["config"]["refresh"], 60)
@@ -97,12 +100,19 @@ class Rendering(unittest.TestCase):
         keys = {reading["path"][1] for reading in vrroom_http.diagnostics(SWITCH)["readings"]}
         self.assertLessEqual({"rx0in5v", "rx3in5v", "tx0hpd", "tx1hpd", "earcst"}, keys)
         self.assertLessEqual(keys, set(vrroom_http.FIELDS))
+        conf = render.build(built)
+        found, _ = metrics.probes(built, conf)
+        self.assertFalse(any(probe.device == "example_switch" for probe in found))
+        sigs = metrics.signals(SWITCH, conf, found)
+        self.assertTrue(any(sig.kind == "thing" and "vrroom_http" in sig.integrations for sig in sigs))
+        self.assertTrue(any(sig.kind == "reads" and "vrroom_telnet" in sig.integrations for sig in sigs))
 
     def test_the_rule_and_its_items(self):
         data = house()
         out = YamlFile(())
         vrroom_telnet.render(SWITCH, House(data), out)
-        self.assertEqual(set(out.items), {"example_switch_input", "example_switch_reboot", "example_switch_problem", "example_switch_telnet_signal",
+        self.assertIsNone(vrroom_telnet.diagnostics(SWITCH))
+        self.assertEqual(set(out.items), {"example_switch_input", "example_switch_reboot", "example_switch_problem",
                                           "example_switch_vrroom_telnet_commands"})
         self.assertTrue(all(item.get("autoupdate", False) is False and "channel" not in item for item in out.items.values()))
         files = vrroom_telnet.files([SWITCH], House(data))
@@ -113,13 +123,21 @@ class Rendering(unittest.TestCase):
         self.assertEqual(text.count("const thermiteDevice = "), 1)
         line = next(line for line in text.splitlines() if line.startswith("const DEVICES = "))
         self.assertEqual(json.loads(line[len("const DEVICES = "):-1]),
-                         [{"id": "example_switch", "host": "192.0.2.40", "port": 2222, "inputs": 4}])
+                         [{"id": "example_switch", "host": "192.0.2.40", "port": 2222, "inputs": 4, "signals": False}])
         aimed = vrroom_telnet.aim(files, SWITCH, "127.0.0.1:40123")
         self.assertIn('"host":"127.0.0.1","port":40123', aimed["automation/js/vrroom_telnet_example_switch.js"])
         self.assertNotIn("192.0.2.40", aimed["automation/js/vrroom_telnet_example_switch.js"])
         silenced = render.read_only(files)["automation/js/vrroom_telnet_example_switch.js"]
         self.assertIn(RULE_SILENT, silenced)
         self.assertNotIn(RULE_SENDS, silenced)
+        # Without vrroom_http, vrroom_telnet keeps its native telnet signal snapshot.
+        telnet_only = {**copy.deepcopy(SWITCH), "controls": {"control": ["vrroom_telnet"]}}
+        self.assertIsNotNone(vrroom_telnet.diagnostics(telnet_only))
+        out_only = YamlFile(())
+        vrroom_telnet.render(telnet_only, House(data), out_only)
+        self.assertIn("example_switch_telnet_signal", out_only.items)
+        self.assertEqual(vrroom_telnet.table([telnet_only]),
+                         [{"id": "example_switch", "host": "192.0.2.40", "port": 2222, "inputs": 4}])
 
     def test_a_poll_keeps_the_reading_inside_the_policy_window(self):
         source = vrroom_telnet.SOURCE.read_text(encoding="utf-8")
@@ -200,13 +218,14 @@ class Rendering(unittest.TestCase):
         vrroom_telnet.render(matrix_switch, House(data), out)
         self.assertEqual(set(out.items), {
             "example_switch_tx0_input", "example_switch_tx1_input", "example_switch_reboot",
-            "example_switch_problem", "example_switch_telnet_signal", "example_switch_vrroom_telnet_commands",
+            "example_switch_problem", "example_switch_vrroom_telnet_commands",
         })
         flds = vrroom_telnet.fields(matrix_switch)
         self.assertEqual(set(flds), {"example_switch_tx0_input", "example_switch_tx1_input"})
         self.assertTrue(all(f.get("independent") is True for f in flds.values()))
         self.assertEqual(vrroom_telnet.table([matrix_switch]),
-                         [{"id": "example_switch", "host": "192.0.2.40", "port": 2222, "inputs": 4, "outputs": 2}])
+                         [{"id": "example_switch", "host": "192.0.2.40", "port": 2222, "inputs": 4, "outputs": 2,
+                           "signals": False}])
         rb = vrroom_telnet.reboot(matrix_switch)
         self.assertEqual(rb["answers"], ["example_switch_tx0_input", "example_switch_tx1_input"])
         self.assertEqual([check["field"] for check in rb["idle"]], ["RX0", "RX1"])

@@ -26,7 +26,7 @@ function test(name, fn) { fn(); tests.push(name); }
 // in `unanswered` gets no answer at all. close()
 // closes every connection while idle; notice() says `int` on each.
 // `format` shapes each answer.
-function vrroom({ send = true, interrupts = false, outputs = 1 } = {}) {
+function vrroom({ send = true, interrupts = false, outputs = 1, signals = true } = {}) {
   const clock = { now: 0 }, hooks = [];
   const vr = { refuse: false, mute: false, hangup: null, silent: false, decline: false, err: false, echo: false,
     insel: outputs === 2 ? [0, 1] : [0, 4], interrupts, lineCalls: 0, pollLineCalls: 0,
@@ -110,9 +110,11 @@ function vrroom({ send = true, interrupts = false, outputs = 1 } = {}) {
     Date: { now: () => clock.now }, JSON, Map, Set, Object, String, Number, Boolean, Array, Error, Math, RegExp, thermiteIO,
   });
   let text = send ? ruleSource : ruleSource.replace('const SEND = true;', 'const SEND = false;');
-  const devEntry = outputs === 2
-    ? { id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4, outputs: 2 }
-    : { id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4 };
+  const devEntry = {
+    id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4,
+    ...(outputs === 2 ? { outputs: 2 } : {}),
+    ...(signals === false ? { signals: false } : {}),
+  };
   text = text.replace('// THERMITE_BOUNDED_IO', '').replace('// THERMITE_DEVICE', () => deviceSource)
     .replace('const DEVICES = null;', `const DEVICES = ${JSON.stringify([devEntry])};`);
   vm.runInContext(text, context);
@@ -617,6 +619,15 @@ test('routingProvider.probe retries once on a fresh connection when a kept telne
   const sample = provider.probe('switch_input');
   assert.equal(sample.value, '0');
   assert.equal(r.vr.opened.length, openedBefore + 1);
+});
+
+test('signals: false skips registering the 30 s signal rule and collectSignals sends no queries', () => {
+  const r = vrroom({ interrupts: true, signals: false });
+  assert.equal(r.rules.vrroom_telnet_switch_signal, undefined);
+  r.tick();
+  const asked = r.vr.requests.length;
+  r.context.collectSignals({ id: 'switch', host: '192.0.2.40', port: 2222, inputs: 4, signals: false });
+  assert.equal(r.vr.requests.length, asked);
 });
 
 process.stdout.write(JSON.stringify({ passed: tests.length, tests }));

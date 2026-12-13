@@ -27,6 +27,10 @@ ADDONS = (
 )
 ASSETS: dict[str, str] = {}
 KINDS = {"hdmi_switch"}
+#: Bare zero-byte TCP connects to port 80 stress the VRROOM's lwIP httpd;
+#: the HTTP binding Thing (strictErrorHandling) already reports whether
+#: port 80 answers every REFRESH seconds.
+PROBED = False
 STATUS = "/ssi/infopage.ssi"
 #: Seconds between polls and the request timeout in ms. Nothing routed is
 #: read here, so about once a minute; the snapshot's window (maxAgeSeconds)

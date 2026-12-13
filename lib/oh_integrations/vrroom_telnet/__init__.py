@@ -44,10 +44,12 @@ answer has been recorded word for word. So the rule takes an answer only by its 
 other line while it waits, and counts no answer by the deadline as unknown.
 
 The read-only `<id>_telnet_signal` snapshot collects the documented native
-video/audio status strings on the same connection. Its separate bounded
-poll never opens a connection or changes routing health. The web API
-(vrroom_http, under observe) supplies additional +5 V, hot-plug and eARC
-observations when it is available.
+video/audio status strings on the same connection when `vrroom_http` is not
+observing the switch. Its separate bounded poll never opens a connection or
+changes routing health. When `vrroom_http` (under observe) is enabled, telnet
+signal polling is skipped so the switch is not hammered with 30 s status
+bursts and the web API supplies the fuller snapshot (+5 V, hot-plug, eARC and
+untruncated video/audio reports) in one request per minute.
 
 Its command list sends notices to "the current open IP connection", one, so
 nothing else connects to it: the rule holds oh_conf.RULE_SENDS, and the
@@ -112,8 +114,19 @@ RULE = "automation/js/vrroom_telnet.js"
 SOURCE = Path(__file__).resolve().parent / "vrroom_telnet.js"
 
 
-def diagnostics(device: dict) -> dict:
-    """FW 0.63 native status: RX paths are processing paths, not sockets."""
+def _has_http(device: dict) -> bool:
+    """Whether vrroom_http already observes this switch over HTTP."""
+    return uses(device, vrroom_http.PHASE, vrroom_http.NAME)
+
+
+def diagnostics(device: dict) -> dict | None:
+    """FW 0.63 native status: RX paths are processing paths, not sockets.
+
+    Skipped when vrroom_http observes the switch: one HTTP snapshot per minute
+    already supplies all video/audio/sink fields without 30 s telnet bursts.
+    """
+    if _has_http(device):
+        return None
     item = f"{device['id']}_telnet_signal"
     readings = []
     for output in range(2):
@@ -235,11 +248,12 @@ def validate(device: dict) -> list[str]:
 
 
 def render(device: dict, house: House, out: YamlFile) -> None:
-    out.items[f"{device['id']}_telnet_signal"] = {
-        "type": "String", "label": "Native HDMI signal snapshot", "groups": [device["id"]],
-        "tags": ["Status"], "autoupdate": False,
-        "metadata": {"stateDescription": {"config": {"readOnly": True}}},
-    }
+    if diagnostics(device) is not None:
+        out.items[f"{device['id']}_telnet_signal"] = {
+            "type": "String", "label": "Native HDMI signal snapshot", "groups": [device["id"]],
+            "tags": ["Status"], "autoupdate": False,
+            "metadata": {"stateDescription": {"config": {"readOnly": True}}},
+        }
     if _is_matrix(device):
         for output in range(2):
             out.items[input_item(device, output)] = {
@@ -277,10 +291,11 @@ def problem(device: dict) -> str | None:
 
 
 def table(devices: list[dict]) -> list[dict]:
-    """The rule's device table: id, host, port, inputs, and outputs (2 in matrix mode)."""
+    """The rule's device table: id, host, port, inputs, optional outputs and signals flag."""
     return [
         {"id": d["id"], "host": d["ip"], "port": PORT, "inputs": len(INPUTS),
-         **({"outputs": 2} if _is_matrix(d) else {})}
+         **({"outputs": 2} if _is_matrix(d) else {}),
+         **({"signals": False} if _has_http(d) else {})}
         for d in devices
     ]
 

@@ -10,7 +10,7 @@ See device availability, room history and host health in Grafana, from a phone o
 |---|---|---|
 | Prometheus | 13607, this machine only | collects metrics every 30 seconds, and device ports every 2 minutes; retains 395 days or 12 GB, whichever comes first |
 | node_exporter | 13608, this machine only | the machine itself: CPU, memory, disks, temperatures, and thermite's services; also the gateway's, policy worker's and callback relay's own metrics, which they write to files rather than serve |
-| blackbox_exporter | 13609, this machine only | whether each device answers on the port thermite controls it through (except where a probe would cost a session or TLS handshake or the device is reached through a local helper: Android TV, Cast and WiiM are covered by their Things' status, while AVPro, VRROOM Telnet (`vrroom_telnet`), Sony projectors and Apple TV (`pyatv_http`) are covered by their rules' own reads), and whether the remote gateway answers over HTTPS |
+| blackbox_exporter | 13609, this machine only | whether each device answers on the port thermite controls it through (except where a probe would cost a session, a TLS handshake or stress an embedded web server, or the device is reached through a local helper: Android TV, Cast, WiiM and VRROOM HTTP (`vrroom_http`) are covered by their Things' status, while AVPro, VRROOM Telnet (`vrroom_telnet`), Sony projectors and Apple TV (`pyatv_http`) are covered by their rules' own reads), and whether the remote gateway answers over HTTPS |
 | thermite's exporter | 13610, this machine only | each device's status, power, input and volume, by room |
 | Grafana | 13611, your network | the dashboards |
 
